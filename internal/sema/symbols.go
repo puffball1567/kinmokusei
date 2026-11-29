@@ -110,6 +110,7 @@ type structSymbol struct {
 }
 
 type interfaceSymbol struct {
+	declarationState        interfaceDeclarationState
 	constraintDeclaration   *ast.InterfaceDecl
 	constraintResolving     bool
 	constraintValid         bool

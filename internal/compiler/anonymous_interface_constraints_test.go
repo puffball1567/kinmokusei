@@ -179,6 +179,29 @@ func TestEmbedding(t *testing.T){
 			t.Fatalf("embed %s: err=%v diagnostics=%v", example.embedded, err, diagnostics)
 		}
 	}
+	const textImport = `import go contracts from "anonymous-bounds.test/contracts";
+interface Wrapped<T> extends contracts.Getter<T> {}
+`
+	for _, textInput := range []string{
+		`import go contracts from "anonymous-bounds.test/contracts";
+struct Store { public view: interface { Wrapped<string>; }; }
+interface Wrapped<T> extends contracts.Getter<T> {}
+`,
+		textImport + `alias View<T>=interface{Wrapped<T>;}; function use(v:View<string>):string{return v.Get();}`,
+	} {
+		unsafeText := filepath.Join(root, "unsafe-text.km")
+		checked, err := CheckFilesWithOverlay([]string{unsafeText}, map[string]string{unsafeText: textInput})
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, diagnostic := range checked.Diagnostics {
+			found = found || strings.Contains(diagnostic.Message, "inherited Go methods cannot establish a UTF-8 contract")
+		}
+		if !found {
+			t.Fatalf("expected a source diagnostic for %s: %v", textInput, checked.Diagnostics)
+		}
+	}
 	path := filepath.Join(root, "wrong.km")
 	wrong := `import go contracts from "anonymous-bounds.test/contracts";
 function use(v:interface{contracts.Caller;}):void{}

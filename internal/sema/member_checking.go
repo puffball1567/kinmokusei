@@ -326,6 +326,13 @@ func (c *Checker) checkMemberAccess(expr *ast.MemberExpr, write bool) Type {
 	if object.Kind == GoTypeName {
 		return c.checkGoMethodExpression(expr, object)
 	}
+	if isSourceAnonymousInterface(object) {
+		for _, method := range object.GoMethods {
+			if method.Name == "get "+expr.Name || method.Name == "set "+expr.Name {
+				return c.checkSourceConstraintMember(expr, object, write)
+			}
+		}
+	}
 	if object.Kind == GoInterface || object.GoType != nil && object.Kind != GoTypeName {
 		return c.checkGoValueMember(expr, object)
 	}

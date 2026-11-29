@@ -6,6 +6,7 @@ import (
 	"math/big"
 
 	"github.com/puffball1567/kinmokusei/internal/ast"
+	"github.com/puffball1567/kinmokusei/internal/source"
 )
 
 func (c *Checker) resolveTypeThroughNativeIndirection(ref ast.TypeRef) Type {
@@ -540,14 +541,27 @@ func (c *Checker) resolveNativeInterfaceType(ref ast.TypeRef, symbol *interfaceS
 		return Type{Kind: Invalid, Name: "<invalid>"}
 	}
 	instance := Type{Kind: Interface, Name: ref.Name, TypeArguments: arguments}
-	bindings := nativeInterfaceBindings(symbol, instance)
-	for _, method := range symbol.methods {
-		if method.goInterfaceMethod && c.containsDeclaredVerifiedText(substituteNativeTypeParameters(method.typeInfo, bindings)) {
-			c.report(ref.Span, "inherited Go methods cannot establish a UTF-8 contract; use bstring/raw type arguments")
-			return Type{Kind: Invalid, Name: "<invalid>"}
-		}
+	if !c.validateInterfaceTextArguments(symbol, nativeInterfaceBindings(symbol, instance), ref.Span) {
+		return Type{Kind: Invalid, Name: "<invalid>"}
 	}
 	return instance
+}
+
+func (c *Checker) validateInterfaceTextArguments(symbol *interfaceSymbol, bindings nativeTypeBindings, at source.Span) bool {
+	for _, method := range symbol.methods {
+		if method.goInterfaceMethod && !c.validateInheritedGoText(substituteNativeTypeParameters(method.typeInfo, bindings), at) {
+			return false
+		}
+	}
+	return true
+}
+
+func (c *Checker) validateInheritedGoText(signature Type, at source.Span) bool {
+	if c.containsDeclaredVerifiedText(signature) {
+		c.report(at, "inherited Go methods cannot establish a UTF-8 contract; use bstring/raw type arguments")
+		return false
+	}
+	return true
 }
 
 func nativeInterfaceBindings(symbol *interfaceSymbol, instantiated Type) nativeTypeBindings {

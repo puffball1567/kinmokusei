@@ -510,10 +510,10 @@ A Kinmokusei class names its interface contracts with `implements`. Imported Go 
 
 ### Anonymous interface embeddings
 
-An anonymous interface can embed an exported Go method interface or another
-anonymous interface. Embedded methods are available on values and in generic
-bounds. Go methods keep their spelling and types, including `bstring` for a Go
-`string` result.
+An anonymous interface can embed a named Kinmokusei interface, an exported
+Go method interface, or another anonymous interface. Embedded methods are
+available on values and in generic bounds. Go methods keep their spelling
+and types, including `bstring` for a Go `string` result.
 
 ```ts
 import go io from "io"
@@ -535,6 +535,24 @@ function read(input: BufferedInput, buffer: byte[]): (int, error) {
 A named interface can extend an anonymous type inline or by using an alias,
 including a generic alias. Classes implementing the named interface must
 provide its inherited methods.
+
+Named Kinmokusei bases retain their specialized method and property types.
+For example, the `label` getter in this anonymous interface returns a verified
+`string`.
+
+```ts
+interface Labeled<T> {
+  get label(): T
+}
+
+alias LabelView = interface {
+  Labeled<string>
+}
+
+function labelOf(view: LabelView): string {
+  return view.label
+}
+```
 
 Overlapping embedded methods can share a Go method name when their spelling
 and source signatures agree. A conflicting result type, nullable contract, or

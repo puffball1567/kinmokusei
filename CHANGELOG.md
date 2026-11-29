@@ -11,6 +11,9 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Embed named Kinmokusei interfaces in anonymous interfaces and generic
+  bounds, preserving specialized methods, properties and Result signatures.
+
 - Embed named Kinmokusei interfaces in structs. Promoted methods delegate to
   the initialized field and preserve generic and Result signatures.
 

@@ -21,7 +21,18 @@ func (c *Checker) sourceInterfaceBoundIsDeferred(ref ast.TypeRef) bool {
 	if c.nativeInterfacesReady {
 		return false
 	}
-	seen := map[string]bool{}
+	return c.boundReferencesSourceInterface(ref, map[string]bool{})
+}
+
+func (c *Checker) boundReferencesSourceInterface(ref ast.TypeRef, seen map[string]bool) bool {
+	if ref.GoInterface {
+		for _, member := range ref.ObjectFields {
+			if member.GoEmbedded && c.boundReferencesSourceInterface(member.Type, seen) {
+				return true
+			}
+		}
+		return false
+	}
 	for ref.Qualifier == "" && !ref.Nullable && !ref.IsArray() && !ref.IsPointer() && !ref.IsFunction() && !ref.IsObject() && !ref.IsGoStruct() {
 		if seen[ref.Name] {
 			return false
@@ -36,6 +47,9 @@ func (c *Checker) sourceInterfaceBoundIsDeferred(ref ast.TypeRef) bool {
 		alias, ok := c.nativeInterfaceAliases[ref.Name]
 		if !ok {
 			return false
+		}
+		if alias.GoInterface {
+			return c.boundReferencesSourceInterface(alias, seen)
 		}
 		ref = alias
 	}
@@ -190,8 +204,12 @@ func (c *Checker) checkSourceConstraintMember(expr *ast.MemberExpr, bound Type, 
 		return Type{Kind: Invalid}
 	}
 	expr.ResolvedName, expr.ResolvedDeclaration = method.goName, method.declarationSpan
+	callable := substituteNativeTypeParameters(method.typeInfo, bindings)
 	if method.goDeclaration != nil {
+		if !c.validateInheritedGoText(callable, expr.NameSpan) {
+			return Type{Kind: Invalid}
+		}
 		c.recordGoReference(expr.NameSpan, method.goDeclaration)
 	}
-	return substituteNativeTypeParameters(method.typeInfo, bindings)
+	return callable
 }
