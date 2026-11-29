@@ -168,6 +168,10 @@ unsupported. Generic named types require explicit complete instantiation.
 
 Enum initializers are integer constant expressions. Implicit members start at zero or increment the previous value; range is checked against the declared integer underlying type.
 
+Declare an [enum method](../book/types-and-values#enum-methods) at the top
+level in the enum's module with `this: EnumName` or `this: *EnumName` as its
+first parameter.
+
 ## Struct methods
 
 ```ts

@@ -586,6 +586,20 @@ enum Priority: uint8 {
 
 An enum is a nominal integer type. The first implicit member is zero; later implicit members increment the previous value. Initializers must be integer constant expressions representable by the underlying type. Convert explicitly between enum and integer.
 
+### Enum methods
+
+Declare an enum method at the top level in the same module as the enum, using
+`this: Status` as the first parameter. Call it on a value with
+`status.active()`, or use `Status.active` as a method expression that takes
+the receiver explicitly. A method with `this: *Status` can update an
+addressable enum variable, as `finish` does below.
+
+<<< ../snippets/enum-methods.km{ts}
+
+Run the example with `keika run enum-methods.km`.
+
+<<< ../snippets/enum-methods.stdout{text}
+
 ## Defined types and aliases
 
 ```ts

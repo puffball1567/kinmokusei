@@ -334,6 +334,8 @@ Slices support two-index and full three-index slicing. The result aliases the or
 - `class Name` creates a pointer-backed reference type.
 - `interface Name` creates an explicitly implemented interface contract.
 - `enum Name` creates a nominal integer type and typed constants.
+- Enum values have [value and pointer receiver methods](../book/types-and-values#enum-methods)
+  declared at the top level of the enum's module.
 - `type Name = distinct T` creates a Go-compatible defined type.
 - `alias Name = T` or `alias Name<T> = U` creates a transparent alias; generic aliases are expanded in generated Go.
 
