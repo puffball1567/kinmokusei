@@ -5,14 +5,14 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/puffball1567/kinmokusei/internal/ast"
+	"github.com/puffball1567/kinmokusei/internal/source"
 )
 
 // Validate the completed contract, not only locally declared accessors: a
 // getter and setter can come from different generic/diamond ancestors.
-func (c *Checker) checkInterfacePropertyContracts(decl *ast.InterfaceDecl, symbol *interfaceSymbol) {
-	keys := make([]string, 0, len(symbol.methods))
-	for key := range symbol.methods {
+func (c *Checker) checkInterfacePropertyContracts(at source.Span, methods map[string]methodSymbol) {
+	keys := make([]string, 0, len(methods))
+	for key := range methods {
 		keys = append(keys, key)
 	}
 	sort.Strings(keys)
@@ -21,25 +21,25 @@ func (c *Checker) checkInterfacePropertyContracts(decl *ast.InterfaceDecl, symbo
 		if !property {
 			continue
 		}
-		if _, exists := symbol.methods[name]; exists {
-			c.report(decl.NameSpan, fmt.Sprintf("interface property %q conflicts with a method", name))
+		if _, exists := methods[name]; exists {
+			c.report(at, fmt.Sprintf("interface property %q conflicts with a method", name))
 		}
-		getter, get := symbol.methods["get "+name]
-		setter, set := symbol.methods["set "+name]
+		getter, get := methods["get "+name]
+		setter, set := methods["set "+name]
 		if accessor == "get" && get && set && getter.typeInfo.Result != nil && len(setter.typeInfo.Parameters) == 1 {
 			left := Type{Kind: Function, Name: "function", Result: getter.typeInfo.Result}
 			right := Type{Kind: Function, Name: "function", Result: &setter.typeInfo.Parameters[0]}
 			if !identicalMethodSignature(left, right) {
-				c.report(decl.NameSpan, fmt.Sprintf("getter and setter for %q must have identical types, including nullability", name))
+				c.report(at, fmt.Sprintf("getter and setter for %q must have identical types, including nullability", name))
 			}
 		}
-		method := symbol.methods[key]
+		method := methods[key]
 		for _, otherKey := range keys {
-			other := symbol.methods[otherKey]
+			other := methods[otherKey]
 			// An imported Go method with the same signature may describe the
 			// same exported accessor; it retains its ordinary Go spelling.
 			if otherKey != key && other.goName == method.goName && !other.goInterfaceMethod {
-				c.report(decl.NameSpan, fmt.Sprintf("generated property method %q conflicts with another interface member", method.goName))
+				c.report(at, fmt.Sprintf("generated property method %q conflicts with another interface member", method.goName))
 			}
 		}
 	}

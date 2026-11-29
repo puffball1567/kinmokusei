@@ -145,6 +145,7 @@ func CheckScopedWithGoImporterAndPolicy(program *ast.Program, allowed map[string
 		nativeTypeMethodSets:    map[source.Span]ast.NativeTypeMethodSet{},
 
 		nativeInterfaceDeclarations:  map[string]*ast.InterfaceDecl{},
+		anonymousInterfaceMembers:    map[source.Span][]ast.ObjectTypeField{},
 		nativeInterfaceAliases:       map[string]ast.TypeRef{},
 		nativeInterfaceBounds:        map[*gotypes.TypeParam]Type{},
 		nativeRawConstraintArguments: map[*gotypes.TypeParam][]Type{},

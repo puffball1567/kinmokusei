@@ -115,7 +115,7 @@ func (c *Checker) composeSourceConstraintMethods(decl *ast.InterfaceDecl, operan
 		}
 	}
 	diagnosticCount := len(c.diagnostics)
-	c.checkInterfacePropertyContracts(decl, &interfaceSymbol{methods: methods})
+	c.checkInterfacePropertyContracts(decl.NameSpan, methods)
 	return methods, valid && len(c.diagnostics) == diagnosticCount
 }
 

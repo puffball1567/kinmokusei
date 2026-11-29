@@ -586,6 +586,21 @@ func collectTypeMemberCompletions(program *ast.Program, ref ast.TypeRef, owner s
 				if method.GoEmbedded {
 					continue
 				}
+				if accessor, name, property := strings.Cut(method.Name, " "); property {
+					var value *ast.TypeRef
+					switch accessor {
+					case "get":
+						value = method.Type.Return
+					case "set":
+						if len(method.Type.Parameters) == 1 {
+							value = &method.Type.Parameters[0]
+						}
+					}
+					if value != nil {
+						add(completionItem{Label: name, Kind: 10, Detail: name + ": " + formatTypeRef(*value), SortText: "0_" + name})
+						continue
+					}
+				}
 				add(completionItem{Label: method.Name, Kind: 2, Detail: method.Name + ": " + formatTypeRef(method.Type), SortText: "0_" + method.Name})
 			}
 		}
