@@ -28,7 +28,11 @@ func (c *Checker) checkSwitchTag(expression ast.Expression, actual Type) Type {
 // Keep Go type identities, not display names (aliases and private types matter).
 type switchConstantCases map[any][]gotypes.Type
 
-func (c *Checker) checkSwitchCaseConstant(expression ast.Expression, actual, target Type, seen switchConstantCases) {
+func (c *Checker) checkSwitchCaseConstant(expression ast.Expression, actual, target Type, seen switchConstantCases, colonBody bool) {
+	// Go's duplicate constant case check does not include its predeclared nil.
+	if actual.Kind == Nil && !colonBody {
+		return
+	}
 	if actual.Kind == Invalid || target.Kind == Invalid || !c.isAssignable(target, actual) {
 		return
 	}
@@ -36,7 +40,6 @@ func (c *Checker) checkSwitchCaseConstant(expression ast.Expression, actual, tar
 	var display string
 	var identity gotypes.Type
 	if actual.Kind == Nil || actual.Kind == Null {
-		// Retain the language's existing duplicate nil/null case diagnostic.
 		key, display = "nil", actual.String()
 	} else {
 		info, known := c.checkedNumericConstant(expression, actual)
