@@ -11,7 +11,7 @@ import (
 // match in a grouped case, but carry the final failed-test state to later tests.
 // Bodies are checked separately: they cannot affect tests on another path, and
 // fallthrough enters a body without evaluating that clause's expressions.
-func (c *Checker) checkValueSwitchCases(stmt *ast.ValueSwitchStmt, value Type, entry nullableFlowSnapshot) ([]nullableFlowSnapshot, nullableFlowSnapshot) {
+func (c *Checker) checkValueSwitchCases(stmt *ast.ValueSwitchStmt, value Type, entry nullableFlowSnapshot, nilOnly bool) ([]nullableFlowSnapshot, nullableFlowSnapshot) {
 	entries := make([]nullableFlowSnapshot, len(stmt.Cases))
 	constants := switchConstantCases{}
 	for index := range stmt.Cases {
@@ -23,10 +23,14 @@ func (c *Checker) checkValueSwitchCases(stmt *ast.ValueSwitchStmt, value Type, e
 		for _, expression := range clause.Values {
 			caseType := c.singleValue(c.checkExpressionExpected(expression, value), expression.GetSpan())
 			c.requireAssignable(value, caseType, expression.GetSpan())
-			if caseType.Kind != Invalid && caseType.Kind != Nil && caseType.Kind != Null && !caseType.IsComparable() {
-				c.report(expression.GetSpan(), fmt.Sprintf("value switch case type %s is not comparable", caseType.String()))
+			if caseType.Kind != Invalid && caseType.Kind != Nil && caseType.Kind != Null {
+				if nilOnly {
+					c.report(expression.GetSpan(), fmt.Sprintf("value switch expression type %s can only be compared with nil", value.String()))
+				} else if !caseType.IsComparable() {
+					c.report(expression.GetSpan(), fmt.Sprintf("value switch case type %s is not comparable", caseType.String()))
+				}
 			}
-			c.checkSwitchCaseConstant(expression, caseType, value, constants)
+			c.checkSwitchCaseConstant(expression, caseType, value, constants, clause.ColonBody)
 			caseEntry := c.snapshotNullableFlow()
 			matched, failed := caseEntry, caseEntry
 			// A boolean match can establish presence on either the matching or

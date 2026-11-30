@@ -139,7 +139,9 @@ switch (n) {
 }
 ```
 
-When `n` is `0`, this appends `"A"`.
+When `n` is `0`, this appends `"A"`. Go-style switches also allow `case nil`
+for slices, maps, and raw Go callbacks. An empty, initialized slice or map
+does not match `nil`.
 
 ### TS-style switch
 

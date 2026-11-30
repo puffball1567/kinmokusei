@@ -11,6 +11,9 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Allow repeated `case nil` labels in Go-style value switches. Slices, maps
+  and raw Go callbacks can be switched on using `case nil` and `default`.
+
 - Embed named Kinmokusei interfaces in anonymous interfaces and generic
   bounds, preserving specialized methods, properties and Result signatures.
 

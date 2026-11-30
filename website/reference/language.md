@@ -301,6 +301,11 @@ switch (value) {
 Reaching the end of a case body exits the switch. Use a final `fallthrough;`
 in a non-final case to enter the next body.
 
+`case nil` can repeat, even within a grouped case. The first matching clause
+is selected. A slice, map, raw Go callback, or type parameter whose constraint
+permits `nil` for every type can be the subject when every case compares it
+with `nil`.
+
 ### TS-style switch
 
 ```ts
@@ -312,6 +317,7 @@ switch (value) {
 
 Reaching the end of a case body enters the next body. `break` exits the
 switch. The colon also selects this behavior in `case item: { handle(); }`.
+Repeated `case nil` labels are rejected in this form.
 
 ### Shared value switch rules
 
@@ -324,8 +330,8 @@ expressions and imported/re-exported constants. Duplicate integer, floating-poin
 and string cases follow Go's constant-case rules, including rounding to a concrete
 subject type. For interface subjects, equal values with different dynamic types
 (such as `int(1)` and `int64(1)`) remain distinct. Boolean/complex cases and runtime
-expressions can repeat; the first match wins. Duplicate `nil`/`null` cases remain
-rejected by Kinmokusei.
+expressions can repeat; the first match wins. Duplicate `case null` labels
+are rejected in both forms.
 
 <<< ../snippets/switch-constants.km{ts}
 
