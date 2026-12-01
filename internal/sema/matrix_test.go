@@ -130,6 +130,7 @@ func TestSemanticFailureMatrix(t *testing.T) {
 		{"value switch generic partly nilable", `constraint Storage = ~int[] | ~int; function value<T extends Storage>(input: T): void { switch (input) { default {} } }`, "value switch expression type T is not comparable"},
 		{"value switch native callback nil case", `function value(input: () => void): void { switch (input) { case nil {} } }`, "cannot use nil as"},
 		{"value switch case mismatch", `function value(input: int): void { switch (input) { case "wrong" {} } }`, "cannot use string as int"},
+		{"tagless switch case mismatch", `function value(input: int): void { switch { case input {} } }`, "cannot use int as boolean"},
 		{"value switch incompatible channel directions", `function value(input: GoReceiveChannel<int>, other: GoSendChannel<int>): void { switch (input) { case other {} } }`, "cannot use GoSendChannel<int> as GoReceiveChannel<int>"},
 		{"value switch interface cannot erase text storage", `import go reflect from "reflect"; function value(input: *string, other: reflect.Value): void { switch (input) { case other.Interface() {} } }`, "cannot use"},
 		{"value switch Go type name is not a value", `import go time from "time"; function value(input: time.Duration): void { switch (input) { case time.Duration {} } }`, "cannot be used as a value"},

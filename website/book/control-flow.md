@@ -119,6 +119,17 @@ The subject evaluates once. The first matching case starts execution, and
 `default` is selected when no case matches. Each case has its own local scope.
 Use one form throughout a switch.
 
+Use `switch { ... }` to test boolean conditions in order. It behaves like
+`switch (true)` with either case body form.
+
+```ts
+switch {
+  case score >= 90 { grade = "A" }
+  case score >= 80 { grade = "B" }
+  default { grade = "C" }
+}
+```
+
 ### Go-style switch
 
 Put a braced body directly after each case label. At the end of the body,

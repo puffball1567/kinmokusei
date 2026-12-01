@@ -11,6 +11,10 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Write `switch { ... }` to test cases against `true` without an explicit
+  subject. Both braced and colon case bodies are supported. Switches on
+  constant booleans use condition-based narrowing in their cases.
+
 - Compare Go-style `switch` cases when the subject is assignable to the case
   type, including concrete values matched against Go interfaces and
   bidirectional channels matched against receive-only channels.

@@ -278,6 +278,39 @@ func TestParsesValueSwitchCaseShapes(t *testing.T) {
 	}
 }
 
+func TestParsesTaglessValueSwitch(t *testing.T) {
+	program, diagnosticCount := parseSource(t, `function classify(value: int): void {
+  switch { case value > 0 {} default {} }
+  switch { case value > 0: break; default: break; }
+  switch {}
+}`)
+	if diagnosticCount != 0 {
+		t.Fatalf("got %d parser diagnostics", diagnosticCount)
+	}
+	function := program.Declarations[0].(*ast.FunctionDecl)
+	for index, statement := range function.Body.Statements {
+		switched, ok := statement.(*ast.ValueSwitchStmt)
+		if !ok {
+			t.Fatalf("statement %d: got %T, want value switch", index, statement)
+		}
+		subject, ok := switched.Value.(*ast.LiteralExpr)
+		if !ok || subject.Kind != ast.BooleanLiteral || subject.Text != "true" {
+			t.Fatalf("statement %d: implicit subject = %#v", index, switched.Value)
+		}
+		if index < 2 && (len(switched.Cases) != 2 || switched.Cases[0].ColonBody != (index == 1)) {
+			t.Fatalf("statement %d: cases = %#v", index, switched.Cases)
+		}
+	}
+}
+
+func TestTaglessTypeSwitchNeedsSubject(t *testing.T) {
+	tokens, _ := lexer.Lex("main.km", `function f(): void { switch { case const n as int {} } }`)
+	_, diagnostics := Parse(tokens)
+	if len(diagnostics) != 1 || diagnostics[0].Message != "type switch requires an explicit subject" {
+		t.Fatalf("diagnostics = %v", diagnostics)
+	}
+}
+
 func TestFallthroughParserFailureMatrix(t *testing.T) {
 	for _, test := range []struct{ name, source string }{
 		{"missing separator", `function bad(value: int): void { switch (value) { case 0 { fallthrough work(); } default {} } }`},
