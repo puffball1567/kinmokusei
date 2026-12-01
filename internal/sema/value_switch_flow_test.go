@@ -14,11 +14,12 @@ function work():int{return 1;}
 func TestValueSwitchCaseEffectsReachLaterPaths(t *testing.T) {
 	t.Parallel()
 	for name, body := range map[string]string{
-		"later expression":          `switch(tag){case clear(box){} case box.item.value{}}`,
-		"later body":                `switch(tag){case clear(box){} case 2{const n=box.item.value;}}`,
-		"default first":             `switch(tag){default{const n=box.item.value;} case clear(box){}}`,
-		"unmatched exit":            `switch(tag){case clear(box){return;}}const n=box.item.value;`,
-		"fallthrough nullable body": `switch(tag){case 0{box.item=null;fallthrough;}case clear(box){const n=box.item.value;}}`,
+		"later expression":                    `switch(tag){case clear(box){} case box.item.value{}}`,
+		"later body":                          `switch(tag){case clear(box){} case 2{const n=box.item.value;}}`,
+		"default first":                       `switch(tag){default{const n=box.item.value;} case clear(box){}}`,
+		"unmatched exit":                      `switch(tag){case clear(box){return;}}const n=box.item.value;`,
+		"fallthrough nullable body":           `switch(tag){case 0{box.item=null;fallthrough;}case clear(box){const n=box.item.value;}}`,
+		"tagless fallthrough does not narrow": `switch{case clear(box)===1{fallthrough;}case box.item!==null{const n=box.item.value;}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			diagnostics := checkSource(t, valueSwitchFlowPrelude+`function f(box:Box,tag:int):void{if(box.item===null){return;}`+body+`}`)
@@ -57,6 +58,10 @@ func TestValueSwitchPreservesSafeCasePaths(t *testing.T) {
 		"matched body skips later effects":       `if(box.item===null){return;}switch(tag){case 0{const n=box.item.value;}case clear(box){}default{}}`,
 		"body does not affect other expressions": `if(box.item===null){return;}switch(tag){case 0{box.item=null;}case box.item.value{}default{}}`,
 		"case scope stays local":                 `switch(tag){case 0{const tag=1;const n=tag;}case tag{}}`,
+		"tagless case narrows receiver":          `switch{case box.item!==null{const n=box.item.value;}}`,
+		"tagless early return narrows exit":      `switch{case box.item===null{return;}}const n=box.item.value;`,
+		"tagless compound case narrows receiver": `switch{case box.item!==null && box.item.value>0{const n=box.item.value;}}`,
+		"false subject reverses narrowing":       `switch(false){case box.item===null{const n=box.item.value;}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			if diagnostics := checkSource(t, valueSwitchFlowPrelude+`function f(box:Box,tag:int):void{`+body+`}`); len(diagnostics) != 0 {

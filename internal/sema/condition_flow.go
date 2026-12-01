@@ -10,6 +10,10 @@ import (
 // separate flow states for the two outcomes. In particular, a later call can
 // invalidate a member fact established by an earlier null comparison.
 func (c *Checker) checkCondition(expression ast.Expression) (Type, nullableFlowSnapshot, nullableFlowSnapshot) {
+	return c.checkConditionExpected(expression, nil)
+}
+
+func (c *Checker) checkConditionExpected(expression ast.Expression, expected *Type) (Type, nullableFlowSnapshot, nullableFlowSnapshot) {
 	switch expr := expression.(type) {
 	case *ast.BinaryExpr:
 		if expr.Operator == "&&" || expr.Operator == "||" {
@@ -56,7 +60,12 @@ func (c *Checker) checkCondition(expression ast.Expression) (Type, nullableFlowS
 		}
 	}
 
-	result := c.checkExpression(expression)
+	var result Type
+	if expected != nil {
+		result = c.checkExpressionExpected(expression, *expected)
+	} else {
+		result = c.checkExpression(expression)
+	}
 	entry := c.snapshotNullableFlow()
 	whenTrue, whenFalse := entry, entry
 	if narrowing, ok := c.nullableConditionNarrowing(expression); ok {

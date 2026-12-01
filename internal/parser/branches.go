@@ -108,16 +108,27 @@ type parsedSwitchClause struct {
 }
 
 func (p *Parser) parseSwitch(start token.Token) ast.Statement {
-	if _, ok := p.expect(token.LeftParen, "expected '(' after 'switch'"); !ok {
+	if !p.enterNesting() {
 		return nil
 	}
-	value := p.parseExpression()
-	if value == nil {
-		p.synchronizeStatement()
-		return nil
-	}
-	if _, ok := p.expect(token.RightParen, "expected ')' after switch value"); !ok {
-		return nil
+	defer p.leaveNesting()
+	var value ast.Expression
+	tagless := p.at(token.LeftBrace)
+	if tagless {
+		// A switch without a subject compares each case against true.
+		value = &ast.LiteralExpr{Kind: ast.BooleanLiteral, Text: "true", Span: start.Span}
+	} else {
+		if _, ok := p.expect(token.LeftParen, "expected '(' or '{' after 'switch'"); !ok {
+			return nil
+		}
+		value = p.parseExpression()
+		if value == nil {
+			p.synchronizeStatement()
+			return nil
+		}
+		if _, ok := p.expect(token.RightParen, "expected ')' after switch value"); !ok {
+			return nil
+		}
 	}
 	if _, ok := p.expect(token.LeftBrace, "expected '{' after switch value"); !ok {
 		return nil
@@ -166,6 +177,9 @@ func (p *Parser) parseSwitch(start token.Token) ast.Statement {
 			}
 		}
 		return stmt
+	}
+	if tagless {
+		p.report(start, "type switch requires an explicit subject")
 	}
 	stmt := &ast.TypeSwitchStmt{Value: value, Span: span}
 	for _, clause := range clauses {

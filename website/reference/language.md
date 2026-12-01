@@ -328,6 +328,11 @@ Repeated `case nil` labels are rejected in this form.
 Use the same form for all clauses in a switch. Each body has its own local
 scope. Value switch cases accept comma-separated expressions.
 
+Omit the subject and its parentheses as `switch { ... }` to compare each case
+expression with `true`. Braced and colon clauses keep their respective
+fallthrough rules. A case such as `case user !== null` can narrow `user` in
+its body when every path into the body establishes that `user` is present.
+
 An untyped subject defaults before its cases are checked (`int` for integer
 constants, `float` for floating-point constants). Constant cases include scalar
 expressions and imported/re-exported constants. Duplicate integer, floating-point

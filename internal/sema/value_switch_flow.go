@@ -21,7 +21,8 @@ func (c *Checker) checkValueSwitchCases(stmt *ast.ValueSwitchStmt, value Type, e
 		}
 		matches := make([]nullableFlowSnapshot, 0, len(clause.Values))
 		for _, expression := range clause.Values {
-			caseType := c.singleValue(c.checkExpressionExpected(expression, value), expression.GetSpan())
+			caseType, matched, failed := c.checkValueSwitchTest(stmt.Value, expression, value)
+			caseType = c.singleValue(caseType, expression.GetSpan())
 			if clause.ColonBody || nilOnly || !c.goSwitchTagAssignableToCase(value, caseType) {
 				c.requireAssignable(value, caseType, expression.GetSpan())
 			}
@@ -33,36 +34,6 @@ func (c *Checker) checkValueSwitchCases(stmt *ast.ValueSwitchStmt, value Type, e
 				}
 			}
 			c.checkSwitchCaseConstant(expression, caseType, value, constants, clause.ColonBody)
-			caseEntry := c.snapshotNullableFlow()
-			matched, failed := caseEntry, caseEntry
-			// A boolean match can establish presence on either the matching or
-			// failed path. Do not reevaluate the tag or the checked case operand.
-			if value.IsBoolean() {
-				guard := stmt.Value
-				info, known := c.scalarConstant(expression)
-				if !known || info.Value.Kind() != constant.Bool {
-					info, known = c.scalarConstant(stmt.Value)
-					guard = expression
-				}
-				if known && info.Value.Kind() == constant.Bool {
-					if positive, applied := c.applyPresenceCondition(guard); applied {
-						if positive == constant.BoolVal(info.Value) {
-							matched = c.snapshotNullableFlow()
-						} else {
-							failed = c.snapshotNullableFlow()
-						}
-					}
-				}
-			} else if isAbsenceLiteral(expression) {
-				comparison := &ast.BinaryExpr{Operator: "==", Left: stmt.Value, Right: expression}
-				if positive, applied := c.applyPresenceCondition(comparison); applied {
-					if positive {
-						matched = c.snapshotNullableFlow()
-					} else {
-						failed = c.snapshotNullableFlow()
-					}
-				}
-			}
 			matches = append(matches, matched)
 			c.restoreNullableFlow(failed)
 		}
@@ -77,4 +48,37 @@ func (c *Checker) checkValueSwitchCases(stmt *ast.ValueSwitchStmt, value Type, e
 		}
 	}
 	return entries, unmatched
+}
+
+func (c *Checker) checkValueSwitchTest(tag, expression ast.Expression, value Type) (Type, nullableFlowSnapshot, nullableFlowSnapshot) {
+	if value.IsBoolean() {
+		if info, known := c.scalarConstant(tag); known && info.Value.Kind() == constant.Bool {
+			caseType, whenTrue, whenFalse := c.checkConditionExpected(expression, &value)
+			if constant.BoolVal(info.Value) {
+				return caseType, whenTrue, whenFalse
+			}
+			return caseType, whenFalse, whenTrue
+		}
+	}
+	caseType := c.checkExpressionExpected(expression, value)
+	entry := c.snapshotNullableFlow()
+	var guard ast.Expression
+	guardOnMatch := true
+	if value.IsBoolean() {
+		if info, known := c.scalarConstant(expression); known && info.Value.Kind() == constant.Bool {
+			guard = tag
+			guardOnMatch = constant.BoolVal(info.Value)
+		}
+	} else if isAbsenceLiteral(expression) {
+		guard = &ast.BinaryExpr{Operator: "==", Left: tag, Right: expression}
+	}
+	if guard != nil {
+		if positive, applied := c.applyPresenceCondition(guard); applied {
+			if positive == guardOnMatch {
+				return caseType, c.snapshotNullableFlow(), entry
+			}
+			return caseType, entry, c.snapshotNullableFlow()
+		}
+	}
+	return caseType, entry, entry
 }
