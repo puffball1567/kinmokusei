@@ -301,6 +301,10 @@ switch (value) {
 Reaching the end of a case body exits the switch. Use a final `fallthrough;`
 in a non-final case to enter the next body.
 
+Go equality permits assignment in either direction between the subject and the
+case type. For example, a `*bytes.Reader` subject can match an `io.Reader` case
+that holds the same pointer. Kinmokusei's source type checks still apply.
+
 `case nil` can repeat, even within a grouped case. The first matching clause
 is selected. A slice, map, raw Go callback, or type parameter whose constraint
 permits `nil` for every type can be the subject when every case compares it

@@ -2,9 +2,22 @@ package sema
 
 import (
 	"fmt"
+	gotypes "go/types"
 
 	"github.com/puffball1567/kinmokusei/internal/ast"
 )
+
+// Go compares the case and tag by equality, so assignment may work in either
+// direction. Require the source contracts and an actual Go assignment without
+// adapters such as class upcasts, since emission uses an ordinary Go switch.
+func (c *Checker) goSwitchTagAssignableToCase(tag, label Type) bool {
+	if label.Kind == GoTypeName || label.Kind == GoPackage || !c.isAssignable(label, tag) {
+		return false
+	}
+	labelGo, labelOK := c.goTypeForNativeStorage(label)
+	tagGo, tagOK := c.goTypeForNativeStorage(tag)
+	return labelOK && tagOK && gotypes.AssignableTo(tagGo, labelGo)
+}
 
 func (c *Checker) checkValueSwitch(stmt *ast.ValueSwitchStmt) {
 	value := c.singleValue(c.checkExpression(stmt.Value), stmt.Value.GetSpan())
