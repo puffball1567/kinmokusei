@@ -449,16 +449,18 @@ func generateValueSwitchCase(clause *kinmokuseiAST.ValueSwitchCase) (*goast.Case
 
 func generateTypeSwitchCase(clause *kinmokuseiAST.TypeSwitchCase, guardName string) (*goast.CaseClause, error) {
 	generated := &goast.CaseClause{}
-	if clause.Nil {
-		generated.List = []goast.Expr{goast.NewIdent("nil")}
-	} else if !clause.Default {
-		generated.List = []goast.Expr{goType(clause.Type)}
+	for _, label := range clause.Labels {
+		if label.Nil {
+			generated.List = append(generated.List, goast.NewIdent("nil"))
+		} else {
+			generated.List = append(generated.List, goType(label.Type))
+		}
 	}
 	body, err := generateBlock(clause.Body)
 	if err != nil {
 		return nil, err
 	}
-	if !clause.Nil && !clause.Default && clause.Name != "_" && clause.Used {
+	if clause.HasBinding() && clause.Used {
 		binding := &goast.AssignStmt{
 			Lhs: []goast.Expr{goast.NewIdent(goName(clause.Name))}, Tok: token.DEFINE,
 			Rhs: []goast.Expr{goast.NewIdent(guardName)},

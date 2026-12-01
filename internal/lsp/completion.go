@@ -470,8 +470,8 @@ func addVisibleBlock(block *ast.BlockStmt, path string, offset int, add func(com
 				if !spanContains(clause.Body.Span, path, offset) {
 					continue
 				}
-				if !clause.Nil && !clause.Default && clause.Name != "_" {
-					add(variableCompletion(clause.Name, clause.Type, clause.Constant))
+				if clause.HasBinding() {
+					add(variableCompletion(clause.Name, clause.BindingType(), clause.Constant))
 				}
 				addVisibleBlock(clause.Body, path, offset, add)
 			}

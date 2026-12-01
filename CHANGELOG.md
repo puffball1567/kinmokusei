@@ -11,6 +11,10 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Group several types and `nil` in one Go interface type switch case. The case
+  binding keeps the subject's interface type for a group. Editor completion
+  lists the imported Go interface's methods for that binding.
+
 - Run an initializer before a value or type `switch`. Declarations in the
   initializer are visible to the subject and cases within that switch.
 

@@ -34,7 +34,7 @@ var implementedGoCompatibilityContracts = []string{
 	"definite non-null constructor initialization across branches, switch, select, and guaranteed loops",
 	"Result success, failure, forwarding, expression-bodied Result arrows, postfix propagation, explicit split binding, and interface dispatch",
 	"ordinary and tagless value switches, scoped initializers, grouping, identity, comparison in either assignment direction, evaluation order, break, repeated nil cases, and nil comparisons on slices, maps and Go callbacks",
-	"Go interface type switches, scoped initializers, nil, bindings, and evaluation order",
+	"Go interface type switches, grouped labels, scoped initializers, nil, bindings, and evaluation order",
 	"defer order, goroutine execution, capture, and panic behavior",
 	"directional channels, send/receive, close, checked receive, and channel range",
 	"select send/receive/default, evaluation count, and nondeterministic outcomes",

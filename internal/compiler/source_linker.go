@@ -412,9 +412,11 @@ func (linker *sourceLinker) linkStatement(statement ast.Statement, visible modul
 		linker.linkExpression(statement.Value, visible, locals)
 		for i := range statement.Cases {
 			clause := &statement.Cases[i]
-			linker.linkType(&clause.Type, visible, locals)
+			for label := range clause.Labels {
+				linker.linkType(&clause.Labels[label].Type, visible, locals)
+			}
 			caseLocals := cloneLocalBindings(locals)
-			if !clause.Nil && !clause.Default && clause.Name != "_" {
+			if clause.HasBinding() {
 				linker.bindLocal(caseLocals, clause.Name)
 			}
 			linker.linkBlock(clause.Body, visible, caseLocals)

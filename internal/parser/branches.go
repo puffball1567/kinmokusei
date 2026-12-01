@@ -187,11 +187,17 @@ func (p *Parser) parseSwitch(start token.Token) ast.Statement {
 			stmt.Cases = append(stmt.Cases, ast.TypeSwitchCase{Default: true, Body: valueClause.Body, Span: valueClause.Span})
 			continue
 		}
-		if len(valueClause.Values) == 1 {
-			if literal, ok := valueClause.Values[0].(*ast.LiteralExpr); ok && (literal.Kind == ast.NilLiteral || literal.Kind == ast.NullLiteral) {
-				stmt.Cases = append(stmt.Cases, ast.TypeSwitchCase{Nil: true, Body: valueClause.Body, Span: valueClause.Span})
-				continue
+		var labels []ast.TypeSwitchLabel
+		for _, value := range valueClause.Values {
+			literal, ok := value.(*ast.LiteralExpr)
+			if !ok || literal.Kind != ast.NilLiteral && literal.Kind != ast.NullLiteral {
+				break
 			}
+			labels = append(labels, ast.TypeSwitchLabel{Nil: true, Span: literal.Span})
+		}
+		if len(labels) > 0 && len(labels) == len(valueClause.Values) {
+			stmt.Cases = append(stmt.Cases, ast.TypeSwitchCase{Labels: labels, Body: valueClause.Body, Span: valueClause.Span})
+			continue
 		}
 		p.diagnostics = append(p.diagnostics, diagnostic.Diagnostic{Message: "type switch cannot mix type cases with value cases", Span: valueClause.Span})
 	}
@@ -264,15 +270,26 @@ func (p *Parser) parseTypeSwitchBindingCase(start token.Token) *ast.TypeSwitchCa
 	if _, ok = p.expect(token.As, "expected 'as' before type switch case type"); !ok {
 		return nil
 	}
-	caseType, ok := p.parseType()
-	if !ok {
-		return nil
+	var labels []ast.TypeSwitchLabel
+	for {
+		if p.match(token.Nil, token.Null) {
+			labels = append(labels, ast.TypeSwitchLabel{Nil: true, Span: p.previous().Span})
+		} else {
+			caseType, ok := p.parseType()
+			if !ok {
+				return nil
+			}
+			labels = append(labels, ast.TypeSwitchLabel{Type: caseType, Span: caseType.Span})
+		}
+		if !p.match(token.Comma) {
+			break
+		}
 	}
 	body := p.parseBlock()
 	if body == nil {
 		return nil
 	}
-	return &ast.TypeSwitchCase{Constant: constant, Name: name.Lexeme, NameSpan: name.Span, Type: caseType, Body: body, Span: start.Span.Merge(body.Span)}
+	return &ast.TypeSwitchCase{Constant: constant, Name: name.Lexeme, NameSpan: name.Span, Labels: labels, Body: body, Span: start.Span.Merge(body.Span)}
 }
 
 func (p *Parser) parseValueSwitchCase(start token.Token, defaultCase bool) *ast.ValueSwitchCase {

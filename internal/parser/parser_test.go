@@ -230,7 +230,7 @@ function choose(input: GoReceiveChannel<int>, output: GoSendChannel<int>): void 
 }
 
 func TestParsesTypeSwitchCaseShapes(t *testing.T) {
-	program, diagnosticCount := parseSource(t, `import go io from "io"; import go strings from "strings"; function classify(value: io.Reader): int { switch (value) { case const reader as *strings.Reader { return reader.Len(); } case let writer as io.Writer { return 2; } case const _ as io.Reader { return 3; } case nil { return 4; } default { return 5; } } }`)
+	program, diagnosticCount := parseSource(t, `import go io from "io"; import go strings from "strings"; function classify(value: io.Reader): int { switch (value) { case const reader as *strings.Reader { return reader.Len(); } case let writer as io.Writer, *strings.Reader, nil { return 2; } case const _ as io.Reader { return 3; } case nil { return 4; } default { return 5; } } }`)
 	if diagnosticCount != 0 {
 		t.Fatalf("got %d parser diagnostics", diagnosticCount)
 	}
@@ -239,16 +239,16 @@ func TestParsesTypeSwitchCaseShapes(t *testing.T) {
 	if !ok || len(switched.Cases) != 5 {
 		t.Fatalf("type switch = %#v", function.Body.Statements[0])
 	}
-	if first := switched.Cases[0]; !first.Constant || first.Name != "reader" || !first.Type.IsPointer() || first.Nil || first.Default {
+	if first := switched.Cases[0]; !first.Constant || first.Name != "reader" || len(first.Labels) != 1 || !first.BindingType().IsPointer() || first.Default {
 		t.Fatalf("first case = %#v", first)
 	}
-	if second := switched.Cases[1]; second.Constant || second.Name != "writer" || second.Type.Qualifier != "io" {
+	if second := switched.Cases[1]; second.Constant || second.Name != "writer" || len(second.Labels) != 3 || second.Labels[0].Type.Qualifier != "io" || !second.Labels[1].Type.IsPointer() || !second.Labels[2].Nil {
 		t.Fatalf("second case = %#v", second)
 	}
-	if blank := switched.Cases[2]; blank.Name != "_" || blank.Type.Name != "Reader" {
+	if blank := switched.Cases[2]; blank.Name != "_" || blank.HasBinding() || blank.BindingType().Name != "Reader" {
 		t.Fatalf("blank case = %#v", blank)
 	}
-	if !switched.Cases[3].Nil || !switched.Cases[4].Default {
+	if nilCase := switched.Cases[3]; nilCase.HasBinding() || len(nilCase.Labels) != 1 || !nilCase.Labels[0].Nil || !switched.Cases[4].Default {
 		t.Fatalf("nil/default cases = %#v", switched.Cases[3:])
 	}
 }

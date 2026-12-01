@@ -100,6 +100,12 @@ func TestGoTypeMembersFollowGoSelectorRules(t *testing.T) {
 	if pointer["Clone"].Kind != "method" || pointer["Method"].Kind != "field" {
 		t.Fatalf("*Request members = %#v", pointer)
 	}
+	if members, found, err := result.GoTypeMembers("io", "Reader", false, true); err != nil || !found || len(members) != 1 || members[0].Name != "Read" || members[0].Kind != "method" {
+		t.Fatalf("addressable io.Reader members=%#v found=%v err=%v", members, found, err)
+	}
+	if members, found, err := result.GoTypeMembers("io", "Reader", true, false); err != nil || !found || len(members) != 0 {
+		t.Fatalf("*io.Reader members=%#v found=%v err=%v", members, found, err)
+	}
 
 	if members, found, err := result.GoTypeMembers("net/http", "Missing", false, true); err != nil || found || len(members) != 0 {
 		t.Fatalf("missing type members=%#v found=%v err=%v", members, found, err)

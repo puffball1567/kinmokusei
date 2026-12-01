@@ -366,7 +366,9 @@ func (c *Checker) markResolvedTypeRefs(program *ast.Program) {
 			visitExpression(statement.Value)
 			for i := range statement.Cases {
 				clause := &statement.Cases[i]
-				visitType(&clause.Type)
+				for label := range clause.Labels {
+					visitType(&clause.Labels[label].Type)
+				}
 				visitStatement(clause.Body)
 			}
 		case *ast.CallControlStmt:

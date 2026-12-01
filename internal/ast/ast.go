@@ -748,19 +748,34 @@ type ValueSwitchStmt struct {
 func (*ValueSwitchStmt) statement()             {}
 func (s *ValueSwitchStmt) GetSpan() source.Span { return s.Span }
 
+type TypeSwitchLabel struct {
+	Type TypeRef
+	Nil  bool
+	Span source.Span
+}
+
 type TypeSwitchCase struct {
-	Constant bool
-	Name     string
-	NameSpan source.Span
-	Type     TypeRef
-	Nil      bool
-	Default  bool
-	Body     *BlockStmt
-	Used     bool
-	Span     source.Span
+	Constant    bool
+	Name        string
+	NameSpan    source.Span
+	Labels      []TypeSwitchLabel
+	SubjectType TypeRef // Binding type when the case does not narrow to one type.
+	Default     bool
+	Body        *BlockStmt
+	Used        bool
+	Span        source.Span
 }
 
 func (c *TypeSwitchCase) GetSpan() source.Span { return c.Span }
+
+func (c *TypeSwitchCase) HasBinding() bool { return c.Name != "" && c.Name != "_" }
+
+func (c *TypeSwitchCase) BindingType() TypeRef {
+	if len(c.Labels) == 1 && !c.Labels[0].Nil {
+		return c.Labels[0].Type
+	}
+	return c.SubjectType
+}
 
 // TypeSwitchStmt dispatches a Go interface value without changing Go's
 // dynamic-type, typed-nil, ordering, or single-evaluation semantics.
