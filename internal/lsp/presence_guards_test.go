@@ -37,3 +37,34 @@ func TestPresenceSwitchDiagnosticsAndDefinition(t *testing.T) {
 		t.Fatalf("diagnostics=%v definition=%v", publications, definitionSeen)
 	}
 }
+
+func TestSwitchInitializerBindingNavigationAndCompletion(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "switch.km")
+	text := `function classify(input: int): int {
+  switch (const scoped = input + 1; scoped) {
+    case 1 { return scoped; }
+  }
+  return input;
+}`
+	at := positionOf(text, "scoped;", 0)
+	inside := completionLabels(completionItemsAt(t, path, text, at.Line, at.Character))
+	if inside["scoped"] == nil {
+		t.Fatal("initializer binding is missing from case completion")
+	}
+	out := positionOf(text, "input;", 0)
+	outside := completionLabels(completionItemsAt(t, path, text, out.Line, out.Character))
+	if outside["scoped"] != nil {
+		t.Fatal("initializer binding leaked to completion after the switch")
+	}
+	uri := fileURI(path)
+	messages := serveMessages(t, openDocument(uri, text), requestAt("textDocument/definition", 2, uri, at, ""))
+	definition, ok := messages[2]["result"].(map[string]any)
+	decl := positionOf(text, "scoped =", 0)
+	if !ok || definition["uri"] != uri {
+		t.Fatalf("definition: %v", messages[2])
+	}
+	start := definition["range"].(map[string]any)["start"].(map[string]any)
+	if start["line"] != float64(decl.Line) || start["character"] != float64(decl.Character) {
+		t.Fatalf("definition: %v, want %v", start, decl)
+	}
+}
