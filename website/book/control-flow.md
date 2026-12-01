@@ -119,6 +119,11 @@ The subject evaluates once. The first matching case starts execution, and
 `default` is selected when no case matches. Each case has its own local scope.
 Use one form throughout a switch.
 
+Write `switch (const size = len(items); size)` to declare a value before
+dispatch. The initializer runs before the subject, and `size` is visible to
+the subject, case labels, and case bodies. Use `switch (const size = len(items);)`
+to test boolean cases with the same scoped binding.
+
 Use `switch { ... }` to test boolean conditions in order. It behaves like
 `switch (true)` with either case body form.
 

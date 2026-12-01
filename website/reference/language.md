@@ -328,6 +328,14 @@ Repeated `case nil` labels are rejected in this form.
 Use the same form for all clauses in a switch. Each body has its own local
 scope. Value switch cases accept comma-separated expressions.
 
+Put an initializer before the subject with an explicit `;` separator, as in
+`switch (const size = len(items); size)`. An initializer can be a `let` or
+`const` declaration (including destructuring) or a simple statement such as
+an assignment, increment, channel operation, or call. It runs once before
+evaluating the subject.
+Bindings declared there are visible through the cases of that switch. The
+subject may be omitted as in `switch (const size = len(items);)`.
+
 Omit the subject and its parentheses as `switch { ... }` to compare each case
 expression with `true`. Braced and colon clauses keep their respective
 fallthrough rules. A case such as `case user !== null` can narrow `user` in
@@ -357,6 +365,9 @@ switch (reader) {
 ```
 
 A type switch requires a Go interface subject. Each typed binding is scoped to its case and may be `const`, `let`, or `_`. Duplicate/impossible types, duplicate `nil`/`default`, and mixing typed/value cases are rejected.
+
+Type switches also accept scoped initializers, as in
+`switch (const reader = open(); reader)`.
 
 ### Labels and jumps
 

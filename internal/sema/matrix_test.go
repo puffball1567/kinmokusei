@@ -131,6 +131,8 @@ func TestSemanticFailureMatrix(t *testing.T) {
 		{"value switch native callback nil case", `function value(input: () => void): void { switch (input) { case nil {} } }`, "cannot use nil as"},
 		{"value switch case mismatch", `function value(input: int): void { switch (input) { case "wrong" {} } }`, "cannot use string as int"},
 		{"tagless switch case mismatch", `function value(input: int): void { switch { case input {} } }`, "cannot use int as boolean"},
+		{"switch initializer binding scope", `function value(): int { switch (const scoped = 1; scoped) { default {} } return scoped; }`, `undefined name "scoped"`},
+		{"switch initializer must consume scoped task", `function work(): int { return 1; } function value(): void { switch (const task = go work(); false) { case true { const _ = await task; } } }`, `Task "task"`},
 		{"value switch incompatible channel directions", `function value(input: GoReceiveChannel<int>, other: GoSendChannel<int>): void { switch (input) { case other {} } }`, "cannot use GoSendChannel<int> as GoReceiveChannel<int>"},
 		{"value switch interface cannot erase text storage", `import go reflect from "reflect"; function value(input: *string, other: reflect.Value): void { switch (input) { case other.Interface() {} } }`, "cannot use"},
 		{"value switch Go type name is not a value", `import go time from "time"; function value(input: time.Duration): void { switch (input) { case time.Duration {} } }`, "cannot be used as a value"},

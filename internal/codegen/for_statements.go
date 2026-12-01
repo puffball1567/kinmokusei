@@ -109,31 +109,45 @@ func generateLabeledStatement(stmt *ast.LabeledStmt) (goast.Stmt, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, ok := stmt.Statement.(*ast.ForStmt); ok {
-		if block, wrapped := generated.(*goast.BlockStmt); wrapped {
-			loop := block.List[len(block.List)-1]
-			if stmt.LoopBranchLabel == "" {
-				block.List[len(block.List)-1] = &goast.LabeledStmt{Label: goast.NewIdent(stmt.Label), Stmt: loop}
-				return block, nil
-			}
-			// A goto restarts initialization, whereas break/continue target the
-			// actual loop. Source labels are unique within each callable.
-			loopLabel := stmt.LoopBranchLabel
-			used := false
-			goast.Inspect(loop, func(node goast.Node) bool {
-				if _, nestedCallable := node.(*goast.FuncLit); nestedCallable {
-					return false
-				}
-				if branch, ok := node.(*goast.BranchStmt); ok && branch.Label != nil && branch.Label.Name == stmt.Label && (branch.Tok == token.BREAK || branch.Tok == token.CONTINUE) {
-					branch.Label = goast.NewIdent(loopLabel)
-					used = true
-				}
-				return true
-			})
-			if used {
-				block.List[len(block.List)-1] = &goast.LabeledStmt{Label: goast.NewIdent(loopLabel), Stmt: loop}
-			}
-		}
+	_, loop := stmt.Statement.(*ast.ForStmt)
+	block, wrapped := generated.(*goast.BlockStmt)
+	if wrapped && (loop || ast.LabeledBranchTarget(stmt.Statement) != stmt.Statement) {
+		return labelWrappedControlStatement(stmt, block)
 	}
 	return &goast.LabeledStmt{Label: goast.NewIdent(stmt.Label), Stmt: generated}, nil
+}
+
+func labelWrappedControlStatement(stmt *ast.LabeledStmt, block *goast.BlockStmt) (goast.Stmt, error) {
+	// Source mapping markers can follow the actual switch or loop.
+	for index := len(block.List) - 1; index >= 0; index-- {
+		target := block.List[index]
+		switch target.(type) {
+		case *goast.ForStmt, *goast.SwitchStmt, *goast.TypeSwitchStmt:
+		default:
+			continue
+		}
+		if stmt.InnerBranchLabel == "" {
+			block.List[index] = &goast.LabeledStmt{Label: goast.NewIdent(stmt.Label), Stmt: target}
+			return block, nil
+		}
+
+		// A goto restarts initialization. A break or continue targets the
+		// actual switch or loop inside the block.
+		used := false
+		goast.Inspect(target, func(node goast.Node) bool {
+			if _, nestedCallable := node.(*goast.FuncLit); nestedCallable {
+				return false
+			}
+			if branch, ok := node.(*goast.BranchStmt); ok && branch.Label != nil && branch.Label.Name == stmt.Label && (branch.Tok == token.BREAK || branch.Tok == token.CONTINUE) {
+				branch.Label = goast.NewIdent(stmt.InnerBranchLabel)
+				used = true
+			}
+			return true
+		})
+		if used {
+			block.List[index] = &goast.LabeledStmt{Label: goast.NewIdent(stmt.InnerBranchLabel), Stmt: target}
+		}
+		return &goast.LabeledStmt{Label: goast.NewIdent(stmt.Label), Stmt: block}, nil
+	}
+	return nil, fmt.Errorf("missing control statement for label %s", stmt.Label)
 }

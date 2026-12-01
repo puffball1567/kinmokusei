@@ -311,6 +311,20 @@ func TestTaglessTypeSwitchNeedsSubject(t *testing.T) {
 	}
 }
 
+func TestSwitchInitializerRequiresExplicitSeparator(t *testing.T) {
+	tokens, _ := lexer.Lex("main.km", `function f(): void {
+  switch (const value = 1
+          value) { case 1 {} }
+}`)
+	_, diagnostics := Parse(tokens)
+	for _, diagnostic := range diagnostics {
+		if diagnostic.Message == "expected explicit ';' after switch initializer" {
+			return
+		}
+	}
+	t.Fatalf("missing separator diagnostic: %v", diagnostics)
+}
+
 func TestFallthroughParserFailureMatrix(t *testing.T) {
 	for _, test := range []struct{ name, source string }{
 		{"missing separator", `function bad(value: int): void { switch (value) { case 0 { fallthrough work(); } default {} } }`},

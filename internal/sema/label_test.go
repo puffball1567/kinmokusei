@@ -7,12 +7,12 @@ import (
 	"github.com/puffball1567/kinmokusei/internal/ast"
 )
 
-func TestLoopBranchLabelsAvoidSourceNames(t *testing.T) {
+func TestInnerBranchLabelsAvoidSourceNames(t *testing.T) {
 	t.Parallel()
 	loop := &ast.LabeledStmt{Label: "loop", Statement: &ast.ForStmt{Body: &ast.BlockStmt{Statements: []ast.Statement{
 		&ast.BranchStmt{Kind: ast.BreakBranch, Label: "loop"},
 	}}}}
-	const occupied = "__kinmokusei_loop_label_0"
+	const occupied = "__kinmokusei_branch_label_0"
 	body := &ast.BlockStmt{Statements: []ast.Statement{
 		&ast.BranchStmt{Kind: ast.GotoBranch, Label: "loop"}, loop,
 		&ast.BranchStmt{Kind: ast.GotoBranch, Label: occupied},
@@ -21,8 +21,8 @@ func TestLoopBranchLabelsAvoidSourceNames(t *testing.T) {
 	checker := &Checker{}
 	for range 2 {
 		checker.validateLabels(body)
-		if len(checker.diagnostics) != 0 || loop.LoopBranchLabel != occupied+"_" {
-			t.Fatalf("label=%q diagnostics=%v", loop.LoopBranchLabel, checker.diagnostics)
+		if len(checker.diagnostics) != 0 || loop.InnerBranchLabel != occupied+"_" {
+			t.Fatalf("label=%q diagnostics=%v", loop.InnerBranchLabel, checker.diagnostics)
 		}
 	}
 }
@@ -60,10 +60,12 @@ func TestLabelFailureMatrix(t *testing.T) {
 		{"unused", `function bad(): void { unused: call(); }`, `label "unused" is declared but not used`},
 		{"break not enclosing", `function bad(): void { target: while (true) { break; } break target; }`, `does not enclose this branch`},
 		{"continue switch", `function bad(value: int): void { target: switch (value) { default { continue target; } } }`, `must target a loop`},
+		{"continue initialized switch", `function bad(): void { target: switch (const value = 1; value) { default { continue target; } } }`, `must target a loop`},
 		{"break block", `function bad(): void { target: { break target; } }`, `must target a loop, switch, or select`},
 		{"label declaration", `function bad(): void { goto value; value: let item = 1; }`, `cannot be attached to a variable declaration`},
 		{"jump over declaration", `function bad(): int { goto done; let value = 1; done: return value; }`, `jumps over declaration of "value"`},
 		{"jump into block", `function bad(): void { goto inside; if (true) { inside: call(); } }`, `cannot jump into a nested block`},
+		{"jump into initialized switch", `function bad(): void { goto inside; switch (const value = 1; value) { default { inside: break; } } }`, `cannot jump into a nested block`},
 		{"jump out of try", `function bad(err: error): void { try { goto done; } catch (caught: error) {} done: call(); }`, `cannot cross a try, catch, or finally boundary`},
 	}
 	for _, test := range tests {

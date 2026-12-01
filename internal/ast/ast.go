@@ -490,6 +490,8 @@ func (d *MultiVariableDecl) GetSpan() source.Span { return d.Span }
 
 type BlockStmt struct {
 	Statements []Statement
+	// SwitchScope holds the switch initializer followed by the switch it scopes.
+	SwitchScope bool
 	// SourceMapping is emission-only metadata, enabled for mapped Go artifacts.
 	SourceMapping bool
 	Span          source.Span
@@ -792,17 +794,25 @@ func (*BranchStmt) statement()             {}
 func (s *BranchStmt) GetSpan() source.Span { return s.Span }
 
 type LabeledStmt struct {
-	// LoopBranchLabel is a collision-free internal label for a for-loop also
-	// targeted by goto, when lowering must separate loop entry from branches.
-	LoopBranchLabel string
-	Label           string
-	LabelSpan       source.Span
-	Statement       Statement
-	Span            source.Span
+	// InnerBranchLabel separates goto entry from break/continue when lowering
+	// a labeled loop or switch into a block around the target.
+	InnerBranchLabel string
+	Label            string
+	LabelSpan        source.Span
+	Statement        Statement
+	Span             source.Span
 }
 
 func (*LabeledStmt) statement()             {}
 func (s *LabeledStmt) GetSpan() source.Span { return s.Span }
+
+// LabeledBranchTarget returns the statement that break or continue targets.
+func LabeledBranchTarget(statement Statement) Statement {
+	if block, ok := statement.(*BlockStmt); ok && block != nil && block.SwitchScope {
+		return block.Statements[len(block.Statements)-1]
+	}
+	return statement
+}
 
 type CallControlKind int
 

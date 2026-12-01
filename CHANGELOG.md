@@ -11,6 +11,9 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Run an initializer before a value or type `switch`. Declarations in the
+  initializer are visible to the subject and cases within that switch.
+
 - Write `switch { ... }` to test cases against `true` without an explicit
   subject. Both braced and colon case bodies are supported. Switches on
   constant booleans use condition-based narrowing in their cases.

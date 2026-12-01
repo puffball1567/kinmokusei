@@ -19,18 +19,8 @@ func (p *Parser) parseFor(start token.Token) ast.Statement {
 	var initializer ast.Statement
 	if p.match(token.Semicolon) {
 		// Empty initializer.
-	} else if p.match(token.Const) {
-		if p.at(token.LeftBracket) {
-			initializer = p.parseMultiVariable(p.previous(), true)
-		} else if variable := p.parseVariable(p.previous(), true); variable != nil {
-			initializer = variable
-		}
-	} else if p.match(token.Let) {
-		if p.at(token.LeftBracket) {
-			initializer = p.parseMultiVariable(p.previous(), false)
-		} else if variable := p.parseVariable(p.previous(), false); variable != nil {
-			initializer = variable
-		}
+	} else if p.match(token.Const, token.Let) {
+		initializer = p.parseVariableStatement(p.previous())
 	} else {
 		initializer = p.parseSimpleStatement(true)
 	}
