@@ -183,3 +183,83 @@ func TestLinkedSwitchDuplicateConstants(t *testing.T) {
 		})
 	}
 }
+
+func TestGoSwitchCaseComparisonMatchesIndependentGo(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	path := filepath.Join(root, "entry.km")
+	input := `import go bytes from "bytes";
+import go io from "io";
+import go reflect from "reflect";
+
+constraint Integer = ~int | ~int64;
+
+export function Boxed<T extends Integer>(tag: T, label: reflect.Value): int {
+  switch (tag) {
+    case label.Interface() { return 1; }
+    case 42 { return 2; }
+    default { return 0; }
+  }
+}
+export function Reader(tag: *bytes.Reader, label: io.Reader): boolean {
+  switch (tag) { case label { return true; } default { return false; } }
+}
+export function Channel(tag: GoChannel<int>, label: GoReceiveChannel<int>): boolean {
+  switch (tag) { case label { return true; } default { return false; } }
+}
+`
+	if err := os.WriteFile(path, []byte(input), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	generated, diagnostics, err := EmitGo([]string{path}, "switchcomparison")
+	if err != nil || len(diagnostics) != 0 {
+		t.Fatalf("err=%v diagnostics=%v", err, diagnostics)
+	}
+	reference := `package reference
+import ("bytes"; "io"; "reflect")
+func Boxed[T interface{ ~int | ~int64 }](tag T, label reflect.Value) int {
+	switch tag { case label.Interface(): return 1; case 42: return 2; default: return 0 }
+}
+func Reader(tag *bytes.Reader, label io.Reader) bool {
+	switch tag { case label: return true; default: return false }
+}
+func Channel(tag chan int, label <-chan int) bool {
+	switch tag { case label: return true; default: return false }
+}
+`
+	comparison := `package switchcomparison_test
+import (
+	"bytes"
+	"io"
+	"reflect"
+	"strings"
+	"testing"
+	g "switch-comparison.test"
+	r "switch-comparison.test/reference"
+)
+func TestSwitch(t *testing.T) {
+	type named int
+	for _, label := range []any{7, int64(7), named(7), 42, []int{7}, nil} {
+		value := reflect.ValueOf(&label).Elem()
+		for _, tag := range []int{7, 42} {
+			if g.Boxed(tag, value) != r.Boxed(tag, value) || g.Boxed(int64(tag), value) != r.Boxed(int64(tag), value) {
+				t.Fatalf("boxed comparison: tag=%d label=%T(%v)", tag, label, label)
+			}
+		}
+	}
+	reader := bytes.NewReader(nil)
+	for _, tag := range []*bytes.Reader{reader, nil} {
+		for _, label := range []io.Reader{reader, (*bytes.Reader)(nil), strings.NewReader(""), nil} {
+			if g.Reader(tag, label) != r.Reader(tag, label) { t.Fatalf("reader comparison: tag=%p label=%T(%v)", tag, label, label) }
+		}
+	}
+	ch := make(chan int)
+	for _, tag := range []chan int{ch, nil} {
+		for _, label := range []<-chan int{ch, make(chan int), nil} {
+			if g.Channel(tag, label) != r.Channel(tag, label) { t.Fatalf("channel comparison: tag=%v label=%v", tag, label) }
+		}
+	}
+}
+`
+	runGeneratedGoDifferentialTest(t, root, "switch-comparison.test", generated, reference, comparison)
+}

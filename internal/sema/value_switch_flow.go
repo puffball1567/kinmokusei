@@ -22,7 +22,9 @@ func (c *Checker) checkValueSwitchCases(stmt *ast.ValueSwitchStmt, value Type, e
 		matches := make([]nullableFlowSnapshot, 0, len(clause.Values))
 		for _, expression := range clause.Values {
 			caseType := c.singleValue(c.checkExpressionExpected(expression, value), expression.GetSpan())
-			c.requireAssignable(value, caseType, expression.GetSpan())
+			if clause.ColonBody || nilOnly || !c.goSwitchTagAssignableToCase(value, caseType) {
+				c.requireAssignable(value, caseType, expression.GetSpan())
+			}
 			if caseType.Kind != Invalid && caseType.Kind != Nil && caseType.Kind != Null {
 				if nilOnly {
 					c.report(expression.GetSpan(), fmt.Sprintf("value switch expression type %s can only be compared with nil", value.String()))
