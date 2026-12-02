@@ -343,11 +343,21 @@ in constraint terms. `~Box<int>` is invalid under Go's underlying-type rule.
 Field selection on a constrained type parameter remains unavailable; compose a
 method contract to expose operations, or use the concrete struct type.
 
-Recursive source bounds whose array/struct comparability depends on the same
-unresolved parameter are currently diagnosed. For example, with
-`constraint Pair<E> = comparable & ~[1]E`, avoid `T extends Pair<T>`; use an
-independent `E extends comparable` and `T extends Pair<E>` where appropriate.
-Recursive pointer terms and method contracts do not have this restriction.
+Recursive constraints can resolve when one bound's comparability is independent
+of the type it refers to. A pointer is comparable regardless of its pointee,
+so the pointer bound can be resolved before the array bound here.
+
+```ts
+constraint PointerOf<E> = comparable & ~*E;
+constraint ArrayOf<E> = comparable & ~[1]E;
+function equal<A extends PointerOf<B>, B extends ArrayOf<A>>(left: B, right: B): boolean {
+  return left === right;
+}
+```
+
+Cycles that still require unfinished array or struct comparability produce a
+source diagnostic. For `T extends ArrayOf<T>`, an independent `E extends
+comparable` and `T extends ArrayOf<E>` can express the element bound separately.
 
 Generic constraints can describe collection element relationships:
 

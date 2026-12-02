@@ -11,6 +11,9 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Resolve mutually dependent `comparable` bounds when a pointer or channel
+  allows a bound to finish before a dependent array or struct comparison.
+
 - Run an initializer before an `if` or `else if` condition. Its declarations
   are local to that conditional and its branches.
 
