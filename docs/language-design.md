@@ -468,9 +468,11 @@ interface embedding, without a runtime wrapper. Intersections can themselves
 be referenced in unions or other intersections, including through export aliases.
 Generic operands with matching parameterized terms are supported, for example
 `constraint Values<E> = Slice<E> & ~E[]`; inference retains the element type.
-An unmatched term containing type parameters is conservatively rejected because
-substitution could change whether it overlaps another operand. Instantiate the
-operands with concrete types before intersecting them in that case.
+When substitution can change the overlap, a generic source declaration keeps
+its operand type sets until it is used with concrete type arguments. For
+example, `constraint IntSlice<E> = ~E[] & ~int[]` can be used with
+`S extends IntSlice<int>`. A reference such as `IntSlice<E>` with a free type
+parameter receives a diagnostic in this case.
 Empty intersections and overlapping terms with incompatible source nullability
 are diagnosed. A declaration uses either `|` or `&`, not both; name intermediate
 constraints to combine the operators. The normalized union still has a 100-term
@@ -531,8 +533,9 @@ Nested interface embeddings remain intersections; imported interface union
 alternatives are normalized even when their type sets overlap legally in Go.
 Generic collection terms retain source element shapes through substitution,
 so `constraint Items<E> = api.Slice<E>` supports nullable element inference.
-The existing conservative rule for unmatched parameter-dependent intersections
-also applies to imported terms.
+Source intersections can defer matching against an imported operand such as
+`api.Slice<E>`. An imported Go constraint whose own intersection depends on
+substitution must be instantiated with concrete arguments before composition.
 
 `comparable` can be named or intersected directly, and its explicit requirement
 is preserved through imported constraints, source references, and export aliases.

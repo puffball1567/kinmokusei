@@ -1,2 +1,6 @@
-// E could become int, so the intersection cannot be normalized yet.
-constraint Unresolved<E> = ~E[] & ~int[]
+constraint IntSlice<E> = ~E[] & ~int[]
+
+// The type set still depends on E at this use.
+function keep<E, S extends IntSlice<E>>(values: S): S {
+  return values
+}

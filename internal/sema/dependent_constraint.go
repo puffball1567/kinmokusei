@@ -41,6 +41,7 @@ func (c *Checker) completeNativeTypeParameterBounds(parameters []ast.TypeParamet
 	state := map[string]uint8{}
 	type waitingBound struct {
 		typeInfo  gotypes.Type
+		shapes    []Type
 		instances []boundInstance
 	}
 	blocked := map[string]waitingBound{}
@@ -52,7 +53,7 @@ func (c *Checker) completeNativeTypeParameterBounds(parameters []ast.TypeParamet
 	shouldDefer := func(ref ast.TypeRef) bool {
 		return !deferredOnly || c.sourceInterfaceBoundIsDeferred(ref) || c.sourceConstraintBoundDeferred(ref)
 	}
-	install := func(name string, bound gotypes.Type, valid bool) {
+	install := func(name string, bound gotypes.Type, shapes []Type, valid bool) {
 		identity := scope[name].GoType.(*gotypes.TypeParam)
 		if !valid {
 			bound = gotypes.NewInterfaceType(nil, nil).Complete()
@@ -62,7 +63,7 @@ func (c *Checker) completeNativeTypeParameterBounds(parameters []ast.TypeParamet
 		}
 		identity.SetConstraint(bound)
 		if valid {
-			c.recordParameterRangeShape(identity, *declarations[name].Constraint)
+			c.recordParameterRangeShape(identity, *declarations[name].Constraint, shapes)
 		}
 		delete(c.deferredParameterBounds, identity)
 		state[name] = 2
@@ -95,15 +96,15 @@ func (c *Checker) completeNativeTypeParameterBounds(parameters []ast.TypeParamet
 			return
 		}
 		firstInstance := len(instances)
-		bound, valid := c.resolveNativeTypeParameterConstraint(*parameter.Constraint, identity)
+		bound, shapes, valid := c.resolveNativeTypeParameterConstraint(*parameter.Constraint, identity)
 		if valid && c.recursiveComparableConstraint(*parameter.Constraint, bound, scope, state) {
 			// A reverse dependency through a pointer or channel can finish
 			// without this parameter's bound. Retry before diagnosing a cycle.
-			blocked[name] = waitingBound{bound, append([]boundInstance(nil), instances[firstInstance:]...)}
+			blocked[name] = waitingBound{bound, shapes, append([]boundInstance(nil), instances[firstInstance:]...)}
 			instances = instances[:firstInstance]
 			return
 		}
-		install(name, bound, valid)
+		install(name, bound, shapes, valid)
 	}
 	for _, parameter := range parameters {
 		complete(parameter.Name)
@@ -128,7 +129,7 @@ func (c *Checker) completeNativeTypeParameterBounds(parameters []ast.TypeParamet
 				delete(blocked, name)
 			} else if !c.recursiveComparableConstraint(ref, bound.typeInfo, scope, state) {
 				instances = append(instances, bound.instances...)
-				install(name, bound.typeInfo, true)
+				install(name, bound.typeInfo, bound.shapes, true)
 				delete(blocked, name)
 			}
 		}
@@ -139,7 +140,7 @@ func (c *Checker) completeNativeTypeParameterBounds(parameters []ast.TypeParamet
 	for _, parameter := range parameters {
 		if _, waits := blocked[parameter.Name]; waits {
 			c.report(declarations[parameter.Name].Constraint.Span, "recursive comparable type-set bound cannot be resolved; break the dependency with an independent type parameter")
-			install(parameter.Name, nil, false)
+			install(parameter.Name, nil, nil, false)
 			delete(blocked, parameter.Name)
 		}
 	}

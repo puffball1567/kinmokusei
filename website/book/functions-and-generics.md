@@ -427,8 +427,14 @@ The constructed callback must still satisfy the original bound. For example,
 a bound listing only exact named types requires one of those types as the type
 argument.
 
-If terms might overlap after substitution, such as `E[]` and `int[]`, they remain
-rejected; instantiate those operands with concrete types first:
+When an overlap depends on the type arguments, supply concrete arguments to
+the intersection. Here `E = int` makes both operands describe the same slice
+type, so the program prints `7`.
+
+<<< ../snippets/dependent-constraint-intersections.km{ts}
+
+`IntSlice<boolean>` has an empty type set and is rejected. A generic function
+also cannot forward an unresolved `E` to this particular constraint:
 
 <<< ../snippets-invalid/parameter-constraint-intersections.km{ts}
 

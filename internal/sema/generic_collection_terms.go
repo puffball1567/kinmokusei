@@ -20,19 +20,10 @@ func (c *Checker) collectionTerms(parameter *gotypes.TypeParam) []Type {
 	return operand.shapes
 }
 
-func (c *Checker) recordParameterCollectionTerms(parameter *gotypes.TypeParam, ref ast.TypeRef) {
+func (c *Checker) recordParameterCollectionTerms(parameter *gotypes.TypeParam, ref ast.TypeRef, sourceTerms []Type) {
 	delete(c.parameterCollectionTerms, parameter)
 	terms := c.collectionTerms(parameter)
-	var sourceTerms []Type
-	if symbol := c.interfaces[ref.Name]; ref.Qualifier == "" && symbol != nil && symbol.constraint && len(ref.GenericArguments) == len(symbol.typeParameters) {
-		bindings := make(nativeTypeBindings, len(symbol.typeParameters))
-		for i, argument := range ref.GenericArguments {
-			bindings[symbol.typeParameters[i].GoType] = c.resolveType(argument)
-		}
-		for _, term := range symbol.constraintTermTypes {
-			sourceTerms = append(sourceTerms, substituteNativeTypeParameters(term, bindings))
-		}
-	} else if named, ok := gotypes.Unalias(parameter.Constraint()).(*gotypes.Named); ok && named.TypeArgs().Len() == len(ref.GenericArguments) {
+	if named, ok := gotypes.Unalias(parameter.Constraint()).(*gotypes.Named); sourceTerms == nil && ok && named.TypeArgs().Len() == len(ref.GenericArguments) {
 		arguments := make([]Type, len(ref.GenericArguments))
 		for i, argument := range ref.GenericArguments {
 			arguments[i] = c.resolveType(argument)

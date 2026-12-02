@@ -185,6 +185,7 @@ func (c *Checker) completeNativeConstraint(symbol *interfaceSymbol) {
 	var operands []constraintOperand
 	hasSourceMethods := false
 	restricted := false
+	deferred := false
 	valid := true
 	if !decl.Intersection && len(decl.Terms) > 100 {
 		c.report(decl.Span, "constraint declarations cannot contain more than 100 terms because the Go toolchain cannot compile larger unions")
@@ -211,10 +212,20 @@ func (c *Checker) completeNativeConstraint(symbol *interfaceSymbol) {
 			continue
 		}
 		candidates, shapes := operand.terms, operand.shapes
+		if len(candidates) == 0 {
+			c.report(term.Span, "constraint intersection has no common types")
+			valid = false
+			continue
+		}
+		if deferred {
+			continue
+		}
 		if decl.Intersection && restricted {
 			var problem string
 			terms, symbol.constraintTermTypes, problem = c.intersectConstraintTerms(terms, symbol.constraintTermTypes, candidates, shapes)
-			if problem != "" {
+			if problem == unresolvedConstraintIntersection && len(symbol.typeParameters) != 0 {
+				deferred = true
+			} else if problem != "" {
 				c.report(term.Span, problem)
 				valid = false
 			}
@@ -233,10 +244,10 @@ func (c *Checker) completeNativeConstraint(symbol *interfaceSymbol) {
 			symbol.constraintTermTypes = append(symbol.constraintTermTypes, shapes[i])
 		}
 	}
-	if symbol.constraintComparable {
+	if symbol.constraintComparable && !deferred {
 		terms, symbol.constraintTermTypes = comparableConstraintTerms(terms, symbol.constraintTermTypes)
 	}
-	if valid && restricted && len(terms) == 0 {
+	if valid && restricted && !deferred && len(terms) == 0 {
 		c.report(decl.Span, "constraint intersection has no common types")
 		valid = false
 	}
@@ -245,7 +256,22 @@ func (c *Checker) completeNativeConstraint(symbol *interfaceSymbol) {
 		valid = false
 	}
 	var embedded []gotypes.Type
-	if valid && restricted {
+	if valid && deferred {
+		// Preserve the Go embeddings and the corresponding source shapes until
+		// a reference supplies concrete arguments.
+		symbol.constraintTermTypes = nil
+		for _, operand := range operands {
+			if operand.restricted {
+				if len(operand.terms) > 100 {
+					c.report(decl.Span, "expanded constraint declarations cannot contain more than 100 terms because the Go toolchain cannot compile larger unions")
+					valid = false
+					break
+				}
+				embedded = append(embedded, gotypes.NewUnion(operand.terms))
+				symbol.constraintTermGroups = append(symbol.constraintTermGroups, operand.shapes)
+			}
+		}
+	} else if valid && restricted {
 		embedded = []gotypes.Type{gotypes.NewUnion(terms)}
 	}
 	if valid && symbol.constraintComparable {
@@ -260,7 +286,9 @@ func (c *Checker) completeNativeConstraint(symbol *interfaceSymbol) {
 		}
 	}
 	if !valid {
+		embedded = nil
 		methods = nil
+		symbol.constraintTermGroups = nil
 		symbol.constraintSourceMethods = nil
 	}
 	constraint := gotypes.NewInterfaceType(methods, embedded)

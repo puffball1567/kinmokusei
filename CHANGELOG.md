@@ -11,6 +11,10 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Use concrete instances of generic constraint intersections such as
+  `IntSlice<int>` for `constraint IntSlice<E> = ~E[] & ~int[]`. The checker
+  resolves the common type set after substitution and checks source contracts.
+
 - Resolve mutually dependent `comparable` bounds when a pointer or channel
   allows a bound to finish before a dependent array or struct comparison.
 

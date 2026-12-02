@@ -7,6 +7,8 @@ import (
 	"github.com/puffball1567/kinmokusei/internal/ast"
 )
 
+const unresolvedConstraintIntersection = "constraint intersection cannot discard unmatched parameter-dependent terms; instantiate the operands with concrete types first"
+
 // Resolve a source operand to a disjoint union and retain the source shape of
 // each term: Go storage alone cannot distinguish nullable class elements.
 func (c *Checker) resolveConstraintTerm(term ast.TypeSetTerm, resolved Type) ([]*gotypes.Term, []Type, bool) {
@@ -38,8 +40,7 @@ func (c *Checker) resolveConstraintTerm(term ast.TypeSetTerm, resolved Type) ([]
 
 // Intersect disjoint unions. An exact term is narrower than an overlapping
 // underlying term; its source shape must accompany it into the normalized set.
-// Keeping one normalized union also lets references, inference and range use
-// the same representation for both source operators.
+// An unresolved match must be checked again after substituting type arguments.
 func (c *Checker) intersectConstraintTerms(left []*gotypes.Term, leftShapes []Type, right []*gotypes.Term, rightShapes []Type) ([]*gotypes.Term, []Type, string) {
 	if sameConstraintTermSet(left, right) {
 		// Repeating the same union cannot add a substitution-dependent match.
@@ -64,8 +65,8 @@ func (c *Checker) intersectConstraintTerms(left []*gotypes.Term, leftShapes []Ty
 			if !typeSetTermsOverlap(a, b) {
 				// A later substitution could make currently different parameterized
 				// terms identical. Do not silently discard such a possible match.
-				if (constraintTypeHasParameters(a.Type()) || constraintTypeHasParameters(b.Type())) && !constraintTermsProvablyDisjoint(a, b) {
-					problem = "constraint intersection cannot discard unmatched parameter-dependent terms; instantiate the operands with concrete types first"
+				if problem == "" && (constraintTypeHasParameters(a.Type()) || constraintTypeHasParameters(b.Type())) && !constraintTermsProvablyDisjoint(a, b) {
+					problem = unresolvedConstraintIntersection
 				}
 				continue
 			}
@@ -156,6 +157,12 @@ func constraintTypeHasParameters(value gotypes.Type) bool {
 		}
 		for i := 0; i < value.NumEmbeddeds(); i++ {
 			if constraintTypeHasParameters(value.EmbeddedType(i)) {
+				return true
+			}
+		}
+	case *gotypes.Union:
+		for i := 0; i < value.Len(); i++ {
+			if constraintTypeHasParameters(value.Term(i).Type()) {
 				return true
 			}
 		}
