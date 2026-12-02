@@ -991,11 +991,7 @@ func visibleCallableInBlock(block *ast.BlockStmt, path string, offset int, name 
 		case *ast.BlockStmt:
 			nested = item
 		case *ast.IfStmt:
-			if spanContains(item.Then.Span, path, offset) {
-				nested = item.Then
-			} else if value, ok := item.Else.(*ast.BlockStmt); ok && spanContains(value.Span, path, offset) {
-				nested = value
-			}
+			nested = ifBranchBlockAt(item, path, offset)
 		case *ast.TryStmt:
 			if spanContains(item.Body.Span, path, offset) {
 				nested = item.Body

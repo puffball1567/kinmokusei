@@ -22,6 +22,21 @@ if (temperature >= 40) {
 
 Every branch is a lexical block. A non-`void` function must return on every continuing path; the checker accounts for terminating branches.
 
+An `if` or `else if` header may start with an initializer followed by `;`.
+For a map `users` with non-null `User` values, a successful lookup makes the
+payload available in its branch.
+
+```ts
+if (const [user, found] = users[id]; found) {
+  return user.name;
+} else {
+  return "guest";
+}
+```
+
+The initializer runs once before the condition. Its declarations are visible
+in the condition and throughout the attached branches.
+
 Null checks also refine flow facts:
 
 ```ts

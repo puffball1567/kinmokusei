@@ -477,12 +477,7 @@ func nestedVisibleValueType(program *ast.Program, statement ast.Statement, path 
 	case *ast.BlockStmt:
 		return visibleValueTypeInBlock(program, statement, path, offset, name)
 	case *ast.IfStmt:
-		if spanContains(statement.Then.Span, path, offset) {
-			return visibleValueTypeInBlock(program, statement.Then, path, offset, name)
-		}
-		if branch, ok := statement.Else.(*ast.BlockStmt); ok && spanContains(branch.Span, path, offset) {
-			return visibleValueTypeInBlock(program, branch, path, offset, name)
-		}
+		return visibleValueTypeInBlock(program, ifBranchBlockAt(statement, path, offset), path, offset, name)
 	case *ast.TryStmt:
 		if spanContains(statement.Body.Span, path, offset) {
 			return visibleValueTypeInBlock(program, statement.Body, path, offset, name)

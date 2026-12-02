@@ -282,6 +282,11 @@ defer call();
 
 Conditions are parenthesized and must be `boolean`. `if`, `while`, `for`, `switch`, `select`, and `try` own braced bodies; a label instead prefixes one following statement as `name: statement`.
 
+An `if` or `else if` may start with a declaration or simple statement followed
+by an explicit `;` and a boolean condition, as in `if (const count = len(items); count > 0)`.
+The initializer runs before the condition. Its bindings are scoped to that
+conditional, including its attached `else if` and `else` branches.
+
 `defer call();` evaluates the callee and arguments immediately and invokes the
 saved call when the enclosing function exits. Calls run in reverse registration
 order, including those registered inside `try`, `catch`, `finally` or loops.

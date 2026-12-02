@@ -325,6 +325,17 @@ func TestSwitchInitializerRequiresExplicitSeparator(t *testing.T) {
 	t.Fatalf("missing separator diagnostic: %v", diagnostics)
 }
 
+func TestIfInitializerRequiresCondition(t *testing.T) {
+	tokens, _ := lexer.Lex("main.km", `function f(): void { if (const value = 1;) {} }`)
+	_, diagnostics := Parse(tokens)
+	for _, diagnostic := range diagnostics {
+		if diagnostic.Message == "expected condition after if initializer" {
+			return
+		}
+	}
+	t.Fatalf("missing condition diagnostic: %v", diagnostics)
+}
+
 func TestFallthroughParserFailureMatrix(t *testing.T) {
 	for _, test := range []struct{ name, source string }{
 		{"missing separator", `function bad(value: int): void { switch (value) { case 0 { fallthrough work(); } default {} } }`},

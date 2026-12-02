@@ -275,16 +275,8 @@ func (p *Parser) parseIf(start token.Token) ast.Statement {
 		return nil
 	}
 	defer p.leaveNesting()
-	if _, ok := p.expect(token.LeftParen, "expected '(' after 'if'"); !ok {
-		p.synchronizeStatement()
-		return nil
-	}
-	condition := p.parseExpression()
-	if condition == nil {
-		p.synchronizeStatement()
-		return nil
-	}
-	if _, ok := p.expect(token.RightParen, "expected ')' after condition"); !ok {
+	initializer, condition, ok := p.parseBranchHeader(start)
+	if !ok {
 		p.synchronizeStatement()
 		return nil
 	}
@@ -308,7 +300,8 @@ func (p *Parser) parseIf(start token.Token) ast.Statement {
 			end = elseBranch.GetSpan()
 		}
 	}
-	return &ast.IfStmt{Condition: condition, Then: then, Else: elseBranch, Span: start.Span.Merge(end)}
+	stmt := &ast.IfStmt{Condition: condition, Then: then, Else: elseBranch, Span: start.Span.Merge(end)}
+	return scopeBranchInitializer(initializer, stmt)
 }
 
 func (p *Parser) parseExpressionStatement() ast.Statement {
