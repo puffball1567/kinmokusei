@@ -658,9 +658,12 @@ func (s *Server) symbolOccurrencesWithText(program *ast.Program, textByPath map[
 			}
 		case *ast.TypeSwitchStmt:
 			walkExpression(statement.Value)
-			for index, clause := range statement.Cases {
-				walkType(&statement.Cases[index].Type)
-				if !clause.Nil && !clause.Default && clause.Name != "_" {
+			for index := range statement.Cases {
+				clause := &statement.Cases[index]
+				for label := range clause.Labels {
+					walkType(&clause.Labels[label].Type)
+				}
+				if clause.HasBinding() {
 					declare(clause.NameSpan)
 				}
 				walkBlock(clause.Body)

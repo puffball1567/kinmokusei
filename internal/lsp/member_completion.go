@@ -546,8 +546,8 @@ func nestedVisibleValueType(program *ast.Program, statement ast.Statement, path 
 			if !spanContains(clause.Body.Span, path, offset) {
 				continue
 			}
-			if clause.Name == name && clause.Type.IsSpecified() {
-				return clause.Type, true
+			if ref := clause.BindingType(); clause.Name == name && ref.IsSpecified() {
+				return ref, true
 			}
 			return visibleValueTypeInBlock(program, clause.Body, path, offset, name)
 		}

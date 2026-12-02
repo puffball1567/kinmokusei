@@ -366,6 +366,11 @@ switch (reader) {
 
 A type switch requires a Go interface subject. Each typed binding is scoped to its case and may be `const`, `let`, or `_`. Duplicate/impossible types, duplicate `nil`/`default`, and mixing typed/value cases are rejected.
 
+Separate alternatives with commas, as in
+`case const matched as *strings.Reader, *bytes.Buffer, nil { ... }`.
+A single type narrows the binding to that type. A group, or a named `nil`
+case, gives the binding the subject's interface type.
+
 Type switches also accept scoped initializers, as in
 `switch (const reader = open(); reader)`.
 

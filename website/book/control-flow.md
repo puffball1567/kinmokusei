@@ -209,6 +209,11 @@ switch (input) {
 
 A type switch requires a Go interface subject. Typed cases use `const` or `let`, and each narrowed binding exists only in its case. `_` may ignore the value. Duplicate or impossible types, mixed value/type cases, and duplicate `nil`/`default` are rejected. Type switches do not support fallthrough.
 
+Use `case const reader as *strings.Reader, *bytes.Buffer, nil` to share one
+body across those alternatives. If `input` is an `io.Reader`, the grouped
+binding `reader` is also an `io.Reader`. Match the `nil` interface with `nil`.
+A typed nil pointer held by the interface matches its pointer type.
+
 ## Match expressions
 
 `match (value) { ... }` evaluates its subject once. Arms are tried in source

@@ -1,11 +1,12 @@
 ---
 title: Inspect a Go interface with a type switch
-description: Match concrete Go pointer types, handle nil, and keep each narrowed binding case-local.
+description: Match individual or grouped Go types and handle nil with case-local bindings.
 ---
 
 # Inspect a Go interface with a type switch
 
-Type switches are for imported Go interface values. They preserve Go's dynamic type behavior while giving every case a statically narrowed binding.
+Type switches dispatch on the dynamic type of a Go interface value. A case can
+bind one specific type or share a body across several alternatives.
 
 ## Source
 
@@ -24,12 +25,15 @@ Expected output:
 string:5
 buffer:6
 nil
+true
+false
 ```
 
 ## Contract demonstrated
 
 - The switch subject evaluates once.
 - `case const name as Type` creates a case-local typed binding.
+- `case const name as A, B, nil` shares a body while keeping the subject's interface type.
 - A `nil` interface case is distinct from `default`.
 - Types must be possible implementations of the subject interface.
 - Duplicate types, duplicate `nil`, and duplicate `default` are rejected.
