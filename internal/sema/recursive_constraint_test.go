@@ -41,8 +41,12 @@ func TestRecursiveComparableConstraintBoundary(t *testing.T) {
 		{`constraint Pair<E>=comparable&~[0]E;function use<A extends Pair<A>>():void{}`, true},
 		{`constraint Pair<E>=comparable&~[1]E;constraint Alias<E>=Pair<E>;function use<A extends Alias<A>>():void{}`, true},
 		{`constraint Pair<E>=comparable&~[1]E;function use<A extends Pair<B>,B extends Pair<A>>():void{}`, true},
+		{`constraint Alternatives<E>=~int|~[1]E;constraint Choice<E>=comparable&Alternatives<E>;function use<A extends Choice<A>>():void{}`, true},
 		{`constraint Pointer<E>=comparable&~*E;function use<A extends Pointer<A>>():void{}`, false},
 		{`constraint Pair<E>=comparable&~[1]E;function use<E extends comparable,A extends Pair<E>>():void{}`, false},
+		{`constraint Pointer<E>=comparable&~*E;constraint Pair<E>=comparable&~[1]E;function use<A extends Pointer<B>,B extends Pair<A>>(a:B,b:B):boolean{return a===b;}`, false},
+		{`constraint Channel<E>=comparable&~GoChannel<E>;constraint Pair<E>=comparable&~[1]E;function use<A extends Channel<B>,B extends Pair<A>>(a:B,b:B):boolean{return a===b;}`, false},
+		{`constraint Pointer<E>=comparable&~*E;constraint Pair<E>=comparable&~[1]E;function use<A extends Pointer<B>,C extends Pair<A>,B extends Pair<C>>(a:B,b:B):boolean{return a===b;}`, false},
 	} {
 		t.Run(test.source, func(t *testing.T) {
 			diagnostics := strings.Join(checkSource(t, test.source), "\n")
@@ -60,6 +64,9 @@ func TestSourceConstraintStorageCompletion(t *testing.T) {
 		{`struct Holder<E>{value:E;}constraint Box<E>=Holder<E>;`, ""},
 		{`struct Holder{value:int;}constraint Box=comparable&Holder;`, ""},
 		{`struct Holder<E>{value:E;}constraint Box<E>=comparable&~[1]Holder<E>;`, ""},
+		{`struct Holder<E>{value:E;}constraint Box<E>=comparable&Holder<E>;constraint Pointer<E>=~*E;struct Pair<P extends Pointer<S>,S extends Box<P>>{value:S;}`, ""},
+		{`struct Holder<E>{value:E;}constraint Box<E>=comparable&Holder<*E>;constraint Array<E>=comparable&~[1]E;struct Pair<P extends Box<S>,S extends Array<P>>{value:S;public function same(other:S):boolean{return this.value===other;}}`, ""},
+		{`struct Holder<E>{value:E;}constraint Box<E>=comparable&Holder<E>;constraint Array<E>=comparable&~[1]E;struct Pair<P extends Box<S>,S extends Array<P>>{value:S;}`, "recursive comparable type-set bound cannot be resolved"},
 	} {
 		t.Run(test.source, func(t *testing.T) {
 			diagnostics := strings.Join(checkSource(t, test.source), "\n")

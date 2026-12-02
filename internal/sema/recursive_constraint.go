@@ -20,7 +20,9 @@ func (c *Checker) rejectIncompleteConstraintTerm(term ast.TypeSetTerm, value got
 // Do not ask go/types to compute array/struct comparability through a type
 // parameter whose constraint is still being installed. A lazy named constraint
 // can otherwise try to resolve itself while holding its own resolution lock.
-// Method signatures and pointer terms do not need the parameter's comparability.
+// Include bounds deferred to a later declaration phase. Their provisional
+// constraints can cache the wrong comparison result. Methods and pointer terms
+// do not need the parameter's comparability.
 func (c *Checker) recursiveComparableConstraint(ref ast.TypeRef, bound gotypes.Type, scope map[string]Type, state map[string]uint8) bool {
 	if ref.Qualifier != "" {
 		return false
@@ -38,9 +40,9 @@ func (c *Checker) recursiveComparableConstraint(ref ast.TypeRef, bound gotypes.T
 		bindings[parameter.GoType] = named.TypeArgs().At(i)
 	}
 	pending := map[gotypes.Type]bool{}
-	for name, progress := range state {
-		if progress == 1 {
-			pending[scope[name].GoType] = true
+	for name, parameter := range scope {
+		if identity, ok := parameter.GoType.(*gotypes.TypeParam); ok && (state[name] == 1 || c.deferredParameterBounds[identity]) {
+			pending[identity] = true
 		}
 	}
 	for _, shape := range symbol.constraintTermTypes {
