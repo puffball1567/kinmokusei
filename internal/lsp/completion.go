@@ -394,11 +394,7 @@ func addVisibleBlock(block *ast.BlockStmt, path string, offset int, add func(com
 		case *ast.BlockStmt:
 			addVisibleBlock(statement, path, offset, add)
 		case *ast.IfStmt:
-			if spanContains(statement.Then.Span, path, offset) {
-				addVisibleBlock(statement.Then, path, offset, add)
-			} else if branch, ok := statement.Else.(*ast.BlockStmt); ok && spanContains(branch.Span, path, offset) {
-				addVisibleBlock(branch, path, offset, add)
-			}
+			addVisibleBlock(ifBranchBlockAt(statement, path, offset), path, offset, add)
 		case *ast.TryStmt:
 			if spanContains(statement.Body.Span, path, offset) {
 				addVisibleBlock(statement.Body, path, offset, add)
@@ -524,6 +520,19 @@ func variableCompletion(name string, ref ast.TypeRef, constant bool) completionI
 
 func spanContains(span source.Span, path string, offset int) bool {
 	return samePath(span.Path, path) && span.Start.Offset <= offset && offset <= span.End.Offset
+}
+
+func ifBranchBlockAt(statement *ast.IfStmt, path string, offset int) *ast.BlockStmt {
+	for statement != nil {
+		if spanContains(statement.Then.Span, path, offset) {
+			return statement.Then
+		}
+		if branch, ok := statement.Else.(*ast.BlockStmt); ok && spanContains(branch.Span, path, offset) {
+			return branch
+		}
+		statement, _ = statement.Else.(*ast.IfStmt)
+	}
+	return nil
 }
 
 func completionContext(text string, offset int) (qualifier, prefix string, member bool) {

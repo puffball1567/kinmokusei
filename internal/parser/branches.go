@@ -108,7 +108,7 @@ type parsedSwitchClause struct {
 }
 
 func (p *Parser) parseSwitch(start token.Token) ast.Statement {
-	initializer, value, ok := p.parseSwitchHeader()
+	initializer, value, ok := p.parseBranchHeader(start)
 	if !ok {
 		return nil
 	}
@@ -163,7 +163,7 @@ func (p *Parser) parseSwitch(start token.Token) ast.Statement {
 				stmt.Cases = append(stmt.Cases, *clause.valueCase)
 			}
 		}
-		return scopeSwitchInitializer(initializer, stmt)
+		return scopeBranchInitializer(initializer, stmt)
 	}
 	if tagless {
 		p.report(start, "type switch requires an explicit subject")
@@ -201,14 +201,19 @@ func (p *Parser) parseSwitch(start token.Token) ast.Statement {
 		}
 		p.diagnostics = append(p.diagnostics, diagnostic.Diagnostic{Message: "type switch cannot mix type cases with value cases", Span: valueClause.Span})
 	}
-	return scopeSwitchInitializer(initializer, stmt)
+	return scopeBranchInitializer(initializer, stmt)
 }
 
-func (p *Parser) parseSwitchHeader() (ast.Statement, ast.Expression, bool) {
-	if p.at(token.LeftBrace) {
-		return nil, nil, true
+func (p *Parser) parseBranchHeader(keyword token.Token) (ast.Statement, ast.Expression, bool) {
+	allowOmitted := keyword.Kind == token.Switch
+	opening := "expected '(' after '" + keyword.Lexeme + "'"
+	if allowOmitted {
+		if p.at(token.LeftBrace) {
+			return nil, nil, true
+		}
+		opening = "expected '(' or '{' after 'switch'"
 	}
-	if _, ok := p.expect(token.LeftParen, "expected '(' or '{' after 'switch'"); !ok {
+	if _, ok := p.expect(token.LeftParen, opening); !ok {
 		return nil, nil, false
 	}
 	var initializer ast.Statement
@@ -219,7 +224,7 @@ func (p *Parser) parseSwitchHeader() (ast.Statement, ast.Expression, bool) {
 			return nil, nil, false
 		}
 		if p.previous().Kind != token.Semicolon {
-			p.report(p.peek(), "expected explicit ';' after switch initializer")
+			p.report(p.peek(), "expected explicit ';' after "+keyword.Lexeme+" initializer")
 			return nil, nil, false
 		}
 	} else {
@@ -232,7 +237,7 @@ func (p *Parser) parseSwitchHeader() (ast.Statement, ast.Expression, bool) {
 		} else if expression, ok := first.(*ast.ExpressionStmt); ok {
 			value = expression.Value
 		} else {
-			p.report(p.peek(), "expected ';' after switch initializer")
+			p.report(p.peek(), "expected ';' after "+keyword.Lexeme+" initializer")
 			return nil, nil, false
 		}
 	}
@@ -242,19 +247,27 @@ func (p *Parser) parseSwitchHeader() (ast.Statement, ast.Expression, bool) {
 			return nil, nil, false
 		}
 	}
-	_, ok := p.expect(token.RightParen, "expected ')' after switch header")
+	if value == nil && !allowOmitted {
+		p.report(p.peek(), "expected condition after if initializer")
+		return nil, nil, false
+	}
+	_, ok := p.expect(token.RightParen, "expected ')' after "+keyword.Lexeme+" header")
 	return initializer, value, ok
 }
 
-func scopeSwitchInitializer(initializer, statement ast.Statement) ast.Statement {
+func scopeBranchInitializer(initializer, statement ast.Statement) ast.Statement {
 	if initializer == nil {
 		return statement
 	}
-	return &ast.BlockStmt{
-		Statements:  []ast.Statement{initializer, statement},
-		SwitchScope: true,
-		Span:        statement.GetSpan(),
+	block := &ast.BlockStmt{
+		Statements: []ast.Statement{initializer, statement},
+		Span:       statement.GetSpan(),
 	}
+	switch statement.(type) {
+	case *ast.ValueSwitchStmt, *ast.TypeSwitchStmt:
+		block.SwitchScope = true
+	}
+	return block
 }
 
 func (p *Parser) parseTypeSwitchBindingCase(start token.Token) *ast.TypeSwitchCase {

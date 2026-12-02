@@ -16,7 +16,7 @@ import (
 // a direct Go equivalent. A feature is not complete until at least one isolated
 // handwritten-Go differential scenario covers its contract.
 var implementedGoCompatibilityContracts = []string{
-	"core values, arithmetic, control flow, globals, arrows, objects, slices, maps, and interfaces",
+	"core values, arithmetic, control flow, scoped if initializers, globals, arrows, objects, slices, maps, and interfaces",
 	"relative modules and arrow calls",
 	"classes, constructors, visibility, static methods, and collection access",
 	"interface polymorphism across relative imports",
@@ -280,6 +280,7 @@ var differentialGoCompatibilityScenarios = map[string][]string{
 	"switch-constants.test":               {implementedGoCompatibilityContracts[17], implementedGoCompatibilityContracts[69]},
 	"switch-comparison.test":              {implementedGoCompatibilityContracts[17]},
 	"switch-initializers.test":            {implementedGoCompatibilityContracts[17], implementedGoCompatibilityContracts[18]},
+	"if-initializers.test":                {implementedGoCompatibilityContracts[0], implementedGoCompatibilityContracts[14], implementedGoCompatibilityContracts[16]},
 	"typeswitch.test":                     {implementedGoCompatibilityContracts[18]},
 	"execution.test":                      {implementedGoCompatibilityContracts[19]},
 	"channels.test":                       {implementedGoCompatibilityContracts[20]},

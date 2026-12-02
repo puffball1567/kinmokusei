@@ -721,6 +721,10 @@ accept initializers whose bindings are scoped to the switch.
 `switch_initializers_test.go` covers evaluation order, scoping, labeled control
 flow, checked bindings, Result propagation, and source mapping.
 
+`if` and `else if` accept the same initializer forms. A binding is visible to
+its condition and attached branches. `if_initializers_test.go` compares the
+evaluation order, shadowing, checked map bindings, and Result propagation with Go.
+
 Type switch cases can group types and `nil`. The binding keeps the subject's
 interface type whenever the case has multiple alternatives or matches `nil`
 alone. `type_switch_test.go` compares dispatch, typed nil handling, and mutable

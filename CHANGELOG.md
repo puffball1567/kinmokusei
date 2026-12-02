@@ -11,6 +11,9 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Run an initializer before an `if` or `else if` condition. Its declarations
+  are local to that conditional and its branches.
+
 - Group several types and `nil` in one Go interface type switch case. The case
   binding keeps the subject's interface type for a group. Editor completion
   lists the imported Go interface's methods for that binding.

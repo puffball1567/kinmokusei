@@ -535,8 +535,8 @@ func collectBlockDeclarations(block *ast.BlockStmt, result *[]declarationInfo) {
 			collectBlockDeclarations(statement, result)
 		case *ast.IfStmt:
 			collectBlockDeclarations(statement.Then, result)
-			if branch, ok := statement.Else.(*ast.BlockStmt); ok {
-				collectBlockDeclarations(branch, result)
+			if statement.Else != nil {
+				collectBlockDeclarations(&ast.BlockStmt{Statements: []ast.Statement{statement.Else}}, result)
 			}
 		case *ast.TryStmt:
 			collectBlockDeclarations(statement.Body, result)
