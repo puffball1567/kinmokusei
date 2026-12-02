@@ -1,0 +1,11 @@
+import go { Println } from "fmt"
+
+constraint IntSlice<E> = ~E[] & ~int[]
+
+function first<S extends IntSlice<int>>(values: S): int {
+  return values[0]
+}
+
+function main(): void {
+  Println(first([7, 8]))
+}

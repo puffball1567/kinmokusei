@@ -115,6 +115,7 @@ type interfaceSymbol struct {
 	constraintResolving     bool
 	constraintValid         bool
 	constraintTermTypes     []Type
+	constraintTermGroups    [][]Type
 	constraintComparable    bool
 	constraintSourceMethods map[string]methodSymbol
 	constraintRawMethods    []*gotypes.Func

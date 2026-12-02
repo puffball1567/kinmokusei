@@ -4,8 +4,6 @@ import (
 	"fmt"
 	goast "go/ast"
 	gotypes "go/types"
-
-	"github.com/puffball1567/kinmokusei/internal/ast"
 )
 
 // Validate every type-set member, without range's common-underlying-type rule.
@@ -47,23 +45,15 @@ func (c *Checker) parameterDeleteKey(parameter *gotypes.TypeParam) (Type, bool) 
 
 // Preserve source-only qualifiers erased by Go storage, also for map unions
 // whose differing value types prevent recording a common range shape.
-func (c *Checker) recordParameterDeleteKey(parameter *gotypes.TypeParam, ref ast.TypeRef) {
+func (c *Checker) recordParameterDeleteKey(parameter *gotypes.TypeParam, sourceTerms []Type) {
 	delete(c.parameterDeleteKeys, parameter)
 	key, ok := c.parameterDeleteKey(parameter)
 	if !ok {
 		return
 	}
-	symbol := c.interfaces[ref.Name]
-	if ref.Qualifier != "" || symbol == nil || !symbol.constraint || len(ref.GenericArguments) != len(symbol.typeParameters) {
-		return
-	}
-	bindings := make(nativeTypeBindings, len(symbol.typeParameters))
-	for i, argument := range ref.GenericArguments {
-		bindings[symbol.typeParameters[i].GoType] = c.resolveType(argument)
-	}
 	var sourceKey *Type
-	for _, term := range symbol.constraintTermTypes {
-		shape := c.constraintArgumentShape(substituteNativeTypeParameters(term, bindings))
+	for _, term := range sourceTerms {
+		shape := c.constraintArgumentShape(term)
 		if shape.Kind != Map || shape.Key == nil {
 			continue
 		}

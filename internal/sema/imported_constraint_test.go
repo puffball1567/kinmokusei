@@ -96,7 +96,7 @@ type Any = any
 		{"generic method", `constraint A<E>=c.GenericMethod<E>; function read<T extends A<E>,E>(x:T):E{return x.Get();}`, ""},
 		{"method nullable rejected", `class Leaf{} constraint A<E>=c.GenericMethod<E>; function bad<T extends A<Leaf|null>>(x:T):void{}`, "must preserve source type information"},
 		{"hidden identity", `constraint A=c.Hidden; function keep<T extends A>(x:T):T{return x;} function bad():int{return keep(1);}`, "does not satisfy"},
-		{"parameter dependent intersection", `constraint A<E>=c.Slice<E>&~int[];`, "unmatched parameter-dependent terms"},
+		{"parameter dependent intersection", `constraint A<E>=c.Slice<E>&~int[]; function first<S extends A<int>>(xs:S):int{return xs[0];}`, ""},
 		{"tilde imported", `constraint A=~c.Integer;`, "must name concrete types"},
 		{"tilde comparable", `constraint A=~comparable;`, "must name concrete types"},
 	} {
