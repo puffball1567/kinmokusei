@@ -12,7 +12,15 @@ function sharedFirst<T, S extends Both<T, T>>(values: S): T {
   return values[0]
 }
 
+constraint SharedChannel<E, F> = comparable & ~GoChannel<E> & ~GoChannel<F>
+
+function sameChannel<C extends SharedChannel<T, T>, T>(first: C, second: C): boolean {
+  return first === second
+}
+
 function main(): void {
   Println(first([7, 8]))
   Println(sharedFirst([42, 43]))
+  const channel = goChannel<int[]>(1)
+  Println(sameChannel(channel, channel))
 }

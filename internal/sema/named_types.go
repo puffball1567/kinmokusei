@@ -208,6 +208,9 @@ func (c *Checker) completeNativeConstraint(symbol *interfaceSymbol) {
 		methods, compatible = c.mergeConstraintMethods(methods, operand.methods, term.Span)
 		valid = valid && compatible
 		symbol.constraintComparable = symbol.constraintComparable || operand.comparable
+		if operand.comparable && len(term.Type.GenericArguments) != 0 {
+			symbol.constraintGenericComparableOperand = true
+		}
 		if !operand.restricted {
 			continue
 		}
@@ -245,7 +248,7 @@ func (c *Checker) completeNativeConstraint(symbol *interfaceSymbol) {
 		}
 	}
 	if symbol.constraintComparable && !deferred {
-		terms, symbol.constraintTermTypes = comparableConstraintTerms(terms, symbol.constraintTermTypes)
+		terms, symbol.constraintTermTypes = comparableConstraintTerms(terms, symbol.constraintTermTypes, constraintTypeHasParameters)
 	}
 	if valid && restricted && !deferred && len(terms) == 0 {
 		c.report(decl.Span, "constraint intersection has no common types")

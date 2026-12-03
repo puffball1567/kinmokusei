@@ -108,12 +108,12 @@ func (c *Checker) instantiateNativeConstraint(ref ast.TypeRef, symbol *interface
 		return nil, nil, false
 	}
 	dependent := len(symbol.constraintTermGroups) != 0
-	if dependent && symbol.constraintComparable {
+	if dependent && symbol.constraintGenericComparableOperand {
 		for _, argument := range goArguments {
 			if constraintTypeHasParameters(argument) {
-				// Comparable embeddings can inspect a bound while Go's
-				// export-data reader is still installing that bound.
-				c.report(ref.Span, fmt.Sprintf("dependent constraint intersection %s with comparable requires concrete type arguments", ref.Name))
+				// The emitted operand may inspect members removed during
+				// normalization when it computes its own comparable type set.
+				c.report(ref.Span, fmt.Sprintf("dependent constraint intersection %s with a generic comparable operand requires concrete type arguments", ref.Name))
 				return nil, nil, false
 			}
 		}

@@ -16,6 +16,11 @@ func (c *Checker) specializeConstraintIntersection(symbol *interfaceSymbol, cont
 			if !comparableStorageReady(candidate.Type(), map[gotypes.Type]bool{}) {
 				return nil, nil, "constraint term depends on source value storage that is unresolved or cyclic"
 			}
+			// Go export data may inspect value storage before the bound of
+			// an element type parameter has been installed.
+			if symbol.constraintComparable && comparableDependsOnPending(candidate.Type(), nil, nil, map[gotypes.Type]bool{}) {
+				return nil, nil, "comparable intersection requires concrete type arguments for value storage"
+			}
 			shape := substituteNativeTypeParameters(sourceShape, bindings)
 			// Alternatives that were disjoint before substitution can now
 			// overlap. Check their contracts before keeping the broader term.
@@ -51,7 +56,7 @@ func (c *Checker) specializeConstraintIntersection(symbol *interfaceSymbol, cont
 		}
 	}
 	if symbol.constraintComparable {
-		terms, shapes = comparableConstraintTerms(terms, shapes)
+		terms, shapes = comparableConstraintTerms(terms, shapes, nil)
 	}
 	if len(terms) == 0 {
 		return nil, nil, "constraint intersection has no common types"

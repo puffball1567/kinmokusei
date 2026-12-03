@@ -126,6 +126,8 @@ type interfaceSymbol struct {
 	declarationSpan         source.Span
 	goNamed                 *gotypes.Named
 	constraint              bool
+
+	constraintGenericComparableOperand bool
 }
 
 type nativeTypeSymbol struct {
