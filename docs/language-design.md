@@ -478,9 +478,13 @@ when the overlap depends on the unresolved parameter. A deferred intersection
 with `comparable` can keep free parameters if its terms can be checked for
 comparability without inspecting those parameters' constraints. For example,
 `constraint SamePointer<E, F> = comparable & ~*E & ~*F` supports
-`P extends SamePointer<T, T>` even when `T` is unconstrained. Concrete arguments
-are still required if comparability depends on a parameter stored by value
-or a generic operand itself embeds `comparable`.
+`P extends SamePointer<T, T>` even when `T` is unconstrained. Arrays and
+records can use an established bound for a parameter stored by value. Declare
+that parameter earlier in the same list, as in
+`<T extends comparable, A extends SameArray<T, T>>`, so the Go importer can
+read its bound first. A deferred intersection used as a constraint operand
+still needs concrete arguments for value storage. A generic operand that
+itself embeds `comparable` also requires concrete arguments.
 Empty intersections and overlapping terms with incompatible source nullability
 are diagnosed. A declaration uses either `|` or `&`, not both; name intermediate
 constraints to combine the operators. The normalized union still has a 100-term

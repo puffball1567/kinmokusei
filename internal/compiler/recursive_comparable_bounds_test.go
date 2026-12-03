@@ -17,12 +17,18 @@ constraint Wrapped<E> = comparable & Holder<*E>;
 constraint SharedPointer<E,F> = comparable & ~*E & ~*F;
 constraint SharedChannel<E,F> = comparable & ~GoChannel<E> & ~GoChannel<F>;
 constraint SharedHolder<E,F> = comparable & Holder<*E> & Holder<*F>;
+constraint SharedArray<E,F> = comparable & ~[2]E & ~[2]F;
+constraint SharedRecord<E,F> = comparable & Holder<Holder<E>> & Holder<Holder<F>>;
 
 export type Node = distinct *Nodes;
 export type Nodes = distinct [1]Node;
 export struct Holder<E> { public value: E; }
 export type RecordNode = distinct *Holder<RecordNode>;
 export struct Pair<P extends Pointer<S>, S extends Record<P>> { public value: S; }
+export struct ValuePair<E extends comparable, A extends SharedArray<E,E>> {
+  public value: A;
+  public function same(other: A): boolean { return this.value === other; }
+}
 export type WrappedNode = distinct [1]Holder<*WrappedNode>;
 export struct Nested<A extends Wrapped<B>, B extends Array<A>> {
   public value: B;
@@ -50,6 +56,12 @@ export function EqualSharedHolder<H extends SharedHolder<E,E>, E>(a: H, b: H): b
 export function EqualSharedRecursive<P extends SharedPointer<S,S>, S extends Array<P>>(a: S, b: S): boolean {
   return a === b;
 }
+export function EqualSharedArray<E extends comparable, A extends SharedArray<E,E>>(a: A, b: A): boolean {
+  return a === b;
+}
+export function EqualSharedRecord<E extends comparable, R extends SharedRecord<E,E>>(a: R, b: R): boolean {
+  return a === b;
+}
 `
 	if err := os.WriteFile(path, []byte(input), 0o644); err != nil {
 		t.Fatal(err)
@@ -67,12 +79,15 @@ type Wrapped[E any] interface { comparable; Holder[*E] }
 type SharedPointer[E,F any] interface { comparable; ~*E; ~*F }
 type SharedChannel[E,F any] interface { comparable; ~chan E; ~chan F }
 type SharedHolder[E,F any] interface { comparable; Holder[*E]; Holder[*F] }
+type SharedArray[E,F any] interface { comparable; ~[2]E; ~[2]F }
+type SharedRecord[E,F any] interface { comparable; Holder[Holder[E]]; Holder[Holder[F]] }
 
 type Node *Nodes
 type Nodes [1]Node
 type Holder[E any] struct { Value E }
 type RecordNode *Holder[RecordNode]
 type Pair[P Pointer[S], S Record[P]] struct { Value S }
+type ValuePair[E comparable, A SharedArray[E,E]] struct { Value A }
 type WrappedNode [1]Holder[*WrappedNode]
 type Nested[A Wrapped[B], B Array[A]] struct { Value B }
 
@@ -86,6 +101,9 @@ func EqualSharedPointer[P SharedPointer[E,E], E any](a,b P) bool { return a==b }
 func EqualSharedChannel[C SharedChannel[E,E], E any](a,b C) bool { return a==b }
 func EqualSharedHolder[H SharedHolder[E,E], E any](a,b H) bool { return a==b }
 func EqualSharedRecursive[P SharedPointer[S,S], S Array[P]](a,b S) bool { return a==b }
+func EqualSharedArray[E comparable, A SharedArray[E,E]](a,b A) bool { return a==b }
+func EqualSharedRecord[E comparable, R SharedRecord[E,E]](a,b R) bool { return a==b }
+func (pair ValuePair[E,A]) Same(other A) bool { return pair.Value==other }
 `
 	comparison := `package recursivebounds_test
 import (
@@ -161,6 +179,30 @@ func TestSharedTypeParameters(t *testing.T) {
 	second, expectedSecond := g.Nodes{&first}, r.Nodes{&expectedFirst}
 	if got, want := g.EqualSharedRecursive[g.Node](first, second), r.EqualSharedRecursive[r.Node](expectedFirst, expectedSecond); got != want {
 		t.Fatalf("recursive array: got %v, want %v", got, want)
+	}
+}
+
+func TestSharedValueParameters(t *testing.T) {
+	type Named [2]int
+	left := Named{1,2}
+	for _, right := range []Named{{1,2}, {2,1}, {}} {
+		if got, want := g.EqualSharedArray[int](left, right), r.EqualSharedArray[int](left, right); got != want {
+			t.Fatalf("array: got %v, want %v", got, want)
+		}
+		gotPair := g.ValuePair[int,Named]{Value: left}
+		wantPair := r.ValuePair[int,Named]{Value: left}
+		if got, want := gotPair.Same(right), wantPair.Same(right); got != want {
+			t.Fatalf("array field: got %v, want %v", got, want)
+		}
+	}
+	record := g.Holder[g.Holder[int]]{Value: g.Holder[int]{Value: 7}}
+	expected := r.Holder[r.Holder[int]]{Value: r.Holder[int]{Value: 7}}
+	for _, value := range []int{0, 7, 9} {
+		other := g.Holder[g.Holder[int]]{Value: g.Holder[int]{Value: value}}
+		wantOther := r.Holder[r.Holder[int]]{Value: r.Holder[int]{Value: value}}
+		if got, want := g.EqualSharedRecord[int](record, other), r.EqualSharedRecord[int](expected, wantOther); got != want {
+			t.Fatalf("nested record: got %v, want %v", got, want)
+		}
 	}
 }
 `

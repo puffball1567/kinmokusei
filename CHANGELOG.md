@@ -11,6 +11,9 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Use deferred `comparable` array and record intersections as bounds when
+  the compared element or field parameters are declared and resolved first.
+
 - Forward shared type parameters into deferred `comparable` intersections when
   comparison is independent of those parameters, including pointers, channels
   and records with pointer fields.

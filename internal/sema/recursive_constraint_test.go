@@ -25,7 +25,9 @@ func TestComparableDependencyThroughInstantiatedStruct(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		depends := comparableDependsOnPending(instance, map[gotypes.Type]gotypes.Type{}, map[gotypes.Type]bool{pending: true}, map[gotypes.Type]bool{})
+		depends := comparableDependsOnParameter(instance, map[gotypes.Type]gotypes.Type{}, func(parameter *gotypes.TypeParam) bool {
+			return parameter == pending
+		}, map[gotypes.Type]bool{})
 		if depends == pointer {
 			t.Fatalf("pointer=%v depends=%v", pointer, depends)
 		}

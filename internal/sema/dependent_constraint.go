@@ -33,9 +33,11 @@ func (c *Checker) completeNativeTypeParameterBounds(parameters []ast.TypeParamet
 		c.deferredParameterBounds = map[*gotypes.TypeParam]bool{}
 	}
 	declarations := map[string]ast.TypeParameter{}
-	for _, parameter := range parameters {
+	positions := map[string]int{}
+	for index, parameter := range parameters {
 		if _, exists := declarations[parameter.Name]; !exists {
 			declarations[parameter.Name] = parameter
+			positions[parameter.Name] = index
 		}
 	}
 	state := map[string]uint8{}
@@ -96,7 +98,15 @@ func (c *Checker) completeNativeTypeParameterBounds(parameters []ast.TypeParamet
 			return
 		}
 		firstInstance := len(instances)
-		bound, shapes, valid := c.resolveNativeTypeParameterConstraint(*parameter.Constraint, identity)
+		storageBoundReady := func(dependency *gotypes.TypeParam) bool {
+			dependencyName := dependency.Obj().Name()
+			// Local checking resolves dependencies first. Go's import reader
+			// installs bounds in declaration order, so require both orders.
+			return scope[dependencyName].GoType == dependency &&
+				positions[dependencyName] < positions[name] &&
+				state[dependencyName] == 2 && !c.deferredParameterBounds[dependency]
+		}
+		bound, shapes, valid := c.resolveNativeTypeParameterConstraint(*parameter.Constraint, identity, storageBoundReady)
 		if valid && c.recursiveComparableConstraint(*parameter.Constraint, bound, scope, state) {
 			// A reverse dependency through a pointer or channel can finish
 			// without this parameter's bound. Retry before diagnosing a cycle.

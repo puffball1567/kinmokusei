@@ -112,6 +112,7 @@ func (c *Checker) goExportBodyDependencies(program *ast.Program) map[string]bool
 
 func comparableBoundUsesPendingStorage(bound gotypes.Type, pending map[gotypes.Type]bool) bool {
 	comparableType := gotypes.Universe.Lookup("comparable").Type()
+	isPending := func(parameter *gotypes.TypeParam) bool { return pending[parameter] }
 	var comparable, dependent bool
 	visited := map[gotypes.Type]bool{}
 	var scan func(gotypes.Type)
@@ -135,7 +136,7 @@ func comparableBoundUsesPendingStorage(bound gotypes.Type, pending map[gotypes.T
 				scan(shape.Term(i).Type())
 			}
 		default:
-			dependent = dependent || comparableDependsOnPending(value, nil, pending, map[gotypes.Type]bool{})
+			dependent = dependent || comparableDependsOnParameter(value, nil, isPending, map[gotypes.Type]bool{})
 		}
 	}
 	scan(bound)

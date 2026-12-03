@@ -4,9 +4,12 @@ import gotypes "go/types"
 
 // The instantiated Go interface provides exact term identity. Use the source
 // shapes in the same order to check contracts that Go storage has erased.
-func (c *Checker) specializeConstraintIntersection(symbol *interfaceSymbol, contract *gotypes.Interface, bindings nativeTypeBindings) ([]*gotypes.Term, []Type, string) {
+func (c *Checker) specializeConstraintIntersection(symbol *interfaceSymbol, contract *gotypes.Interface, bindings nativeTypeBindings, storageBoundReady func(*gotypes.TypeParam) bool) ([]*gotypes.Term, []Type, string) {
 	var terms []*gotypes.Term
 	var shapes []Type
+	unavailable := func(parameter *gotypes.TypeParam) bool {
+		return storageBoundReady == nil || !storageBoundReady(parameter)
+	}
 	for i, sourceShapes := range symbol.constraintTermGroups {
 		union := contract.EmbeddedType(i).(*gotypes.Union)
 		var group []*gotypes.Term
@@ -18,8 +21,11 @@ func (c *Checker) specializeConstraintIntersection(symbol *interfaceSymbol, cont
 			}
 			// Go export data may inspect value storage before the bound of
 			// an element type parameter has been installed.
-			if symbol.constraintComparable && comparableDependsOnPending(candidate.Type(), nil, nil, map[gotypes.Type]bool{}) {
-				return nil, nil, "comparable intersection requires concrete type arguments for value storage"
+			if symbol.constraintComparable && comparableDependsOnParameter(candidate.Type(), nil, unavailable, map[gotypes.Type]bool{}) {
+				if storageBoundReady == nil {
+					return nil, nil, "a comparable intersection used as an operand requires concrete type arguments for value storage"
+				}
+				return nil, nil, "comparable intersection depends on a type parameter whose bound is unavailable for value storage; declare it earlier in the same type parameter list or use a concrete type"
 			}
 			shape := substituteNativeTypeParameters(sourceShape, bindings)
 			// Alternatives that were disjoint before substitution can now
