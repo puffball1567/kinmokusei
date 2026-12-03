@@ -11,6 +11,9 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Forward shared type parameters into generic constraint intersections when the
+  overlap is determined, as in `Both<T, T>` for `~E[] & ~F[]`.
+
 - Use concrete instances of generic constraint intersections such as
   `IntSlice<int>` for `constraint IntSlice<E> = ~E[] & ~int[]`. The checker
   resolves the common type set after substitution and checks source contracts.

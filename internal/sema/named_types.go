@@ -257,8 +257,8 @@ func (c *Checker) completeNativeConstraint(symbol *interfaceSymbol) {
 	}
 	var embedded []gotypes.Type
 	if valid && deferred {
-		// Preserve the Go embeddings and the corresponding source shapes until
-		// a reference supplies concrete arguments.
+		// Preserve the Go embeddings and the corresponding source shapes so
+		// references can resolve the overlap after substituting arguments.
 		symbol.constraintTermTypes = nil
 		for _, operand := range operands {
 			if operand.restricted {

@@ -1,1 +1,1 @@
-dependent constraint intersection IntSlice requires concrete type arguments
+type-set overlap still depends on unresolved type arguments

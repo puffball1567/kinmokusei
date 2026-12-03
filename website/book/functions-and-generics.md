@@ -427,14 +427,17 @@ The constructed callback must still satisfy the original bound. For example,
 a bound listing only exact named types requires one of those types as the type
 argument.
 
-When an overlap depends on the type arguments, supply concrete arguments to
-the intersection. Here `E = int` makes both operands describe the same slice
-type, so the program prints `7`.
+When an overlap depends on the type arguments, the compiler checks the operands
+after substitution. In the first call below, `IntSlice<int>` intersects
+`~int[]` with itself. In the second, `Both<T, T>` intersects `~T[]` with itself
+while `T` is still generic. The program prints `7` and `42`.
 
 <<< ../snippets/dependent-constraint-intersections.km{ts}
 
-`IntSlice<boolean>` has an empty type set and is rejected. A generic function
-also cannot forward an unresolved `E` to this particular constraint:
+`IntSlice<boolean>` has an empty type set and is rejected. Forwarding a
+parameter to `IntSlice<E>` is diagnosed while the compiler cannot establish
+whether the two terms overlap. A deferred intersection with `comparable`
+requires concrete arguments.
 
 <<< ../snippets-invalid/parameter-constraint-intersections.km{ts}
 
