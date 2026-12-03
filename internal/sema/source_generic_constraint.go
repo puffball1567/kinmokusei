@@ -25,7 +25,7 @@ func (c *Checker) sourceConstraintOperand(term ast.TypeSetTerm) (constraintOpera
 		c.report(term.Span, fmt.Sprintf("underlying constraint term ~%s cannot name a constraint", formatTypeRefForDiagnostic(ref)))
 		return constraintOperand{}, true
 	}
-	instance, shapes, ok := c.instantiateNativeConstraint(ref, symbol)
+	instance, shapes, ok := c.instantiateNativeConstraint(ref, symbol, nil)
 	if !ok || !symbol.constraintValid {
 		return constraintOperand{}, true
 	}
@@ -63,7 +63,7 @@ func (c *Checker) sourceConstraintOperand(term ast.TypeSetTerm) (constraintOpera
 
 // The source shapes follow the terms in the returned interface's first
 // embedding. An empty slice is a source constraint without type-set terms.
-func (c *Checker) instantiateNativeConstraint(ref ast.TypeRef, symbol *interfaceSymbol) (gotypes.Type, []Type, bool) {
+func (c *Checker) instantiateNativeConstraint(ref ast.TypeRef, symbol *interfaceSymbol, storageBoundReady func(*gotypes.TypeParam) bool) (gotypes.Type, []Type, bool) {
 	if c.nativeConstraintsReady {
 		c.completeNativeConstraint(symbol)
 	}
@@ -132,7 +132,7 @@ func (c *Checker) instantiateNativeConstraint(ref ast.TypeRef, symbol *interface
 	var shapes []Type
 	if dependent {
 		contract := instance.Underlying().(*gotypes.Interface)
-		terms, specializedShapes, problem := c.specializeConstraintIntersection(symbol, contract, bindings)
+		terms, specializedShapes, problem := c.specializeConstraintIntersection(symbol, contract, bindings, storageBoundReady)
 		if problem == unresolvedConstraintIntersection {
 			problem = "type-set overlap still depends on unresolved type arguments"
 		}

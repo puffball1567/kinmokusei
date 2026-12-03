@@ -45,16 +45,17 @@ func (c *Checker) recursiveComparableConstraint(ref ast.TypeRef, bound gotypes.T
 			pending[identity] = true
 		}
 	}
+	isPending := func(parameter *gotypes.TypeParam) bool { return pending[parameter] }
 	for _, shape := range symbol.constraintTermTypes {
-		if value, ok := goTypeOf(shape); ok && comparableDependsOnPending(value, bindings, pending, map[gotypes.Type]bool{}) {
+		if value, ok := goTypeOf(shape); ok && comparableDependsOnParameter(value, bindings, isPending, map[gotypes.Type]bool{}) {
 			return true
 		}
 	}
 	return false
 }
 
-// A nil pending set checks for dependence on any free type parameter.
-func comparableDependsOnPending(value gotypes.Type, bindings map[gotypes.Type]gotypes.Type, pending, seen map[gotypes.Type]bool) bool {
+// Walk by-value storage, substituting declaration-local bindings when present.
+func comparableDependsOnParameter(value gotypes.Type, bindings map[gotypes.Type]gotypes.Type, matches func(*gotypes.TypeParam) bool, seen map[gotypes.Type]bool) bool {
 	if value == nil || seen[value] {
 		return false
 	}
@@ -62,12 +63,12 @@ func comparableDependsOnPending(value gotypes.Type, bindings map[gotypes.Type]go
 	seen[value] = true
 	defer delete(seen, value)
 	if replacement := bindings[value]; replacement != nil && replacement != value {
-		return comparableDependsOnPending(replacement, bindings, pending, seen)
+		return comparableDependsOnParameter(replacement, bindings, matches, seen)
 	}
-	child := func(value gotypes.Type) bool { return comparableDependsOnPending(value, bindings, pending, seen) }
+	child := func(value gotypes.Type) bool { return comparableDependsOnParameter(value, bindings, matches, seen) }
 	switch value := value.(type) {
 	case *gotypes.TypeParam:
-		return pending == nil || pending[value]
+		return matches(value)
 	case *gotypes.Array:
 		return child(value.Elem())
 	case *gotypes.Struct:
@@ -79,7 +80,7 @@ func comparableDependsOnPending(value gotypes.Type, bindings map[gotypes.Type]go
 	case *gotypes.Named:
 		// Already specialized terms have passed the layout check. Inspect the
 		// instance so Holder<Holder<T>> can visit both distinct layouts.
-		if pending == nil || value.TypeArgs().Len() == 0 {
+		if bindings == nil || value.TypeArgs().Len() == 0 {
 			return child(value.Underlying())
 		}
 		specialized := make(map[gotypes.Type]gotypes.Type, len(bindings)+value.TypeArgs().Len())
@@ -89,7 +90,7 @@ func comparableDependsOnPending(value gotypes.Type, bindings map[gotypes.Type]go
 		for i := 0; i < value.TypeArgs().Len(); i++ {
 			specialized[value.Origin().TypeParams().At(i)] = value.TypeArgs().At(i)
 		}
-		return comparableDependsOnPending(value.Origin().Underlying(), specialized, pending, seen)
+		return comparableDependsOnParameter(value.Origin().Underlying(), specialized, matches, seen)
 	}
 	return false
 }

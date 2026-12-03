@@ -156,7 +156,7 @@ func (c *Checker) finalizeDeferredTypeParameterConstraints(program *ast.Program)
 	}
 }
 
-func (c *Checker) resolveNativeTypeParameterConstraint(ref ast.TypeRef, parameter *gotypes.TypeParam) (gotypes.Type, []Type, bool) {
+func (c *Checker) resolveNativeTypeParameterConstraint(ref ast.TypeRef, parameter *gotypes.TypeParam, storageBoundReady func(*gotypes.TypeParam) bool) (gotypes.Type, []Type, bool) {
 	if ref.Qualifier == "" && ref.Name == "comparable" && !ref.Nullable && !ref.IsArray() && !ref.IsPointer() && !ref.IsFunction() && !ref.IsObject() && !ref.IsGoStruct() && len(ref.GenericArguments) == 0 {
 		return gotypes.Universe.Lookup("comparable").Type(), nil, true
 	}
@@ -167,7 +167,7 @@ func (c *Checker) resolveNativeTypeParameterConstraint(ref ast.TypeRef, paramete
 	if ref.Qualifier == "" {
 		_, shadowed := c.lookupTypeParameter(ref.Name)
 		if symbol := c.interfaces[ref.Name]; !shadowed && symbol != nil && c.isTopLevelAllowed(ref.Span, ref.Name) && symbol.constraint {
-			bound, shapes, valid := c.instantiateNativeConstraint(ref, symbol)
+			bound, shapes, valid := c.instantiateNativeConstraint(ref, symbol, storageBoundReady)
 			if valid && symbol.constraintSourceMethods != nil {
 				bindings := nativeTypeBindings{}
 				arguments := make([]Type, len(ref.GenericArguments))

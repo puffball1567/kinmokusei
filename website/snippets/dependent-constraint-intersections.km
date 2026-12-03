@@ -18,9 +18,18 @@ function sameChannel<C extends SharedChannel<T, T>, T>(first: C, second: C): boo
   return first === second
 }
 
+constraint SameArray<E, F> = comparable & ~[2]E & ~[2]F
+
+function sameArray<T extends comparable, A extends SameArray<T, T>>(first: A, second: A): boolean {
+  return first === second
+}
+
 function main(): void {
   Println(first([7, 8]))
   Println(sharedFirst([42, 43]))
   const channel = goChannel<int[]>(1)
   Println(sameChannel(channel, channel))
+  const left: [2]int = [1, 2]
+  const right: [2]int = [2, 1]
+  Println(sameArray(left, right))
 }
