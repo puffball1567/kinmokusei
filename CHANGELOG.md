@@ -11,6 +11,10 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Compose named `comparable` intersections with symbolic arguments whose
+  bounds establish comparability. Retain Go import-order checks across nested
+  constraints, including when the outer intersection removes a compared term.
+
 - Use deferred `comparable` array and record intersections as bounds when
   the compared element or field parameters are declared and resolved first.
 

@@ -19,6 +19,12 @@ constraint SharedChannel<E,F> = comparable & ~GoChannel<E> & ~GoChannel<F>;
 constraint SharedHolder<E,F> = comparable & Holder<*E> & Holder<*F>;
 constraint SharedArray<E,F> = comparable & ~[2]E & ~[2]F;
 constraint SharedRecord<E,F> = comparable & Holder<Holder<E>> & Holder<Holder<F>>;
+constraint OrderedArray<E extends comparable> = SharedArray<E,E> & ~[2]E;
+constraint OrderedRecord<E extends comparable> = SharedRecord<E,E>;
+constraint ArrayOrInt<E> = ~[2]E | int;
+constraint SharedArrayOrInt<E,F> = comparable & ArrayOrInt<E> & ArrayOrInt<F>;
+constraint OnlyInt<E extends comparable> = SharedArrayOrInt<E,E> & int;
+constraint IntThroughAlias<E extends comparable> = OnlyInt<E>;
 
 export type Node = distinct *Nodes;
 export type Nodes = distinct [1]Node;
@@ -62,6 +68,18 @@ export function EqualSharedArray<E extends comparable, A extends SharedArray<E,E
 export function EqualSharedRecord<E extends comparable, R extends SharedRecord<E,E>>(a: R, b: R): boolean {
   return a === b;
 }
+export function EqualOrderedArray<E extends comparable, A extends OrderedArray<E>>(a: A, b: A): boolean {
+  return a === b;
+}
+export function EqualOrderedRecord<E extends comparable, R extends OrderedRecord<E>>(a: R, b: R): boolean {
+  return a === b;
+}
+export function EqualOrderedPointerArray<A extends OrderedArray<*E>, E>(a: A, b: A): boolean {
+  return a === b;
+}
+export function TwiceAfterComposition<E extends comparable, N extends IntThroughAlias<E>>(a: N): N {
+  return a * 2;
+}
 `
 	if err := os.WriteFile(path, []byte(input), 0o644); err != nil {
 		t.Fatal(err)
@@ -81,6 +99,12 @@ type SharedChannel[E,F any] interface { comparable; ~chan E; ~chan F }
 type SharedHolder[E,F any] interface { comparable; Holder[*E]; Holder[*F] }
 type SharedArray[E,F any] interface { comparable; ~[2]E; ~[2]F }
 type SharedRecord[E,F any] interface { comparable; Holder[Holder[E]]; Holder[Holder[F]] }
+type OrderedArray[E comparable] interface { SharedArray[E,E]; ~[2]E }
+type OrderedRecord[E comparable] interface { SharedRecord[E,E] }
+type ArrayOrInt[E any] interface { ~[2]E | int }
+type SharedArrayOrInt[E,F any] interface { comparable; ArrayOrInt[E]; ArrayOrInt[F] }
+type OnlyInt[E comparable] interface { SharedArrayOrInt[E,E]; int }
+type IntThroughAlias[E comparable] interface { OnlyInt[E] }
 
 type Node *Nodes
 type Nodes [1]Node
@@ -103,6 +127,10 @@ func EqualSharedHolder[H SharedHolder[E,E], E any](a,b H) bool { return a==b }
 func EqualSharedRecursive[P SharedPointer[S,S], S Array[P]](a,b S) bool { return a==b }
 func EqualSharedArray[E comparable, A SharedArray[E,E]](a,b A) bool { return a==b }
 func EqualSharedRecord[E comparable, R SharedRecord[E,E]](a,b R) bool { return a==b }
+func EqualOrderedArray[E comparable, A OrderedArray[E]](a,b A) bool { return a==b }
+func EqualOrderedRecord[E comparable, R OrderedRecord[E]](a,b R) bool { return a==b }
+func EqualOrderedPointerArray[A OrderedArray[*E], E any](a,b A) bool { return a==b }
+func TwiceAfterComposition[E comparable, N IntThroughAlias[E]](a N) N { return a*2 }
 func (pair ValuePair[E,A]) Same(other A) bool { return pair.Value==other }
 `
 	comparison := `package recursivebounds_test
@@ -189,6 +217,9 @@ func TestSharedValueParameters(t *testing.T) {
 		if got, want := g.EqualSharedArray[int](left, right), r.EqualSharedArray[int](left, right); got != want {
 			t.Fatalf("array: got %v, want %v", got, want)
 		}
+		if got, want := g.EqualOrderedArray[int](left, right), r.EqualOrderedArray[int](left, right); got != want {
+			t.Fatalf("composed array: got %v, want %v", got, want)
+		}
 		gotPair := g.ValuePair[int,Named]{Value: left}
 		wantPair := r.ValuePair[int,Named]{Value: left}
 		if got, want := gotPair.Same(right), wantPair.Same(right); got != want {
@@ -203,6 +234,18 @@ func TestSharedValueParameters(t *testing.T) {
 		if got, want := g.EqualSharedRecord[int](record, other), r.EqualSharedRecord[int](expected, wantOther); got != want {
 			t.Fatalf("nested record: got %v, want %v", got, want)
 		}
+		if got, want := g.EqualOrderedRecord[int](record, other), r.EqualOrderedRecord[int](expected, wantOther); got != want {
+			t.Fatalf("composed record: got %v, want %v", got, want)
+		}
+		if got, want := g.TwiceAfterComposition[int](value), r.TwiceAfterComposition[int](value); got != want {
+			t.Fatalf("composed scalar: got %v, want %v", got, want)
+		}
+	}
+	slice := []int{1}
+	pointers := [2]*[]int{&slice, nil}
+	otherPointers := [2]*[]int{nil, &slice}
+	if got, want := g.EqualOrderedPointerArray(pointers, otherPointers), r.EqualOrderedPointerArray(pointers, otherPointers); got != want {
+		t.Fatalf("array of pointers: got %v, want %v", got, want)
 	}
 }
 `

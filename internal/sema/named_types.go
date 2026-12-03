@@ -180,6 +180,15 @@ func (c *Checker) completeNativeConstraint(symbol *interfaceSymbol) {
 	c.completeNativeTypeParameterBounds(decl.TypeParameters, symbol.typeParamScope, nil, true)
 	c.pushTypeParameterScope(symbol.typeParamScope)
 	defer c.popTypeParameterScope()
+	storageParameters := map[*gotypes.TypeParam]bool{}
+	storageBoundReady := func(parameter *gotypes.TypeParam) bool {
+		// Go installs all declaration bounds before reading its interface body.
+		if symbol.typeParamScope[parameter.Obj().Name()].GoType != parameter || c.deferredParameterBounds[parameter] {
+			return false
+		}
+		storageParameters[parameter] = true
+		return true
+	}
 	var terms []*gotypes.Term
 	var methods []*gotypes.Func
 	var operands []constraintOperand
@@ -192,7 +201,7 @@ func (c *Checker) completeNativeConstraint(symbol *interfaceSymbol) {
 		valid = false
 	}
 	for _, term := range decl.Terms {
-		operand := c.resolveConstraintOperand(term)
+		operand := c.resolveConstraintOperand(term, storageBoundReady)
 		if !operand.valid {
 			valid = false
 			continue
@@ -247,6 +256,17 @@ func (c *Checker) completeNativeConstraint(symbol *interfaceSymbol) {
 			symbol.constraintTermTypes = append(symbol.constraintTermTypes, shapes[i])
 		}
 	}
+	if valid && len(storageParameters) != 0 {
+		// An unconstrained parameter could gain comparability at a later
+		// instantiation, changing the type set we are about to normalize.
+		for _, parameter := range decl.TypeParameters {
+			if identity, ok := symbol.typeParamScope[parameter.Name].GoType.(*gotypes.TypeParam); ok &&
+				storageParameters[identity] && !gotypes.Comparable(identity) {
+				c.report(parameter.NameSpan, fmt.Sprintf("comparable constraint operand requires a comparable bound for %s", parameter.Name))
+				valid = false
+			}
+		}
+	}
 	if symbol.constraintComparable && !deferred {
 		terms, symbol.constraintTermTypes = comparableConstraintTerms(terms, symbol.constraintTermTypes, constraintTypeHasParameters)
 	}
@@ -298,6 +318,9 @@ func (c *Checker) completeNativeConstraint(symbol *interfaceSymbol) {
 	constraint.Complete()
 	symbol.goNamed.SetUnderlying(constraint)
 	symbol.constraintValid = valid
+	if valid && len(storageParameters) != 0 {
+		symbol.constraintStorageParameters = storageParameters
+	}
 }
 
 func typeSetTermsOverlap(left, right *gotypes.Term) bool {

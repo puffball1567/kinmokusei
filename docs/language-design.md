@@ -482,9 +482,13 @@ comparability without inspecting those parameters' constraints. For example,
 records can use an established bound for a parameter stored by value. Declare
 that parameter earlier in the same list, as in
 `<T extends comparable, A extends SameArray<T, T>>`, so the Go importer can
-read its bound first. A deferred intersection used as a constraint operand
-still needs concrete arguments for value storage. A generic operand that
-itself embeds `comparable` also requires concrete arguments.
+read its bound first. The intersection can also be used as an operand, as in
+`constraint ArrayOf<T extends comparable> = SameArray<T, T> & ~[2]T`. The
+enclosing declaration must establish comparability for every parameter the
+operand needs to compare by value. The importer still needs those bounds when
+an outer intersection removes the corresponding term. An outer intersection
+that itself defers overlap and embeds a generic `comparable` operand continues
+to require concrete arguments.
 Empty intersections and overlapping terms with incompatible source nullability
 are diagnosed. A declaration uses either `|` or `&`, not both; name intermediate
 constraints to combine the operators. The normalized union still has a 100-term

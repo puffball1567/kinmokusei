@@ -128,6 +128,9 @@ type interfaceSymbol struct {
 	constraint              bool
 
 	constraintGenericComparableOperand bool
+	// A nested comparison can need a bound even after its term is eliminated
+	// from this declaration's normalized type set.
+	constraintStorageParameters map[*gotypes.TypeParam]bool
 }
 
 type nativeTypeSymbol struct {
