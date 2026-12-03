@@ -57,6 +57,8 @@ func TestParameterConstraintIntersectionDiagnostics(t *testing.T) {
 		{`constraint A<E>=~E[]&~int[];function first<S extends A<int>>(xs:S):int{return xs[0];}`, ""},
 		{`constraint A<E,F>=~E[]&~F[];function first<E,S extends A<E,E>>(xs:S):E{return xs[0];}`, ""},
 		{`constraint A<E,F>=comparable&~[2]E&~[2]F;function same<E extends comparable,S extends A<E,E>>(a:S,b:S):boolean{return a===b;}`, ""},
+		{`constraint A<E,F>=comparable&~[2]E&~[2]F;constraint B<E extends comparable>=A<E,E>&~[2]E;function same<E extends comparable,S extends B<E>>(a:S,b:S):boolean{return a===b;}`, ""},
+		{`constraint A<E,F>=comparable&~[2]E&~[2]F;constraint B<E extends comparable>=A<E,E>&~[2]E;function keep<S extends B<E>,E extends comparable>(a:S):S{return a;}`, "bound is unavailable for value storage"},
 		{`constraint A<E,F>=comparable&~[2]E&~[2]F;function keep<S extends A<E,E>,E extends comparable>(a:S):S{return a;}`, "bound is unavailable for value storage"},
 		{`constraint A<E>=~E[]&~int[];function keep<E,S extends A<E>>(xs:S):S{return xs;}`, "type-set overlap still depends on unresolved type arguments"},
 		{`constraint A<E>=~E[]&~int[];function keep<S extends A<boolean>>(xs:S):S{return xs;}`, "no common types"},

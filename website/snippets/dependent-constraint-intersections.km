@@ -19,8 +19,9 @@ function sameChannel<C extends SharedChannel<T, T>, T>(first: C, second: C): boo
 }
 
 constraint SameArray<E, F> = comparable & ~[2]E & ~[2]F
+constraint ArrayOf<T extends comparable> = SameArray<T, T> & ~[2]T
 
-function sameArray<T extends comparable, A extends SameArray<T, T>>(first: A, second: A): boolean {
+function sameArray<T extends comparable, A extends ArrayOf<T>>(first: A, second: A): boolean {
   return first === second
 }
 

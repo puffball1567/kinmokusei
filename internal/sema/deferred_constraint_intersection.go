@@ -4,11 +4,11 @@ import gotypes "go/types"
 
 // The instantiated Go interface provides exact term identity. Use the source
 // shapes in the same order to check contracts that Go storage has erased.
-func (c *Checker) specializeConstraintIntersection(symbol *interfaceSymbol, contract *gotypes.Interface, bindings nativeTypeBindings, storageBoundReady func(*gotypes.TypeParam) bool) ([]*gotypes.Term, []Type, string) {
+func (c *Checker) specializeConstraintIntersection(symbol *interfaceSymbol, contract *gotypes.Interface, bindings nativeTypeBindings, unavailable func(*gotypes.TypeParam) bool) ([]*gotypes.Term, []Type, string) {
 	var terms []*gotypes.Term
 	var shapes []Type
-	unavailable := func(parameter *gotypes.TypeParam) bool {
-		return storageBoundReady == nil || !storageBoundReady(parameter)
+	if !symbol.constraintComparable {
+		unavailable = nil
 	}
 	for i, sourceShapes := range symbol.constraintTermGroups {
 		union := contract.EmbeddedType(i).(*gotypes.Union)
@@ -16,16 +16,8 @@ func (c *Checker) specializeConstraintIntersection(symbol *interfaceSymbol, cont
 		var groupShapes []Type
 		for j, sourceShape := range sourceShapes {
 			candidate := union.Term(j)
-			if !comparableStorageReady(candidate.Type(), map[gotypes.Type]bool{}) {
-				return nil, nil, "constraint term depends on source value storage that is unresolved or cyclic"
-			}
-			// Go export data may inspect value storage before the bound of
-			// an element type parameter has been installed.
-			if symbol.constraintComparable && comparableDependsOnParameter(candidate.Type(), nil, unavailable, map[gotypes.Type]bool{}) {
-				if storageBoundReady == nil {
-					return nil, nil, "a comparable intersection used as an operand requires concrete type arguments for value storage"
-				}
-				return nil, nil, "comparable intersection depends on a type parameter whose bound is unavailable for value storage; declare it earlier in the same type parameter list or use a concrete type"
+			if problem := constraintIntersectionStorageProblem(candidate.Type(), unavailable); problem != "" {
+				return nil, nil, problem
 			}
 			shape := substituteNativeTypeParameters(sourceShape, bindings)
 			// Alternatives that were disjoint before substitution can now
@@ -68,4 +60,16 @@ func (c *Checker) specializeConstraintIntersection(symbol *interfaceSymbol, cont
 		return nil, nil, "constraint intersection has no common types"
 	}
 	return terms, shapes, ""
+}
+
+func constraintIntersectionStorageProblem(value gotypes.Type, unavailable func(*gotypes.TypeParam) bool) string {
+	if !comparableStorageReady(value, map[gotypes.Type]bool{}) {
+		return "constraint term depends on source value storage that is unresolved or cyclic"
+	}
+	// Go export data may inspect value storage before the bound of an
+	// element type parameter has been installed.
+	if unavailable != nil && comparableDependsOnParameter(value, nil, unavailable, map[gotypes.Type]bool{}) {
+		return "comparable intersection depends on a type parameter whose bound is unavailable for value storage; declare it earlier in the same type parameter list or use a concrete type"
+	}
+	return ""
 }

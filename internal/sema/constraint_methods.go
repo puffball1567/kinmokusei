@@ -21,8 +21,8 @@ type constraintOperand struct {
 	valid         bool
 }
 
-func (c *Checker) resolveConstraintOperand(term ast.TypeSetTerm) constraintOperand {
-	if operand, handled := c.sourceConstraintOperand(term); handled {
+func (c *Checker) resolveConstraintOperand(term ast.TypeSetTerm, storageBoundReady func(*gotypes.TypeParam) bool) constraintOperand {
+	if operand, handled := c.sourceConstraintOperand(term, storageBoundReady); handled {
 		return operand
 	}
 	if ref := term.Type; ref.Name == "comparable" && ref.Qualifier == "" && !ref.Nullable && !ref.IsArray() && !ref.IsPointer() && !ref.IsFunction() && !ref.IsObject() && !ref.IsGoStruct() && len(ref.GenericArguments) == 0 {

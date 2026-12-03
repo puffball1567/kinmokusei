@@ -9,7 +9,7 @@ import (
 
 // Expand references for checking while retaining the source contracts erased
 // by Go storage. Emission keeps the original embeddings.
-func (c *Checker) sourceConstraintOperand(term ast.TypeSetTerm) (constraintOperand, bool) {
+func (c *Checker) sourceConstraintOperand(term ast.TypeSetTerm, storageBoundReady func(*gotypes.TypeParam) bool) (constraintOperand, bool) {
 	ref := term.Type
 	if ref.Qualifier != "" || ref.Nullable || ref.IsArray() || ref.IsPointer() || ref.IsFunction() || ref.IsObject() || ref.IsGoStruct() {
 		return constraintOperand{}, false
@@ -25,7 +25,7 @@ func (c *Checker) sourceConstraintOperand(term ast.TypeSetTerm) (constraintOpera
 		c.report(term.Span, fmt.Sprintf("underlying constraint term ~%s cannot name a constraint", formatTypeRefForDiagnostic(ref)))
 		return constraintOperand{}, true
 	}
-	instance, shapes, ok := c.instantiateNativeConstraint(ref, symbol, nil)
+	instance, shapes, ok := c.instantiateNativeConstraint(ref, symbol, storageBoundReady)
 	if !ok || !symbol.constraintValid {
 		return constraintOperand{}, true
 	}
@@ -107,6 +107,15 @@ func (c *Checker) instantiateNativeConstraint(ref ast.TypeRef, symbol *interface
 	if !valid {
 		return nil, nil, false
 	}
+	unavailable := func(parameter *gotypes.TypeParam) bool { return !storageBoundReady(parameter) }
+	for i, argument := range goArguments {
+		if symbol.constraintStorageParameters[symbol.goNamed.TypeParams().At(i)] {
+			if problem := constraintIntersectionStorageProblem(argument, unavailable); problem != "" {
+				c.report(ref.Span, fmt.Sprintf("constraint %s: %s", formatTypeRefForDiagnostic(ref), problem))
+				return nil, nil, false
+			}
+		}
+	}
 	dependent := len(symbol.constraintTermGroups) != 0
 	if dependent && symbol.constraintGenericComparableOperand {
 		for _, argument := range goArguments {
@@ -132,7 +141,7 @@ func (c *Checker) instantiateNativeConstraint(ref ast.TypeRef, symbol *interface
 	var shapes []Type
 	if dependent {
 		contract := instance.Underlying().(*gotypes.Interface)
-		terms, specializedShapes, problem := c.specializeConstraintIntersection(symbol, contract, bindings, storageBoundReady)
+		terms, specializedShapes, problem := c.specializeConstraintIntersection(symbol, contract, bindings, unavailable)
 		if problem == unresolvedConstraintIntersection {
 			problem = "type-set overlap still depends on unresolved type arguments"
 		}
