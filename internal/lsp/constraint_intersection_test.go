@@ -55,7 +55,8 @@ func TestParameterConstraintIntersectionDiagnostics(t *testing.T) {
 	for _, test := range []struct{ input, want string }{
 		{`constraint A<E>=~E[]|~[2]E;constraint B<E>=A<E>&~E[];function first<E,S extends B<E>>(xs:S):E{return xs[0];}function use(xs:int[]):int{return first(xs);}`, ""},
 		{`constraint A<E>=~E[]&~int[];function first<S extends A<int>>(xs:S):int{return xs[0];}`, ""},
-		{`constraint A<E>=~E[]&~int[];function keep<E,S extends A<E>>(xs:S):S{return xs;}`, "requires concrete type arguments"},
+		{`constraint A<E,F>=~E[]&~F[];function first<E,S extends A<E,E>>(xs:S):E{return xs[0];}`, ""},
+		{`constraint A<E>=~E[]&~int[];function keep<E,S extends A<E>>(xs:S):S{return xs;}`, "type-set overlap still depends on unresolved type arguments"},
 		{`constraint A<E>=~E[]&~int[];function keep<S extends A<boolean>>(xs:S):S{return xs;}`, "no common types"},
 		{`constraint A<E>=~GoSendChannel<E>&~GoReceiveChannel<E>;`, "no common types"},
 		{`constraint A<E>=~{value:E,left:int}|~{value:E,right:int};constraint B<E>=A<E>&~{value:E,left:int};`, ""},

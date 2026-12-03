@@ -6,6 +6,13 @@ function first<S extends IntSlice<int>>(values: S): int {
   return values[0]
 }
 
+constraint Both<E, F> = ~E[] & ~F[]
+
+function sharedFirst<T, S extends Both<T, T>>(values: S): T {
+  return values[0]
+}
+
 function main(): void {
   Println(first([7, 8]))
+  Println(sharedFirst([42, 43]))
 }

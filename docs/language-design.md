@@ -469,10 +469,14 @@ be referenced in unions or other intersections, including through export aliases
 Generic operands with matching parameterized terms are supported, for example
 `constraint Values<E> = Slice<E> & ~E[]`; inference retains the element type.
 When substitution can change the overlap, a generic source declaration keeps
-its operand type sets until it is used with concrete type arguments. For
-example, `constraint IntSlice<E> = ~E[] & ~int[]` can be used with
-`S extends IntSlice<int>`. A reference such as `IntSlice<E>` with a free type
-parameter receives a diagnostic in this case.
+its operand type sets until it receives enough type information to resolve the
+intersection. For example, `constraint IntSlice<E> = ~E[] & ~int[]` works with
+`S extends IntSlice<int>`. With `constraint Both<E, F> = ~E[] & ~F[]`,
+`S extends Both<T, T>` works in a generic declaration because both operands
+become `~T[]`. A reference such as `IntSlice<T>` still receives a diagnostic
+when the overlap depends on the unresolved parameter. Intersections whose
+overlap must be checked after substitution continue to require concrete
+arguments when they embed `comparable`.
 Empty intersections and overlapping terms with incompatible source nullability
 are diagnosed. A declaration uses either `|` or `&`, not both; name intermediate
 constraints to combine the operators. The normalized union still has a 100-term

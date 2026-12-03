@@ -97,6 +97,7 @@ type Any = any
 		{"method nullable rejected", `class Leaf{} constraint A<E>=c.GenericMethod<E>; function bad<T extends A<Leaf|null>>(x:T):void{}`, "must preserve source type information"},
 		{"hidden identity", `constraint A=c.Hidden; function keep<T extends A>(x:T):T{return x;} function bad():int{return keep(1);}`, "does not satisfy"},
 		{"parameter dependent intersection", `constraint A<E>=c.Slice<E>&~int[]; function first<S extends A<int>>(xs:S):int{return xs[0];}`, ""},
+		{"parameter dependent intersection with shared element", `constraint A<E,F>=c.Slice<E>&~F[]; function first<E,S extends A<E,E>>(xs:S):E{return xs[0];} function use(xs:int[]):int{return first(xs);}`, ""},
 		{"tilde imported", `constraint A=~c.Integer;`, "must name concrete types"},
 		{"tilde comparable", `constraint A=~comparable;`, "must name concrete types"},
 	} {

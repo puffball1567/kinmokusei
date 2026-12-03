@@ -108,10 +108,12 @@ func (c *Checker) instantiateNativeConstraint(ref ast.TypeRef, symbol *interface
 		return nil, nil, false
 	}
 	dependent := len(symbol.constraintTermGroups) != 0
-	if dependent {
+	if dependent && symbol.constraintComparable {
 		for _, argument := range goArguments {
 			if constraintTypeHasParameters(argument) {
-				c.report(ref.Span, fmt.Sprintf("dependent constraint intersection %s requires concrete type arguments", ref.Name))
+				// Comparable embeddings can inspect a bound while Go's
+				// export-data reader is still installing that bound.
+				c.report(ref.Span, fmt.Sprintf("dependent constraint intersection %s with comparable requires concrete type arguments", ref.Name))
 				return nil, nil, false
 			}
 		}
@@ -131,6 +133,9 @@ func (c *Checker) instantiateNativeConstraint(ref ast.TypeRef, symbol *interface
 	if dependent {
 		contract := instance.Underlying().(*gotypes.Interface)
 		terms, specializedShapes, problem := c.specializeConstraintIntersection(symbol, contract, bindings)
+		if problem == unresolvedConstraintIntersection {
+			problem = "type-set overlap still depends on unresolved type arguments"
+		}
 		if problem != "" {
 			c.report(ref.Span, fmt.Sprintf("constraint %s: %s", formatTypeRefForDiagnostic(ref), problem))
 			return nil, nil, false
