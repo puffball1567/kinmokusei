@@ -430,14 +430,17 @@ argument.
 When an overlap depends on the type arguments, the compiler checks the operands
 after substitution. In the first call below, `IntSlice<int>` intersects
 `~int[]` with itself. In the second, `Both<T, T>` intersects `~T[]` with itself
-while `T` is still generic. The program prints `7` and `42`.
+while `T` is still generic. The channel comparison also works when its element
+type is a slice because the channel itself is comparable. The program prints
+`7`, `42`, and `true`.
 
 <<< ../snippets/dependent-constraint-intersections.km{ts}
 
 `IntSlice<boolean>` has an empty type set and is rejected. Forwarding a
 parameter to `IntSlice<E>` is diagnosed while the compiler cannot establish
-whether the two terms overlap. A deferred intersection with `comparable`
-requires concrete arguments.
+whether the two terms overlap. With `comparable`, deferred intersections
+still require concrete arguments when comparability depends on a parameter
+stored by value or when a generic operand embeds its own `comparable`.
 
 <<< ../snippets-invalid/parameter-constraint-intersections.km{ts}
 

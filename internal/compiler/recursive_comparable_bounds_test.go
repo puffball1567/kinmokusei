@@ -14,6 +14,9 @@ func TestRecursiveComparableBoundsMatchIndependentGo(t *testing.T) {
 constraint Array<E> = comparable & ~[1]E;
 constraint Record<E> = comparable & Holder<E>;
 constraint Wrapped<E> = comparable & Holder<*E>;
+constraint SharedPointer<E,F> = comparable & ~*E & ~*F;
+constraint SharedChannel<E,F> = comparable & ~GoChannel<E> & ~GoChannel<F>;
+constraint SharedHolder<E,F> = comparable & Holder<*E> & Holder<*F>;
 
 export type Node = distinct *Nodes;
 export type Nodes = distinct [1]Node;
@@ -35,6 +38,18 @@ export function Local(a: Nodes, b: Nodes): boolean {
 export function EqualRecord<P extends Pointer<S>, S extends Record<P>>(a: Pair<P, S>, b: Pair<P, S>): boolean {
   return a.value === b.value;
 }
+export function EqualSharedPointer<P extends SharedPointer<E,E>, E>(a: P, b: P): boolean {
+  return a === b;
+}
+export function EqualSharedChannel<C extends SharedChannel<E,E>, E>(a: C, b: C): boolean {
+  return a === b;
+}
+export function EqualSharedHolder<H extends SharedHolder<E,E>, E>(a: H, b: H): boolean {
+  return a === b;
+}
+export function EqualSharedRecursive<P extends SharedPointer<S,S>, S extends Array<P>>(a: S, b: S): boolean {
+  return a === b;
+}
 `
 	if err := os.WriteFile(path, []byte(input), 0o644); err != nil {
 		t.Fatal(err)
@@ -49,6 +64,9 @@ type Pointer[E any] interface { comparable; ~*E }
 type Array[E any] interface { comparable; ~[1]E }
 type Record[E any] interface { comparable; Holder[E] }
 type Wrapped[E any] interface { comparable; Holder[*E] }
+type SharedPointer[E,F any] interface { comparable; ~*E; ~*F }
+type SharedChannel[E,F any] interface { comparable; ~chan E; ~chan F }
+type SharedHolder[E,F any] interface { comparable; Holder[*E]; Holder[*F] }
 
 type Node *Nodes
 type Nodes [1]Node
@@ -64,6 +82,10 @@ func EqualRecord[P Pointer[S], S Record[P]](a, b Pair[P, S]) bool {
 	return a.Value == b.Value
 }
 func (value Nested[A, B]) Same(other B) bool { return value.Value == other }
+func EqualSharedPointer[P SharedPointer[E,E], E any](a,b P) bool { return a==b }
+func EqualSharedChannel[C SharedChannel[E,E], E any](a,b C) bool { return a==b }
+func EqualSharedHolder[H SharedHolder[E,E], E any](a,b H) bool { return a==b }
+func EqualSharedRecursive[P SharedPointer[S,S], S Array[P]](a,b S) bool { return a==b }
 `
 	comparison := `package recursivebounds_test
 import (
@@ -113,6 +135,32 @@ func TestNestedRecord(t *testing.T) {
 	left.Value, expectedLeft.Value = right, expectedRight
 	if got, want := left.Same(right), expectedLeft.Same(expectedRight); got != want {
 		t.Fatalf("same nested record: got %v, want %v", got, want)
+	}
+}
+
+func TestSharedTypeParameters(t *testing.T) {
+	left, right := []int{1}, []int{1}
+	for _, candidate := range []*[]int{nil, &left, &right} {
+		if got, want := g.EqualSharedPointer(&left, candidate), r.EqualSharedPointer(&left, candidate); got != want {
+			t.Fatalf("pointer: got %v, want %v", got, want)
+		}
+		holder, other := g.Holder[*[]int]{Value: &left}, g.Holder[*[]int]{Value: candidate}
+		expected, expectedOther := r.Holder[*[]int]{Value: &left}, r.Holder[*[]int]{Value: candidate}
+		if got, want := g.EqualSharedHolder[g.Holder[*[]int], []int](holder, other), r.EqualSharedHolder[r.Holder[*[]int], []int](expected, expectedOther); got != want {
+			t.Fatalf("pointer field: got %v, want %v", got, want)
+		}
+	}
+	channel := make(chan []int)
+	for _, candidate := range []chan []int{nil, channel, make(chan []int)} {
+		if got, want := g.EqualSharedChannel(channel, candidate), r.EqualSharedChannel(channel, candidate); got != want {
+			t.Fatalf("channel: got %v, want %v", got, want)
+		}
+	}
+	var first g.Nodes
+	var expectedFirst r.Nodes
+	second, expectedSecond := g.Nodes{&first}, r.Nodes{&expectedFirst}
+	if got, want := g.EqualSharedRecursive[g.Node](first, second), r.EqualSharedRecursive[r.Node](expectedFirst, expectedSecond); got != want {
+		t.Fatalf("recursive array: got %v, want %v", got, want)
 	}
 }
 `

@@ -474,9 +474,13 @@ intersection. For example, `constraint IntSlice<E> = ~E[] & ~int[]` works with
 `S extends IntSlice<int>`. With `constraint Both<E, F> = ~E[] & ~F[]`,
 `S extends Both<T, T>` works in a generic declaration because both operands
 become `~T[]`. A reference such as `IntSlice<T>` still receives a diagnostic
-when the overlap depends on the unresolved parameter. Intersections whose
-overlap must be checked after substitution continue to require concrete
-arguments when they embed `comparable`.
+when the overlap depends on the unresolved parameter. A deferred intersection
+with `comparable` can keep free parameters if its terms can be checked for
+comparability without inspecting those parameters' constraints. For example,
+`constraint SamePointer<E, F> = comparable & ~*E & ~*F` supports
+`P extends SamePointer<T, T>` even when `T` is unconstrained. Concrete arguments
+are still required if comparability depends on a parameter stored by value
+or a generic operand itself embeds `comparable`.
 Empty intersections and overlapping terms with incompatible source nullability
 are diagnosed. A declaration uses either `|` or `&`, not both; name intermediate
 constraints to combine the operators. The normalized union still has a 100-term

@@ -11,6 +11,10 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Forward shared type parameters into deferred `comparable` intersections when
+  comparison is independent of those parameters, including pointers, channels
+  and records with pointer fields.
+
 - Forward shared type parameters into generic constraint intersections when the
   overlap is determined, as in `Both<T, T>` for `~E[] & ~F[]`.
 

@@ -68,7 +68,7 @@ func (c *Checker) normalizeImportedConstraint(value gotypes.Type, bindings nativ
 			}
 		}
 		if result.comparable {
-			result.terms, result.shapes = comparableConstraintTerms(result.terms, result.shapes)
+			result.terms, result.shapes = comparableConstraintTerms(result.terms, result.shapes, constraintTypeHasParameters)
 		}
 		return result, ""
 	case *gotypes.Union:
@@ -121,15 +121,15 @@ func (c *Checker) normalizeImportedConstraint(value gotypes.Type, bindings nativ
 }
 
 // Implements (not Satisfies) tests strict comparability without Go's exception
-// allowing an interface value to satisfy a comparable type parameter. Keep
-// parameter-dependent terms until substitution can decide their membership.
-func comparableConstraintTerms(terms []*gotypes.Term, shapes []Type) ([]*gotypes.Term, []Type) {
+// allowing an interface value to satisfy a comparable type parameter.
+// The optional predicate retains terms whose comparability is still unresolved.
+func comparableConstraintTerms(terms []*gotypes.Term, shapes []Type, unresolved func(gotypes.Type) bool) ([]*gotypes.Term, []Type) {
 	var kept []*gotypes.Term
 	var keptShapes []Type
 	comparable := underlyingGoInterface(gotypes.Universe.Lookup("comparable").Type())
 	for i, term := range terms {
 		contract := gotypes.NewInterfaceType(nil, []gotypes.Type{gotypes.NewUnion([]*gotypes.Term{term})}).Complete()
-		if constraintTypeHasParameters(term.Type()) || gotypes.Implements(contract, comparable) {
+		if unresolved != nil && unresolved(term.Type()) || gotypes.Implements(contract, comparable) {
 			kept, keptShapes = append(kept, term), append(keptShapes, shapes[i])
 		}
 	}

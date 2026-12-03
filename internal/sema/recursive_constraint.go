@@ -53,20 +53,21 @@ func (c *Checker) recursiveComparableConstraint(ref ast.TypeRef, bound gotypes.T
 	return false
 }
 
+// A nil pending set checks for dependence on any free type parameter.
 func comparableDependsOnPending(value gotypes.Type, bindings map[gotypes.Type]gotypes.Type, pending, seen map[gotypes.Type]bool) bool {
 	if value == nil || seen[value] {
 		return false
 	}
+	value = gotypes.Unalias(value)
 	seen[value] = true
 	defer delete(seen, value)
 	if replacement := bindings[value]; replacement != nil && replacement != value {
 		return comparableDependsOnPending(replacement, bindings, pending, seen)
 	}
-	if pending[value] {
-		return true
-	}
 	child := func(value gotypes.Type) bool { return comparableDependsOnPending(value, bindings, pending, seen) }
-	switch value := gotypes.Unalias(value).(type) {
+	switch value := value.(type) {
+	case *gotypes.TypeParam:
+		return pending == nil || pending[value]
 	case *gotypes.Array:
 		return child(value.Elem())
 	case *gotypes.Struct:
@@ -76,7 +77,9 @@ func comparableDependsOnPending(value gotypes.Type, bindings map[gotypes.Type]go
 			}
 		}
 	case *gotypes.Named:
-		if value.TypeArgs().Len() == 0 {
+		// Already specialized terms have passed the layout check. Inspect the
+		// instance so Holder<Holder<T>> can visit both distinct layouts.
+		if pending == nil || value.TypeArgs().Len() == 0 {
 			return child(value.Underlying())
 		}
 		specialized := make(map[gotypes.Type]gotypes.Type, len(bindings)+value.TypeArgs().Len())
