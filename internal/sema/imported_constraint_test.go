@@ -33,6 +33,9 @@ type IntSlice[E any] interface{~[]E;~[]int}
 type Lookup[K comparable,V any] interface{~map[K]V}
 type Checked interface{comparable}
 type CheckedChoice[E any] interface{ comparable; ~[2]E | ~*E }
+type NarrowChoice[E any] interface{ CheckedChoice[E]; ~*E }
+type CheckedPointer[E any] interface{ comparable; ~*E }
+type SharedPointer[E,F any] interface{ comparable; ~*E; ~*F }
 type CheckedAlias = Checked
 type Mixed interface{~int|~[]int}
 type Filtered interface{Checked;Mixed}
@@ -76,8 +79,11 @@ type Any = any
 		{"comparable source", `constraint Key=comparable; constraint Both=Key&Key; function equal<T extends Both>(a:T,b:T):boolean{return a===b;} function use():boolean{return equal(1,1);}`, ""},
 		{"comparable imported", `constraint Key=c.CheckedAlias; constraint Both=Key&c.Checked; function equal<T extends Both>(a:T,b:T):boolean{return a===b;}`, ""},
 		{"dependent imported comparable operand with concrete arguments", `constraint Both<E,F>=c.CheckedChoice<E>&~*F; function same<P extends Both<int,int>>(a:P,b:P):boolean{return a===b;}`, ""},
-		{"dependent imported comparable operand needs explicit concrete arguments", `constraint Both<E,F>=c.CheckedChoice<E>&~*F; function keep<E,P extends Both<E,E>>(p:P):P{return p;}`, "cannot verify Go bound order for a comparable operand"},
-		{"dependent imported comparable requirement crosses source aliases", `constraint Narrow<E>=c.CheckedChoice<E>&~*E; constraint Both<E,F>=Narrow<E>&~*F; function keep<E,P extends Both<E,E>>(p:P):P{return p;}`, "cannot verify Go bound order for a comparable operand"},
+		{"dependent imported comparable operand with earlier bound", `constraint Both<E,F>=c.CheckedChoice<E>&~*F; function same<E extends comparable,P extends Both<E,E>>(a:P,b:P):boolean{return a===b;}`, ""},
+		{"dependent imported comparable operand with later bound", `constraint Both<E,F>=c.CheckedChoice<E>&~*F; function keep<P extends Both<E,E>,E extends comparable>(p:P):P{return p;}`, "bound is unavailable for value storage"},
+		{"dependent imported comparable requirement survives Go and source narrowing", `constraint Narrow<E>=c.NarrowChoice<E>&~*E; constraint Both<E,F>=Narrow<E>&~*F; function keep<P extends Both<E,E>,E extends comparable>(p:P):P{return p;}`, "bound is unavailable for value storage"},
+		{"dependent imported comparable operand with indirection", `constraint Both<E,F>=c.CheckedPointer<E>&~*F; function same<P extends Both<E,E>,E>(a:P,b:P):boolean{return a===b;}`, ""},
+		{"imported dependent operand with shared arguments and indirection", `constraint Both<E,F>=c.SharedPointer<E,E>&~*F; function same<P extends Both<E,E>,E>(a:P,b:P):boolean{return a===b;}`, ""},
 		{"comparable rejects slice", `constraint Key=c.Checked; constraint Same=Key; function keep<T extends Same>(a:T):T{return a;} function bad(xs:int[]):int[]{return keep(xs);}`, "does not satisfy"},
 		{"comparable exception", `constraint Key=c.Checked; function keep<T extends Key>(a:T):T{return a;} function use(x:c.Any):c.Any{return keep<c.Any>(x);}`, ""},
 		{"filter imported", `constraint A=c.Filtered; function double<T extends A>(x:T):T{return x*2;}`, ""},

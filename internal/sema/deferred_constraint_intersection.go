@@ -20,8 +20,8 @@ func comparableOperandParameters(operands []constraintOperand) (map[*gotypes.Typ
 	}
 	for _, operand := range operands {
 		untracked = untracked || operand.untrackedComparable
-		for _, argument := range operand.comparableArguments {
-			visit(argument)
+		for _, storage := range operand.comparableStorage {
+			visit(storage)
 		}
 		for _, term := range operand.terms {
 			visit(term.Type())

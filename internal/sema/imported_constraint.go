@@ -7,6 +7,43 @@ import (
 	"github.com/puffball1567/kinmokusei/internal/source"
 )
 
+// Use the instantiated Go graph before type-set normalization. Embedded
+// comparable constraints can inspect a term that an outer embedding removes.
+// Walk the embeddings themselves so that nested arguments are already
+// substituted and method parameter types do not become storage dependencies.
+func importedConstraintStorage(bound gotypes.Type) []gotypes.Type {
+	var terms []gotypes.Type
+	seen := map[gotypes.Type]bool{}
+	var visit func(gotypes.Type)
+	visit = func(value gotypes.Type) {
+		value = gotypes.Unalias(value)
+		if seen[value] {
+			return
+		}
+		seen[value] = true
+		switch shape := value.(type) {
+		case *gotypes.Named:
+			if contract, ok := shape.Underlying().(*gotypes.Interface); ok {
+				visit(contract)
+				return
+			}
+		case *gotypes.Interface:
+			for i := 0; i < shape.NumEmbeddeds(); i++ {
+				visit(shape.EmbeddedType(i))
+			}
+			return
+		case *gotypes.Union:
+			for i := 0; i < shape.Len(); i++ {
+				visit(shape.Term(i).Type())
+			}
+			return
+		}
+		terms = append(terms, value)
+	}
+	visit(bound)
+	return terms
+}
+
 // Normalize imported embeddings before composing them with source terms. An
 // interface embeds intersections; only a Go Union contributes alternatives.
 // Work on generic origins so source arguments can replace parameter shapes
