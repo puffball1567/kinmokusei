@@ -11,14 +11,16 @@ import (
 // An unrestricted operand contributes methods but no finite type-set terms.
 // An empty restricted set is distinct from an unrestricted method interface.
 type constraintOperand struct {
-	terms         []*gotypes.Term
-	shapes        []Type
-	methods       []*gotypes.Func
-	sourceMethods map[string]methodSymbol
-	rawMethods    []*gotypes.Func
-	comparable    bool // explicit comparable embedding, not implied by numeric terms
-	restricted    bool
-	valid         bool
+	terms               []*gotypes.Term
+	shapes              []Type
+	methods             []*gotypes.Func
+	sourceMethods       map[string]methodSymbol
+	rawMethods          []*gotypes.Func
+	comparable          bool // explicit comparable embedding, not implied by numeric terms
+	comparableArguments []gotypes.Type
+	untrackedComparable bool
+	restricted          bool
+	valid               bool
 }
 
 func (c *Checker) resolveConstraintOperand(term ast.TypeSetTerm, storageBoundReady func(*gotypes.TypeParam) bool) constraintOperand {
@@ -61,7 +63,9 @@ func (c *Checker) resolveConstraintOperand(term ast.TypeSetTerm, storageBoundRea
 						return constraintOperand{}
 					}
 				}
-				return c.importedConstraintOperand(goType, arguments, term.Span)
+				operand := c.importedConstraintOperand(goType, arguments, term.Span)
+				operand.untrackedComparable = operand.comparable && len(term.Type.GenericArguments) != 0
+				return operand
 			}
 		}
 	}

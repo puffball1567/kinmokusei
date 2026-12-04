@@ -25,6 +25,12 @@ constraint ArrayOrInt<E> = ~[2]E | int;
 constraint SharedArrayOrInt<E,F> = comparable & ArrayOrInt<E> & ArrayOrInt<F>;
 constraint OnlyInt<E extends comparable> = SharedArrayOrInt<E,E> & int;
 constraint IntThroughAlias<E extends comparable> = OnlyInt<E>;
+constraint PointerChoices<E> = ~[2]E | ~*E;
+constraint CheckedChoices<E> = comparable & PointerChoices<E>;
+constraint NarrowPointer<E> = CheckedChoices<E> & ~*E;
+constraint NestedPointer<E,F> = NarrowPointer<E> & ~*F;
+constraint ComparablePointer<E> = comparable & ~*E;
+constraint OpenPointer<E,F> = ComparablePointer<E> & ~*F;
 
 export type Node = distinct *Nodes;
 export type Nodes = distinct [1]Node;
@@ -80,6 +86,12 @@ export function EqualOrderedPointerArray<A extends OrderedArray<*E>, E>(a: A, b:
 export function TwiceAfterComposition<E extends comparable, N extends IntThroughAlias<E>>(a: N): N {
   return a * 2;
 }
+export function EqualNestedPointer<E extends comparable, P extends NestedPointer<E,E>>(a: P, b: P): boolean {
+  return a === b;
+}
+export function EqualOpenPointer<P extends OpenPointer<E,E>, E>(a: P, b: P): boolean {
+  return a === b;
+}
 `
 	if err := os.WriteFile(path, []byte(input), 0o644); err != nil {
 		t.Fatal(err)
@@ -105,6 +117,12 @@ type ArrayOrInt[E any] interface { ~[2]E | int }
 type SharedArrayOrInt[E,F any] interface { comparable; ArrayOrInt[E]; ArrayOrInt[F] }
 type OnlyInt[E comparable] interface { SharedArrayOrInt[E,E]; int }
 type IntThroughAlias[E comparable] interface { OnlyInt[E] }
+type PointerChoices[E any] interface { ~[2]E | ~*E }
+type CheckedChoices[E any] interface { comparable; PointerChoices[E] }
+type NarrowPointer[E any] interface { CheckedChoices[E]; ~*E }
+type NestedPointer[E,F any] interface { NarrowPointer[E]; ~*F }
+type ComparablePointer[E any] interface { comparable; ~*E }
+type OpenPointer[E,F any] interface { ComparablePointer[E]; ~*F }
 
 type Node *Nodes
 type Nodes [1]Node
@@ -131,6 +149,8 @@ func EqualOrderedArray[E comparable, A OrderedArray[E]](a,b A) bool { return a==
 func EqualOrderedRecord[E comparable, R OrderedRecord[E]](a,b R) bool { return a==b }
 func EqualOrderedPointerArray[A OrderedArray[*E], E any](a,b A) bool { return a==b }
 func TwiceAfterComposition[E comparable, N IntThroughAlias[E]](a N) N { return a*2 }
+func EqualNestedPointer[E comparable, P NestedPointer[E,E]](a,b P) bool { return a==b }
+func EqualOpenPointer[P OpenPointer[E,E], E any](a,b P) bool { return a==b }
 func (pair ValuePair[E,A]) Same(other A) bool { return pair.Value==other }
 `
 	comparison := `package recursivebounds_test
@@ -246,6 +266,21 @@ func TestSharedValueParameters(t *testing.T) {
 	otherPointers := [2]*[]int{nil, &slice}
 	if got, want := g.EqualOrderedPointerArray(pointers, otherPointers), r.EqualOrderedPointerArray(pointers, otherPointers); got != want {
 		t.Fatalf("array of pointers: got %v, want %v", got, want)
+	}
+}
+
+func TestNestedComparableOperands(t *testing.T) {
+	first, second := 1, 2
+	for _, candidate := range []*int{nil, &first, &second} {
+		if got, want := g.EqualNestedPointer[int](&first, candidate), r.EqualNestedPointer[int](&first, candidate); got != want {
+			t.Fatalf("nested comparable pointer: got %v, want %v", got, want)
+		}
+	}
+	firstSlice, secondSlice := []int{1}, []int{2}
+	for _, candidate := range []*[]int{nil, &firstSlice, &secondSlice} {
+		if got, want := g.EqualOpenPointer(&firstSlice, candidate), r.EqualOpenPointer(&firstSlice, candidate); got != want {
+			t.Fatalf("open comparable pointer: got %v, want %v", got, want)
+		}
 	}
 }
 `

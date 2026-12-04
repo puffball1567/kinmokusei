@@ -33,15 +33,29 @@ func (c *Checker) sourceConstraintOperand(term ast.TypeSetTerm, storageBoundRead
 	if contract == nil {
 		return constraintOperand{}, true
 	}
-	operand := constraintOperand{methods: constraintMethods(contract), comparable: symbol.constraintComparable, valid: true}
-	if symbol.constraintSourceMethods != nil {
+	operand := constraintOperand{
+		methods: constraintMethods(contract), comparable: symbol.constraintComparable,
+		untrackedComparable: symbol.constraintUntrackedComparable, valid: true,
+	}
+	if symbol.constraintSourceMethods != nil || len(symbol.constraintComparableParameters) != 0 {
 		bindings := c.sourceConstraintBindings(ref, symbol)
-		operand.sourceMethods = substituteConstraintMethods(symbol.constraintSourceMethods, bindings)
-		for _, raw := range symbol.constraintRawMethods {
-			for _, method := range operand.methods {
-				if raw.Id() == method.Id() {
-					operand.rawMethods = append(operand.rawMethods, method)
-					break
+		for _, parameter := range symbol.typeParameters {
+			if symbol.constraintComparableParameters[parameter.GoType.(*gotypes.TypeParam)] {
+				if storage, ok := c.goTypeForNativeStorage(bindings[parameter.GoType]); ok {
+					operand.comparableArguments = append(operand.comparableArguments, storage)
+				} else {
+					operand.untrackedComparable = true
+				}
+			}
+		}
+		if symbol.constraintSourceMethods != nil {
+			operand.sourceMethods = substituteConstraintMethods(symbol.constraintSourceMethods, bindings)
+			for _, raw := range symbol.constraintRawMethods {
+				for _, method := range operand.methods {
+					if raw.Id() == method.Id() {
+						operand.rawMethods = append(operand.rawMethods, method)
+						break
+					}
 				}
 			}
 		}
@@ -107,22 +121,23 @@ func (c *Checker) instantiateNativeConstraint(ref ast.TypeRef, symbol *interface
 	if !valid {
 		return nil, nil, false
 	}
+	dependent := len(symbol.constraintTermGroups) != 0
 	unavailable := func(parameter *gotypes.TypeParam) bool { return !storageBoundReady(parameter) }
 	for i, argument := range goArguments {
-		if symbol.constraintStorageParameters[symbol.goNamed.TypeParams().At(i)] {
+		parameter := symbol.goNamed.TypeParams().At(i)
+		if symbol.constraintStorageParameters[parameter] || dependent && symbol.constraintComparableParameters[parameter] {
 			if problem := constraintIntersectionStorageProblem(argument, unavailable); problem != "" {
 				c.report(ref.Span, fmt.Sprintf("constraint %s: %s", formatTypeRefForDiagnostic(ref), problem))
 				return nil, nil, false
 			}
 		}
 	}
-	dependent := len(symbol.constraintTermGroups) != 0
-	if dependent && symbol.constraintGenericComparableOperand {
+	if dependent && symbol.constraintUntrackedComparable {
 		for _, argument := range goArguments {
 			if constraintTypeHasParameters(argument) {
 				// The emitted operand may inspect members removed during
 				// normalization when it computes its own comparable type set.
-				c.report(ref.Span, fmt.Sprintf("dependent constraint intersection %s with a generic comparable operand requires concrete type arguments", ref.Name))
+				c.report(ref.Span, fmt.Sprintf("cannot verify Go bound order for a comparable operand of %s; use concrete type arguments", ref.Name))
 				return nil, nil, false
 			}
 		}

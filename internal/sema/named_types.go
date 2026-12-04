@@ -217,9 +217,6 @@ func (c *Checker) completeNativeConstraint(symbol *interfaceSymbol) {
 		methods, compatible = c.mergeConstraintMethods(methods, operand.methods, term.Span)
 		valid = valid && compatible
 		symbol.constraintComparable = symbol.constraintComparable || operand.comparable
-		if operand.comparable && len(term.Type.GenericArguments) != 0 {
-			symbol.constraintGenericComparableOperand = true
-		}
 		if !operand.restricted {
 			continue
 		}
@@ -318,6 +315,9 @@ func (c *Checker) completeNativeConstraint(symbol *interfaceSymbol) {
 	constraint.Complete()
 	symbol.goNamed.SetUnderlying(constraint)
 	symbol.constraintValid = valid
+	if valid && symbol.constraintComparable {
+		symbol.constraintComparableParameters, symbol.constraintUntrackedComparable = comparableOperandParameters(operands)
+	}
 	if valid && len(storageParameters) != 0 {
 		symbol.constraintStorageParameters = storageParameters
 	}

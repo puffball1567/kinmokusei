@@ -2,6 +2,34 @@ package sema
 
 import gotypes "go/types"
 
+// Keep dependencies from every original operand, including terms that another
+// operand removed. Go still computes the type sets of embedded constraints.
+func comparableOperandParameters(operands []constraintOperand) (map[*gotypes.TypeParam]bool, bool) {
+	parameters := map[*gotypes.TypeParam]bool{}
+	untracked := false
+	collect := func(parameter *gotypes.TypeParam) bool {
+		parameters[parameter] = true
+		return false
+	}
+	visit := func(value gotypes.Type) {
+		if !comparableStorageReady(value, map[gotypes.Type]bool{}) {
+			untracked = true
+			return
+		}
+		comparableDependsOnParameter(value, nil, collect, map[gotypes.Type]bool{})
+	}
+	for _, operand := range operands {
+		untracked = untracked || operand.untrackedComparable
+		for _, argument := range operand.comparableArguments {
+			visit(argument)
+		}
+		for _, term := range operand.terms {
+			visit(term.Type())
+		}
+	}
+	return parameters, untracked
+}
+
 // The instantiated Go interface provides exact term identity. Use the source
 // shapes in the same order to check contracts that Go storage has erased.
 func (c *Checker) specializeConstraintIntersection(symbol *interfaceSymbol, contract *gotypes.Interface, bindings nativeTypeBindings, unavailable func(*gotypes.TypeParam) bool) ([]*gotypes.Term, []Type, string) {
