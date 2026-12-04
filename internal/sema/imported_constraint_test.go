@@ -109,6 +109,7 @@ type Any = any
 		{"parameter dependent intersection", `constraint A<E>=c.Slice<E>&~int[]; function first<S extends A<int>>(xs:S):int{return xs[0];}`, ""},
 		{"parameter dependent intersection with shared element", `constraint A<E,F>=c.Slice<E>&~F[]; function first<E,S extends A<E,E>>(xs:S):E{return xs[0];} function use(xs:int[]):int{return first(xs);}`, ""},
 		{"imported intersection cannot match a slice to its own element", `constraint A<E>=c.Slice<E>&~E[][];`, "no common types"},
+		{"imported scalar bound excludes a different element", `constraint A<E extends c.Integer>=c.Slice<E>&~bstring[];`, "no common types"},
 		{"tilde imported", `constraint A=~c.Integer;`, "must name concrete types"},
 		{"tilde comparable", `constraint A=~comparable;`, "must name concrete types"},
 	} {

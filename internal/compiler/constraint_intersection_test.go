@@ -40,6 +40,8 @@ constraint Stable<E,F> = Alternatives<E> & Alternatives<F>;
 constraint RepeatedField<E> = ~{A:E,B:E} | int;
 constraint MixedFields = ~{A:int,B:bstring} | int;
 constraint SharedFields<E> = RepeatedField<E> & MixedFields;
+constraint Integral = ~int | ~int64;
+constraint ScalarText = ~bstring;
 function twice<T extends Public>(x:T):T{return x*2;}
 function keep<T extends Reused>(x:T):T{return x;}
 function exact<T extends Exact>(x:T):T{return x+1;}
@@ -57,6 +59,7 @@ function First<E,S extends Same<E>>(xs:S):E{return xs[0];}
 function DoubleStable<E,S extends Stable<[2]E,E[]>>(x:S):S{return x*2;}
 function DoubleWithoutRecursiveItem<E,S extends Stable<E,E[]>>(x:S):S{return x*2;}
 function DoubleSharedFields<E,S extends SharedFields<E>>(x:S):S{return x*2;}
+function DoubleByBounds<E extends Integral,F extends ScalarText,S extends Stable<E,F>>(x:S):S{return x*2;}
 function Text(xs:string[]):string[]{return copy(xs);}
 function total<S extends NativeObjects<Maybe>>(xs:S):int{let result=0;for(const x of xs){if(x!==null){result+=x.value;}}return result;}
 function Objects(x:int):int{const leaf=new Leaf(x);const xs:Maybe[]=[null,leaf];const result=copy(xs);let identity=0;if(First(result)===null&&result[1]===leaf){identity=1;}return total(result)+identity;}
@@ -93,6 +96,8 @@ type Stable[E,F any] interface{Alternatives[E];Alternatives[F]}
 type RepeatedField[E any] interface{~struct{A,B E}|int}
 type MixedFields interface{~struct{A int;B string}|int}
 type SharedFields[E any] interface{RepeatedField[E];MixedFields}
+type Integral interface{~int|~int64}
+type ScalarText interface{~string}
 type Integers interface{Dependent[int];~[]int}
 type Leaf struct{value int}
 type NativeObjects[E any] interface{Slice[E];~[]*Leaf}
@@ -115,6 +120,7 @@ func First[E any,S Same[E]](xs S)E{return xs[0]}
 func DoubleStable[E any,S Stable[[2]E,[]E]](x S)S{return x*2}
 func DoubleWithoutRecursiveItem[E any,S Stable[E,[]E]](x S)S{return x*2}
 func DoubleSharedFields[E any,S SharedFields[E]](x S)S{return x*2}
+func DoubleByBounds[E Integral,F ScalarText,S Stable[E,F]](x S)S{return x*2}
 func Text(xs []string)[]string{return copy(xs)}
 func total[S NativeObjects[*Leaf]](xs S)int{result:=0;for _,x:=range xs{if x!=nil{result+=x.value}};return result}
 func Objects(x int)int{leaf:=&Leaf{x};xs:=[]*Leaf{nil,leaf};result:=copy(xs);identity:=0;if First(result)==nil&&result[1]==leaf{identity=1};return total(result)+identity}
@@ -122,6 +128,7 @@ func Objects(x int)int{leaf:=&Leaf{x};xs:=[]*Leaf{nil,leaf};result:=copy(xs);ide
 	comparison := `package intersections_test
 import("reflect";"testing";generated "constraint-intersections.test";reference "constraint-intersections.test/reference")
 type Named int
+type Label string
 type NamedList []int
 type Recursive []Recursive
 func external[T generated.Public](x T)T{return x+x}
@@ -135,6 +142,7 @@ func TestBehavior(t *testing.T){
   if got,want:=generated.DoubleWithoutRecursiveItem[Recursive](x),reference.DoubleWithoutRecursiveItem[Recursive](x);got!=want{t.Errorf("double with recursive named argument=%d want=%d",got,want)}
   if got,want:=generated.DoubleSharedFields[int](x),reference.DoubleSharedFields[int](x);got!=want{t.Errorf("double with int field argument=%d want=%d",got,want)}
   if got,want:=generated.DoubleSharedFields[string](x),reference.DoubleSharedFields[string](x);got!=want{t.Errorf("double with string field argument=%d want=%d",got,want)}
+  if got,want:=generated.DoubleByBounds[Named,Label](x),reference.DoubleByBounds[Named,Label](x);got!=want{t.Errorf("double with disjoint bounds=%d want=%d",got,want)}
  }
  for _,xs:=range [][]int{nil,{}, {1,-3,4}}{
   if got,want:=generated.Copy(xs),reference.Copy(xs);!reflect.DeepEqual(got,want){t.Errorf("copy=%v want=%v",got,want)}
