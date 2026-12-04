@@ -33,6 +33,10 @@ func TestParameterConstraintDisjointIntersections(t *testing.T) {
 		{"function nullable argument mismatch", `class Item{}alias One<E>=(v:E)=>int;alias Two<E>=(v:E,n:int)=>int;constraint A<E>=~One<E>|~Two<E>;constraint C<E>=A<E>&~One<E>;function use<T extends C<Item>>(f:T):void{}function bad(f:One<Item|null>):void{use(f);}`, "nullable type information does not match"},
 		{"record text conflict", `constraint A<E>=~{value:E}|~{other:E};constraint C=A<string>&~{value:bstring};`, "incompatible nullable"},
 		{"empty shapes", `constraint C<E>=~E[]&~[2]E;`, "no common types"},
+		{"nested slice identity", `constraint C<E>=~E[][]&~E[];`, "no common types"},
+		{"named identity", `type Box<E>=distinct E[];constraint C<E>=~E[]&~Box<E>[];`, "no common types"},
+		{"callback identity", `alias Callback<E>=(value:E)=>int;constraint C<E>=~E[]&~Callback<E>[];`, "no common types"},
+		{"record identity", `constraint C<E>=~E[]&~{value:E}[];`, "no common types"},
 		{"empty direction", `constraint C<E>=~GoSendChannel<E>&~GoReceiveChannel<E>;`, "no common types"},
 		{"excluded array", `constraint A<E>=~E[]|~[2]E;constraint C<E>=A<E>&~E[];function f<E,T extends C<E>>(xs:T):void{}function bad(xs:[2]int):void{f<int,[2]int>(xs);}`, "does not satisfy"},
 		{"dependent map keys", `constraint C<K extends comparable,E>=~Map<K,E>&~Map<int,E>;function drop<M extends C<int,string>>(m:M):void{delete(m,1);}`, ""},
@@ -94,7 +98,10 @@ func TestConstraintDisjointnessSurvivesSubstitution(t *testing.T) {
 		)
 	}
 	patterns = append(patterns, structure("A", nil, a, "", true), structure("A", nil, a, "", false))
-	arguments := []gotypes.Type{i, s, a, gotypes.NewSlice(i), gotypes.NewArray(i, 2), gotypes.NewChan(gotypes.SendOnly, i)}
+	patterns = append(patterns, gotypes.NewSlice(gotypes.NewSlice(e)), gotypes.NewArray(gotypes.NewPointer(e), 2))
+	recursive := gotypes.NewNamed(gotypes.NewTypeName(0, nil, "Recursive", nil), nil, nil)
+	recursive.SetUnderlying(gotypes.NewSlice(recursive))
+	arguments := []gotypes.Type{i, s, a, recursive, gotypes.NewSlice(i), gotypes.NewArray(i, 2), gotypes.NewChan(gotypes.SendOnly, i)}
 	for _, left := range patterns {
 		for _, right := range patterns {
 			for _, tilde := range [][2]bool{{false, false}, {true, false}, {false, true}, {true, true}} {

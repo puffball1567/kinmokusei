@@ -20,11 +20,11 @@ func constraintTermsProvablyDisjoint(left, right *gotypes.Term) bool {
 
 func constraintTypesProvablyDistinct(left, right gotypes.Type) bool {
 	left, right = gotypes.Unalias(left), gotypes.Unalias(right)
-	if _, ok := left.(*gotypes.TypeParam); ok {
-		return false
+	if parameter, ok := left.(*gotypes.TypeParam); ok {
+		return left != right && constraintParameterInTypeIdentity(parameter, right, map[gotypes.Type]bool{})
 	}
-	if _, ok := right.(*gotypes.TypeParam); ok {
-		return false
+	if parameter, ok := right.(*gotypes.TypeParam); ok {
+		return constraintParameterInTypeIdentity(parameter, left, map[gotypes.Type]bool{})
 	}
 	if named, ok := left.(*gotypes.Named); ok {
 		other, ok := right.(*gotypes.Named)
@@ -89,6 +89,54 @@ func constraintTypesProvablyDistinct(left, right gotypes.Type) bool {
 		// solve structural interface identity here.
 		return false
 	}
+}
+
+// A finite type cannot be identical to a type that contains it as a proper
+// component of its identity. Named types can have recursive underlyings, but
+// their identity includes only the declaration and the type arguments.
+func constraintParameterInTypeIdentity(parameter *gotypes.TypeParam, value gotypes.Type, seen map[gotypes.Type]bool) bool {
+	value = gotypes.Unalias(value)
+	if seen[value] {
+		return false
+	}
+	seen[value] = true
+	contains := func(child gotypes.Type) bool { return constraintParameterInTypeIdentity(parameter, child, seen) }
+	switch value := value.(type) {
+	case *gotypes.TypeParam:
+		return value == parameter
+	case *gotypes.Named:
+		for i := 0; i < value.TypeArgs().Len(); i++ {
+			if contains(value.TypeArgs().At(i)) {
+				return true
+			}
+		}
+	case *gotypes.Slice:
+		return contains(value.Elem())
+	case *gotypes.Array:
+		return contains(value.Elem())
+	case *gotypes.Pointer:
+		return contains(value.Elem())
+	case *gotypes.Chan:
+		return contains(value.Elem())
+	case *gotypes.Map:
+		return contains(value.Key()) || contains(value.Elem())
+	case *gotypes.Struct:
+		for i := 0; i < value.NumFields(); i++ {
+			if contains(value.Field(i).Type()) {
+				return true
+			}
+		}
+	case *gotypes.Signature:
+		return value.TypeParams().Len() == 0 && (contains(value.Params()) || contains(value.Results()))
+	case *gotypes.Tuple:
+		for i := 0; i < value.Len(); i++ {
+			if contains(value.At(i).Type()) {
+				return true
+			}
+		}
+	}
+	// Interface identity depends on normalized type sets and method sets.
+	return false
 }
 
 func constraintTuplesProvablyDistinct(left, right *gotypes.Tuple) bool {

@@ -11,6 +11,9 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Exclude constraint alternatives that would require a type parameter to equal
+  a type containing it, such as `T` and `T[]`. Keep the other matching terms.
+
 - Use symbolic arguments in deferred intersections that embed imported Go
   `comparable` constraints. Preserve declaration-order checks across Go
   embeddings, including terms removed by an outer constraint.

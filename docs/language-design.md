@@ -473,8 +473,11 @@ its operand type sets until it receives enough type information to resolve the
 intersection. For example, `constraint IntSlice<E> = ~E[] & ~int[]` works with
 `S extends IntSlice<int>`. With `constraint Both<E, F> = ~E[] & ~F[]`,
 `S extends Both<T, T>` works in a generic declaration because both operands
-become `~T[]`. A reference such as `IntSlice<T>` still receives a diagnostic
-when the overlap depends on the unresolved parameter. A deferred intersection
+become `~T[]`. The checker can also exclude alternatives such as `~T[]` and
+`~T[][]` because matching them would require the element types `T` and `T[]`
+to be identical. A recursive named type still has its own identity. A reference
+such as `IntSlice<T>` receives a diagnostic when the overlap depends on the
+unresolved parameter. A deferred intersection
 with `comparable` can keep free parameters if its terms can be checked for
 comparability without inspecting those parameters' constraints. For example,
 `constraint SamePointer<E, F> = comparable & ~*E & ~*F` supports

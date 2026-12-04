@@ -52,6 +52,7 @@ function DependentSum(xs:int[]):int{return count(xs);}
 function Translate<S extends Dependent<boolean>>(x:S):S{return x+1;}
 function First<E,S extends Same<E>>(xs:S):E{return xs[0];}
 function DoubleStable<E,S extends Stable<[2]E,E[]>>(x:S):S{return x*2;}
+function DoubleWithoutRecursiveItem<E,S extends Stable<E,E[]>>(x:S):S{return x*2;}
 function Text(xs:string[]):string[]{return copy(xs);}
 function total<S extends NativeObjects<Maybe>>(xs:S):int{let result=0;for(const x of xs){if(x!==null){result+=x.value;}}return result;}
 function Objects(x:int):int{const leaf=new Leaf(x);const xs:Maybe[]=[null,leaf];const result=copy(xs);let identity=0;if(First(result)===null&&result[1]===leaf){identity=1;}return total(result)+identity;}
@@ -105,6 +106,7 @@ func DependentSum(xs []int)int{return count(xs)}
 func Translate[S Dependent[bool]](x S)S{return x+1}
 func First[E any,S Same[E]](xs S)E{return xs[0]}
 func DoubleStable[E any,S Stable[[2]E,[]E]](x S)S{return x*2}
+func DoubleWithoutRecursiveItem[E any,S Stable[E,[]E]](x S)S{return x*2}
 func Text(xs []string)[]string{return copy(xs)}
 func total[S NativeObjects[*Leaf]](xs S)int{result:=0;for _,x:=range xs{if x!=nil{result+=x.value}};return result}
 func Objects(x int)int{leaf:=&Leaf{x};xs:=[]*Leaf{nil,leaf};result:=copy(xs);identity:=0;if First(result)==nil&&result[1]==leaf{identity=1};return total(result)+identity}
@@ -113,6 +115,7 @@ func Objects(x int)int{leaf:=&Leaf{x};xs:=[]*Leaf{nil,leaf};result:=copy(xs);ide
 import("reflect";"testing";generated "constraint-intersections.test";reference "constraint-intersections.test/reference")
 type Named int
 type NamedList []int
+type Recursive []Recursive
 func external[T generated.Public](x T)T{return x+x}
 func externalDependent[T generated.Dependent[int]](x T)T{return x}
 func externalShared[E any,S generated.Shared[E,E]](x S)E{return generated.First(x)}
@@ -121,6 +124,7 @@ func TestBehavior(t *testing.T){
   for _,pair:=range [][2]int{{generated.IntValue(x),reference.IntValue(x)},{generated.ScoreValue(x),reference.ScoreValue(x)},{generated.Objects(x),reference.Objects(x)},{int(external(Named(x))),x+x},{generated.Translate(x),reference.Translate(x)}}{if pair[0]!=pair[1]{t.Errorf("x=%d got=%d want=%d",x,pair[0],pair[1])}}
   if got,want:=generated.Int8Value(int8(x)),reference.Int8Value(int8(x));got!=want{t.Errorf("int8=%d want=%d",got,want)}
   if got,want:=generated.DoubleStable[int](x),reference.DoubleStable[int](x);got!=want{t.Errorf("double=%d want=%d",got,want)}
+  if got,want:=generated.DoubleWithoutRecursiveItem[Recursive](x),reference.DoubleWithoutRecursiveItem[Recursive](x);got!=want{t.Errorf("double with recursive named argument=%d want=%d",got,want)}
  }
  for _,xs:=range [][]int{nil,{}, {1,-3,4}}{
   if got,want:=generated.Copy(xs),reference.Copy(xs);!reflect.DeepEqual(got,want){t.Errorf("copy=%v want=%v",got,want)}
