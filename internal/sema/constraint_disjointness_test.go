@@ -37,6 +37,15 @@ func TestParameterConstraintDisjointIntersections(t *testing.T) {
 		{"named identity", `type Box<E>=distinct E[];constraint C<E>=~E[]&~Box<E>[];`, "no common types"},
 		{"callback identity", `alias Callback<E>=(value:E)=>int;constraint C<E>=~E[]&~Callback<E>[];`, "no common types"},
 		{"record identity", `constraint C<E>=~E[]&~{value:E}[];`, "no common types"},
+		{"same field parameter requires incompatible types", `constraint C<E>=~{left:E,right:E}&~{left:int,right:bstring};`, "no common types"},
+		{"same function parameter spans input and output", `constraint C<E>=~(value:E)=>E&~(value:int)=>bstring;`, "no common types"},
+		{"same parameter spans map key and value", `constraint C<E extends comparable>=~Map<E,E>&~Map<int,bstring>;`, "no common types"},
+		{"incompatibility through another parameter", `constraint C<E,F>=~{first:E,second:E,third:F}&~{first:F,second:int,third:bstring};`, "no common types"},
+		{"recursive identity through another parameter", `constraint C<E,F>=~{left:E,right:F}&~{left:F[],right:E};`, "no common types"},
+		{"shared fields can match after substitution", `constraint C<E>=~{left:E,right:E}&~{left:int,right:int};function keep<S extends C<int>>(x:S):S{return x;}`, ""},
+		{"shared fields can remain unresolved", `constraint C<E>=~{left:E,right:E}&~{left:int,right:int};function keep<E,S extends C<E>>(x:S):S{return x;}`, "type-set overlap still depends on unresolved type arguments"},
+		{"rejected alternative cannot constrain another alternative", `constraint A<E>=~{left:E,right:E}|int;constraint B=~{left:int,right:bstring}|~{left:bstring,right:bstring}|int;constraint C<E>=A<E>&B;function keep<E,S extends C<E>>(x:S):S{return x;}`, "type-set overlap still depends on unresolved type arguments"},
+		{"shared fields admit a consistent chain", `constraint C<E,F>=~{first:E,second:E,third:F}&~{first:F,second:int,third:int};function keep<S extends C<int,int>>(x:S):S{return x;}`, ""},
 		{"empty direction", `constraint C<E>=~GoSendChannel<E>&~GoReceiveChannel<E>;`, "no common types"},
 		{"excluded array", `constraint A<E>=~E[]|~[2]E;constraint C<E>=A<E>&~E[];function f<E,T extends C<E>>(xs:T):void{}function bad(xs:[2]int):void{f<int,[2]int>(xs);}`, "does not satisfy"},
 		{"dependent map keys", `constraint C<K extends comparable,E>=~Map<K,E>&~Map<int,E>;function drop<M extends C<int,string>>(m:M):void{delete(m,1);}`, ""},
@@ -99,6 +108,14 @@ func TestConstraintDisjointnessSurvivesSubstitution(t *testing.T) {
 	}
 	patterns = append(patterns, structure("A", nil, a, "", true), structure("A", nil, a, "", false))
 	patterns = append(patterns, gotypes.NewSlice(gotypes.NewSlice(e)), gotypes.NewArray(gotypes.NewPointer(e), 2))
+	for _, pair := range [][2]gotypes.Type{
+		{e, e}, {e, f}, {f, e}, {i, i}, {i, s}, {s, i}, {e, gotypes.NewSlice(f)}, {gotypes.NewSlice(e), f},
+	} {
+		patterns = append(patterns, gotypes.NewStruct([]*gotypes.Var{
+			gotypes.NewField(0, nil, "Left", pair[0], false),
+			gotypes.NewField(0, nil, "Right", pair[1], false),
+		}, nil))
+	}
 	recursive := gotypes.NewNamed(gotypes.NewTypeName(0, nil, "Recursive", nil), nil, nil)
 	recursive.SetUnderlying(gotypes.NewSlice(recursive))
 	arguments := []gotypes.Type{i, s, a, recursive, gotypes.NewSlice(i), gotypes.NewArray(i, 2), gotypes.NewChan(gotypes.SendOnly, i)}

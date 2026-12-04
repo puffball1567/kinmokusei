@@ -11,6 +11,9 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Check repeated type parameters together when determining whether constraint
+  terms can overlap. Exclude matches that need incompatible substitutions.
+
 - Exclude constraint alternatives that would require a type parameter to equal
   a type containing it, such as `T` and `T[]`. Keep the other matching terms.
 
