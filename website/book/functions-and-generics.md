@@ -445,6 +445,8 @@ parameter to `IntSlice<E>` is diagnosed while the compiler cannot establish
 whether the two terms overlap. The compiler discards an impossible match
 between `~T[]` and `~T[][]` because `T` and `T[]` cannot be identical. If both
 operands also include `int`, that common alternative remains in the set.
+The same check rules out a match between `~{A: T, B: T}` and
+`~{A: int, B: bstring}` because both fields must use a single type for `T`.
 Imported generic Go `comparable` constraints
 follow the same declaration-order rule for parameters compared by value,
 including dependencies in terms removed by an outer intersection.

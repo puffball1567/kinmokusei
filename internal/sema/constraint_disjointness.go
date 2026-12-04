@@ -15,16 +15,24 @@ func constraintTermsProvablyDisjoint(left, right *gotypes.Term) bool {
 	if left.Tilde() || right.Tilde() {
 		a, b = a.Underlying(), b.Underlying()
 	}
-	return constraintTypesProvablyDistinct(a, b)
+	bindings := constraintTypeBindings{}
+	return bindings.provablyDistinct(a, b)
 }
 
-func constraintTypesProvablyDistinct(left, right gotypes.Type) bool {
-	left, right = gotypes.Unalias(left), gotypes.Unalias(right)
+// Each candidate pair gets its own bindings. All corresponding components
+// must admit the same substitution for the two types to be identical.
+type constraintTypeBindings map[*gotypes.TypeParam]gotypes.Type
+
+func (bindings constraintTypeBindings) provablyDistinct(left, right gotypes.Type) bool {
+	left, right = bindings.resolve(left), bindings.resolve(right)
+	if left == right {
+		return false
+	}
 	if parameter, ok := left.(*gotypes.TypeParam); ok {
-		return left != right && constraintParameterInTypeIdentity(parameter, right, map[gotypes.Type]bool{})
+		return !bindings.bind(parameter, right)
 	}
 	if parameter, ok := right.(*gotypes.TypeParam); ok {
-		return constraintParameterInTypeIdentity(parameter, left, map[gotypes.Type]bool{})
+		return !bindings.bind(parameter, left)
 	}
 	if named, ok := left.(*gotypes.Named); ok {
 		other, ok := right.(*gotypes.Named)
@@ -35,7 +43,7 @@ func constraintTypesProvablyDistinct(left, right gotypes.Type) bool {
 			return false
 		}
 		for i := 0; i < named.TypeArgs().Len(); i++ {
-			if constraintTypesProvablyDistinct(named.TypeArgs().At(i), other.TypeArgs().At(i)) {
+			if bindings.provablyDistinct(named.TypeArgs().At(i), other.TypeArgs().At(i)) {
 				return true
 			}
 		}
@@ -49,19 +57,19 @@ func constraintTypesProvablyDistinct(left, right gotypes.Type) bool {
 		return !gotypes.Identical(left, right)
 	case *gotypes.Slice:
 		other, ok := right.(*gotypes.Slice)
-		return !ok || constraintTypesProvablyDistinct(left.Elem(), other.Elem())
+		return !ok || bindings.provablyDistinct(left.Elem(), other.Elem())
 	case *gotypes.Array:
 		other, ok := right.(*gotypes.Array)
-		return !ok || left.Len() != other.Len() || constraintTypesProvablyDistinct(left.Elem(), other.Elem())
+		return !ok || left.Len() != other.Len() || bindings.provablyDistinct(left.Elem(), other.Elem())
 	case *gotypes.Pointer:
 		other, ok := right.(*gotypes.Pointer)
-		return !ok || constraintTypesProvablyDistinct(left.Elem(), other.Elem())
+		return !ok || bindings.provablyDistinct(left.Elem(), other.Elem())
 	case *gotypes.Chan:
 		other, ok := right.(*gotypes.Chan)
-		return !ok || left.Dir() != other.Dir() || constraintTypesProvablyDistinct(left.Elem(), other.Elem())
+		return !ok || left.Dir() != other.Dir() || bindings.provablyDistinct(left.Elem(), other.Elem())
 	case *gotypes.Map:
 		other, ok := right.(*gotypes.Map)
-		return !ok || constraintTypesProvablyDistinct(left.Key(), other.Key()) || constraintTypesProvablyDistinct(left.Elem(), other.Elem())
+		return !ok || bindings.provablyDistinct(left.Key(), other.Key()) || bindings.provablyDistinct(left.Elem(), other.Elem())
 	case *gotypes.Signature:
 		other, ok := right.(*gotypes.Signature)
 		if !ok || left.Variadic() != other.Variadic() {
@@ -71,7 +79,7 @@ func constraintTypesProvablyDistinct(left, right gotypes.Type) bool {
 		if left.TypeParams().Len() != 0 || other.TypeParams().Len() != 0 {
 			return false
 		}
-		return constraintTuplesProvablyDistinct(left.Params(), other.Params()) || constraintTuplesProvablyDistinct(left.Results(), other.Results())
+		return bindings.tuplesProvablyDistinct(left.Params(), other.Params()) || bindings.tuplesProvablyDistinct(left.Results(), other.Results())
 	case *gotypes.Struct:
 		other, ok := right.(*gotypes.Struct)
 		if !ok || left.NumFields() != other.NumFields() {
@@ -79,7 +87,7 @@ func constraintTypesProvablyDistinct(left, right gotypes.Type) bool {
 		}
 		for i := 0; i < left.NumFields(); i++ {
 			field, compared := left.Field(i), other.Field(i)
-			if field.Id() != compared.Id() || field.Embedded() != compared.Embedded() || left.Tag(i) != other.Tag(i) || constraintTypesProvablyDistinct(field.Type(), compared.Type()) {
+			if field.Id() != compared.Id() || field.Embedded() != compared.Embedded() || left.Tag(i) != other.Tag(i) || bindings.provablyDistinct(field.Type(), compared.Type()) {
 				return true
 			}
 		}
@@ -91,16 +99,35 @@ func constraintTypesProvablyDistinct(left, right gotypes.Type) bool {
 	}
 }
 
+func (bindings constraintTypeBindings) resolve(value gotypes.Type) gotypes.Type {
+	value = gotypes.Unalias(value)
+	for {
+		parameter, ok := value.(*gotypes.TypeParam)
+		if !ok || bindings[parameter] == nil {
+			return value
+		}
+		value = bindings[parameter]
+	}
+}
+
+func (bindings constraintTypeBindings) bind(parameter *gotypes.TypeParam, value gotypes.Type) bool {
+	if bindings.parameterOccurs(parameter, value, map[gotypes.Type]bool{}) {
+		return false
+	}
+	bindings[parameter] = value
+	return true
+}
+
 // A finite type cannot be identical to a type that contains it as a proper
 // component of its identity. Named types can have recursive underlyings, but
 // their identity includes only the declaration and the type arguments.
-func constraintParameterInTypeIdentity(parameter *gotypes.TypeParam, value gotypes.Type, seen map[gotypes.Type]bool) bool {
-	value = gotypes.Unalias(value)
+func (bindings constraintTypeBindings) parameterOccurs(parameter *gotypes.TypeParam, value gotypes.Type, seen map[gotypes.Type]bool) bool {
+	value = bindings.resolve(value)
 	if seen[value] {
 		return false
 	}
 	seen[value] = true
-	contains := func(child gotypes.Type) bool { return constraintParameterInTypeIdentity(parameter, child, seen) }
+	contains := func(child gotypes.Type) bool { return bindings.parameterOccurs(parameter, child, seen) }
 	switch value := value.(type) {
 	case *gotypes.TypeParam:
 		return value == parameter
@@ -139,13 +166,13 @@ func constraintParameterInTypeIdentity(parameter *gotypes.TypeParam, value gotyp
 	return false
 }
 
-func constraintTuplesProvablyDistinct(left, right *gotypes.Tuple) bool {
+func (bindings constraintTypeBindings) tuplesProvablyDistinct(left, right *gotypes.Tuple) bool {
 	if left.Len() != right.Len() {
 		return true
 	}
 	for i := 0; i < left.Len(); i++ {
 		// Parameter and result names do not participate in Go type identity.
-		if constraintTypesProvablyDistinct(left.At(i).Type(), right.At(i).Type()) {
+		if bindings.provablyDistinct(left.At(i).Type(), right.At(i).Type()) {
 			return true
 		}
 	}
