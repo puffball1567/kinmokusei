@@ -127,7 +127,8 @@ type interfaceSymbol struct {
 	goNamed                 *gotypes.Named
 	constraint              bool
 
-	constraintGenericComparableOperand bool
+	constraintUntrackedComparable  bool
+	constraintComparableParameters map[*gotypes.TypeParam]bool
 	// A nested comparison can need a bound even after its term is eliminated
 	// from this declaration's normalized type set.
 	constraintStorageParameters map[*gotypes.TypeParam]bool

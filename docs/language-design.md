@@ -486,9 +486,14 @@ read its bound first. The intersection can also be used as an operand, as in
 `constraint ArrayOf<T extends comparable> = SameArray<T, T> & ~[2]T`. The
 enclosing declaration must establish comparability for every parameter the
 operand needs to compare by value. The importer still needs those bounds when
-an outer intersection removes the corresponding term. An outer intersection
-that itself defers overlap and embeds a generic `comparable` operand continues
-to require concrete arguments.
+an outer intersection removes the corresponding term. Deferred intersections
+can also embed generic source `comparable` constraints. For example, with
+`constraint Pointer<E> = comparable & ~*E`, the declaration
+`constraint SharedPointer<E, F> = Pointer<E> & ~*F` accepts
+`SharedPointer<T, T>` without needing a comparable bound for `T`.
+When such a deferred intersection embeds a generic Go `comparable` operand,
+it requires concrete arguments because the checker cannot verify every nested
+comparison in Go's export data.
 Empty intersections and overlapping terms with incompatible source nullability
 are diagnosed. A declaration uses either `|` or `&`, not both; name intermediate
 constraints to combine the operators. The normalized union still has a 100-term

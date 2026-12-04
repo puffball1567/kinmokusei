@@ -11,6 +11,10 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Resolve deferred intersections containing generic source `comparable`
+  operands with symbolic arguments. Check the bounds needed by nested
+  comparisons, including terms that an outer operand discards.
+
 - Compose named `comparable` intersections with symbolic arguments whose
   bounds establish comparability. Retain Go import-order checks across nested
   constraints, including when the outer intersection removes a compared term.

@@ -431,7 +431,9 @@ When an overlap depends on the type arguments, the compiler checks the operands
 after substitution. In the first call below, `IntSlice<int>` intersects
 `~int[]` with itself. In the second, `Both<T, T>` intersects `~T[]` with itself
 while `T` is still generic. The channel comparison also works when its element
-type is a slice because the channel itself is comparable. `ArrayOf<T>` embeds
+type is a slice because the channel itself is comparable. `SharedChannel`
+embeds a generic source `comparable` constraint as one of its operands.
+`ArrayOf<T>` embeds
 the array intersection and supplies a comparable element bound. The function
 declares `T extends comparable` before its array parameter so the Go importer
 can read the element bound first. The program prints `7`, `42`, `true`, and `false`.
@@ -441,8 +443,8 @@ can read the element bound first. The program prints `7`, `42`, `true`, and `fal
 `IntSlice<boolean>` has an empty type set and is rejected. Forwarding a
 parameter to `IntSlice<E>` is diagnosed while the compiler cannot establish
 whether the two terms overlap. An outer intersection whose overlap is still
-deferred and which embeds a generic `comparable` operand requires concrete
-arguments.
+deferred and which embeds a generic Go `comparable` constraint requires
+concrete arguments.
 
 <<< ../snippets-invalid/parameter-constraint-intersections.km{ts}
 

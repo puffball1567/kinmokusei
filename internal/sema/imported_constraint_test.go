@@ -32,6 +32,7 @@ type Pair[E any] interface{~[2]E}
 type IntSlice[E any] interface{~[]E;~[]int}
 type Lookup[K comparable,V any] interface{~map[K]V}
 type Checked interface{comparable}
+type CheckedChoice[E any] interface{ comparable; ~[2]E | ~*E }
 type CheckedAlias = Checked
 type Mixed interface{~int|~[]int}
 type Filtered interface{Checked;Mixed}
@@ -74,6 +75,9 @@ type Any = any
 		{"native element identity", `class Leaf{public value:int=1;} constraint A<E>=c.Slice<E>; function read<S extends A<Leaf>>(xs:S):int{for(const x of xs){return x.value;}return 0;} function use(xs:Leaf[]):int{return read(xs);}`, ""},
 		{"comparable source", `constraint Key=comparable; constraint Both=Key&Key; function equal<T extends Both>(a:T,b:T):boolean{return a===b;} function use():boolean{return equal(1,1);}`, ""},
 		{"comparable imported", `constraint Key=c.CheckedAlias; constraint Both=Key&c.Checked; function equal<T extends Both>(a:T,b:T):boolean{return a===b;}`, ""},
+		{"dependent imported comparable operand with concrete arguments", `constraint Both<E,F>=c.CheckedChoice<E>&~*F; function same<P extends Both<int,int>>(a:P,b:P):boolean{return a===b;}`, ""},
+		{"dependent imported comparable operand needs explicit concrete arguments", `constraint Both<E,F>=c.CheckedChoice<E>&~*F; function keep<E,P extends Both<E,E>>(p:P):P{return p;}`, "cannot verify Go bound order for a comparable operand"},
+		{"dependent imported comparable requirement crosses source aliases", `constraint Narrow<E>=c.CheckedChoice<E>&~*E; constraint Both<E,F>=Narrow<E>&~*F; function keep<E,P extends Both<E,E>>(p:P):P{return p;}`, "cannot verify Go bound order for a comparable operand"},
 		{"comparable rejects slice", `constraint Key=c.Checked; constraint Same=Key; function keep<T extends Same>(a:T):T{return a;} function bad(xs:int[]):int[]{return keep(xs);}`, "does not satisfy"},
 		{"comparable exception", `constraint Key=c.Checked; function keep<T extends Key>(a:T):T{return a;} function use(x:c.Any):c.Any{return keep<c.Any>(x);}`, ""},
 		{"filter imported", `constraint A=c.Filtered; function double<T extends A>(x:T):T{return x*2;}`, ""},
