@@ -17,7 +17,7 @@ type constraintOperand struct {
 	sourceMethods       map[string]methodSymbol
 	rawMethods          []*gotypes.Func
 	comparable          bool // explicit comparable embedding, not implied by numeric terms
-	comparableArguments []gotypes.Type
+	comparableStorage   []gotypes.Type
 	untrackedComparable bool
 	restricted          bool
 	valid               bool
@@ -64,7 +64,9 @@ func (c *Checker) resolveConstraintOperand(term ast.TypeSetTerm, storageBoundRea
 					}
 				}
 				operand := c.importedConstraintOperand(goType, arguments, term.Span)
-				operand.untrackedComparable = operand.comparable && len(term.Type.GenericArguments) != 0
+				if operand.comparable && len(term.Type.GenericArguments) != 0 {
+					operand.comparableStorage = importedConstraintStorage(goType)
+				}
 				return operand
 			}
 		}

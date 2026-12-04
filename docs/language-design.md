@@ -491,9 +491,10 @@ can also embed generic source `comparable` constraints. For example, with
 `constraint Pointer<E> = comparable & ~*E`, the declaration
 `constraint SharedPointer<E, F> = Pointer<E> & ~*F` accepts
 `SharedPointer<T, T>` without needing a comparable bound for `T`.
-When such a deferred intersection embeds a generic Go `comparable` operand,
-it requires concrete arguments because the checker cannot verify every nested
-comparison in Go's export data.
+The same rule applies to generic Go operands. The compiler follows their
+embedded type terms before narrowing the intersection, so a dependency on a
+parameter stored by value still requires that parameter's bound to be
+available when Go reads the declaration.
 Empty intersections and overlapping terms with incompatible source nullability
 are diagnosed. A declaration uses either `|` or `&`, not both; name intermediate
 constraints to combine the operators. The normalized union still has a 100-term

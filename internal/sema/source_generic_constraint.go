@@ -42,7 +42,7 @@ func (c *Checker) sourceConstraintOperand(term ast.TypeSetTerm, storageBoundRead
 		for _, parameter := range symbol.typeParameters {
 			if symbol.constraintComparableParameters[parameter.GoType.(*gotypes.TypeParam)] {
 				if storage, ok := c.goTypeForNativeStorage(bindings[parameter.GoType]); ok {
-					operand.comparableArguments = append(operand.comparableArguments, storage)
+					operand.comparableStorage = append(operand.comparableStorage, storage)
 				} else {
 					operand.untrackedComparable = true
 				}
