@@ -112,6 +112,7 @@ type Any = any
 		{"imported intersection cannot match a slice to its own element", `constraint A<E>=c.Slice<E>&~E[][];`, "no common types"},
 		{"imported scalar bound excludes a different element", `constraint A<E extends c.Integer>=c.Slice<E>&~bstring[];`, "no common types"},
 		{"imported fixed bound with a concrete generic embedding", `alias Triple=[3]int; constraint A<E extends c.Two>=c.Slice<E>&~Triple[];`, "no common types"},
+		{"imported generic bound with concrete arguments", `constraint A<E extends c.Pair<int>,F extends c.Pair<bstring>>=c.Slice<E>&c.Slice<F>;`, "no common types"},
 		{"imported union with an unrestricted branch remains unrestricted", `constraint A<E,F>=c.Slice<E>&c.Slice<F>; function keep<E extends c.AnyUnion,F extends c.Text,T extends A<E,F>>(x:T):T{return x;}`, "type-set overlap still depends on unresolved type arguments"},
 		{"tilde imported", `constraint A=~c.Integer;`, "must name concrete types"},
 		{"tilde comparable", `constraint A=~comparable;`, "must name concrete types"},

@@ -50,9 +50,10 @@ func fixedConstraintTermsMayContain(terms []*gotypes.Term, value gotypes.Type) b
 type fixedConstraintTerms map[gotypes.Type][]*gotypes.Term
 
 func (cache fixedConstraintTerms) forParameter(parameter *gotypes.TypeParam) []*gotypes.Term {
-	bound, ok := gotypes.Unalias(parameter.Constraint()).(*gotypes.Named)
-	// Synthetic and generic bounds can still depend on substitution.
-	if !ok || bound.Origin().TypeParams().Len() != 0 {
+	bound := gotypes.Unalias(parameter.Constraint())
+	// Specialization can leave a named Go instance or a normalized unnamed
+	// interface. A later substitution must not change the terms we compare.
+	if constraintTypeHasParameters(bound) {
 		return nil
 	}
 	return cache.collect(bound)
@@ -74,9 +75,16 @@ func (cache fixedConstraintTerms) embeddedTerms(value gotypes.Type) []*gotypes.T
 	case nil, *gotypes.TypeParam:
 		return nil
 	case *gotypes.Named:
-		underlying := typed.Underlying()
+		origin := typed.Origin()
+		if typed.TypeArgs().Len() != origin.TypeParams().Len() || constraintTypeHasParameters(typed) {
+			return nil
+		}
+		underlying := origin.Underlying()
 		if underlying == nil {
 			return nil
+		}
+		if typed != origin {
+			underlying = typed.Underlying()
 		}
 		if contract, ok := underlying.(*gotypes.Interface); ok {
 			return cache.collect(contract)
