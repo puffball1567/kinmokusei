@@ -447,10 +447,12 @@ between `~T[]` and `~T[][]` because `T` and `T[]` cannot be identical. If both
 operands also include `int`, that common alternative remains in the set.
 The same check rules out a match between `~{A: T, B: T}` and
 `~{A: int, B: bstring}` because both fields must use a single type for `T`.
-Fixed named bounds can also rule out a match. For example, the slices
+Fixed bounds can also rule out a match. For example, the slices
 `E[]` and `F[]` cannot coincide if their bounds restrict `E` to `~[2]int`
 and `F` to `~[3]int`. Two different defined types constrained by their exact
 names remain distinct even when both have `int` as their underlying type.
+This also works with concrete arguments to generic bounds, such as `Pair<int>`
+and `Pair<bstring>` for `constraint Pair<T> = ~[2]T`.
 Imported generic Go `comparable` constraints
 follow the same declaration-order rule for parameters compared by value,
 including dependencies in terms removed by an outer intersection.
