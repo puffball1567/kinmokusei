@@ -42,6 +42,12 @@ constraint MixedFields = ~{A:int,B:bstring} | int;
 constraint SharedFields<E> = RepeatedField<E> & MixedFields;
 constraint Integral = ~int | ~int64;
 constraint ScalarText = ~bstring;
+type LeftCode = distinct int;
+type RightCode = distinct int;
+constraint LeftCodes = LeftCode;
+constraint RightCodes = RightCode;
+constraint Two = ~[2]int;
+constraint Three = ~[3]int;
 function twice<T extends Public>(x:T):T{return x*2;}
 function keep<T extends Reused>(x:T):T{return x;}
 function exact<T extends Exact>(x:T):T{return x+1;}
@@ -60,6 +66,9 @@ function DoubleStable<E,S extends Stable<[2]E,E[]>>(x:S):S{return x*2;}
 function DoubleWithoutRecursiveItem<E,S extends Stable<E,E[]>>(x:S):S{return x*2;}
 function DoubleSharedFields<E,S extends SharedFields<E>>(x:S):S{return x*2;}
 function DoubleByBounds<E extends Integral,F extends ScalarText,S extends Stable<E,F>>(x:S):S{return x*2;}
+function DoubleByExactTypes<E extends LeftCodes,F extends RightCodes,S extends Stable<E,F>>(x:S):S{return x*2;}
+function DoubleByArrayLengths<E extends Two,F extends Three,S extends Stable<E,F>>(x:S):S{return x*2;}
+function DoubleWithFixedBounds(x:int):int{return DoubleByExactTypes<LeftCode,RightCode,int>(x)+DoubleByArrayLengths<[2]int,[3]int,int>(x);}
 function Text(xs:string[]):string[]{return copy(xs);}
 function total<S extends NativeObjects<Maybe>>(xs:S):int{let result=0;for(const x of xs){if(x!==null){result+=x.value;}}return result;}
 function Objects(x:int):int{const leaf=new Leaf(x);const xs:Maybe[]=[null,leaf];const result=copy(xs);let identity=0;if(First(result)===null&&result[1]===leaf){identity=1;}return total(result)+identity;}
@@ -98,6 +107,12 @@ type MixedFields interface{~struct{A int;B string}|int}
 type SharedFields[E any] interface{RepeatedField[E];MixedFields}
 type Integral interface{~int|~int64}
 type ScalarText interface{~string}
+type LeftCode int
+type RightCode int
+type LeftCodes interface{LeftCode}
+type RightCodes interface{RightCode}
+type Two interface{~[2]int}
+type Three interface{~[3]int}
 type Integers interface{Dependent[int];~[]int}
 type Leaf struct{value int}
 type NativeObjects[E any] interface{Slice[E];~[]*Leaf}
@@ -121,6 +136,9 @@ func DoubleStable[E any,S Stable[[2]E,[]E]](x S)S{return x*2}
 func DoubleWithoutRecursiveItem[E any,S Stable[E,[]E]](x S)S{return x*2}
 func DoubleSharedFields[E any,S SharedFields[E]](x S)S{return x*2}
 func DoubleByBounds[E Integral,F ScalarText,S Stable[E,F]](x S)S{return x*2}
+func DoubleByExactTypes[E LeftCodes,F RightCodes,S Stable[E,F]](x S)S{return x*2}
+func DoubleByArrayLengths[E Two,F Three,S Stable[E,F]](x S)S{return x*2}
+func DoubleWithFixedBounds(x int)int{return DoubleByExactTypes[LeftCode,RightCode](x)+DoubleByArrayLengths[[2]int,[3]int](x)}
 func Text(xs []string)[]string{return copy(xs)}
 func total[S NativeObjects[*Leaf]](xs S)int{result:=0;for _,x:=range xs{if x!=nil{result+=x.value}};return result}
 func Objects(x int)int{leaf:=&Leaf{x};xs:=[]*Leaf{nil,leaf};result:=copy(xs);identity:=0;if First(result)==nil&&result[1]==leaf{identity=1};return total(result)+identity}
@@ -143,6 +161,7 @@ func TestBehavior(t *testing.T){
   if got,want:=generated.DoubleSharedFields[int](x),reference.DoubleSharedFields[int](x);got!=want{t.Errorf("double with int field argument=%d want=%d",got,want)}
   if got,want:=generated.DoubleSharedFields[string](x),reference.DoubleSharedFields[string](x);got!=want{t.Errorf("double with string field argument=%d want=%d",got,want)}
   if got,want:=generated.DoubleByBounds[Named,Label](x),reference.DoubleByBounds[Named,Label](x);got!=want{t.Errorf("double with disjoint bounds=%d want=%d",got,want)}
+  if got,want:=generated.DoubleWithFixedBounds(x),reference.DoubleWithFixedBounds(x);got!=want{t.Errorf("double with exact names and array lengths=%d want=%d",got,want)}
  }
  for _,xs:=range [][]int{nil,{}, {1,-3,4}}{
   if got,want:=generated.Copy(xs),reference.Copy(xs);!reflect.DeepEqual(got,want){t.Errorf("copy=%v want=%v",got,want)}
