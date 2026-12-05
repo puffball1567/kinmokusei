@@ -16,7 +16,7 @@ func constraintTermsProvablyDisjoint(left, right *gotypes.Term) bool {
 		a, b = a.Underlying(), b.Underlying()
 	}
 	bindings := constraintTypeBindings{}
-	return bindings.provablyDistinct(a, b)
+	return bindings.provablyDistinct(a, b) || bindings.conflictingScalarBounds()
 }
 
 // Each candidate pair gets its own bindings. All corresponding components
@@ -116,6 +116,51 @@ func (bindings constraintTypeBindings) bind(parameter *gotypes.TypeParam, value 
 	}
 	bindings[parameter] = value
 	return true
+}
+
+func (bindings constraintTypeBindings) conflictingScalarBounds() bool {
+	allowed := map[*gotypes.TypeParam]uint64{}
+	for parameter := range bindings {
+		mask := fixedScalarBoundMask(parameter)
+		if mask == ^uint64(0) {
+			continue
+		}
+		value := bindings.resolve(parameter)
+		if other, ok := value.(*gotypes.TypeParam); ok {
+			mask &= fixedScalarBoundMask(other)
+			if previous, exists := allowed[other]; exists {
+				mask &= previous
+			}
+			allowed[other] = mask
+		} else if value != nil {
+			if storage := value.Underlying(); storage != nil {
+				basic, ok := storage.(*gotypes.Basic)
+				if !ok {
+					return true
+				}
+				// Match by kind only. An exact name may narrow the set further.
+				mask &= uint64(1) << uint(basic.Kind())
+			}
+		}
+		if mask == 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func fixedScalarBoundMask(parameter *gotypes.TypeParam) uint64 {
+	bound, ok := gotypes.Unalias(parameter.Constraint()).(*gotypes.Named)
+	// A non-generic named bound has a fixed type set. Leave synthetic or
+	// generic bounds alone because they may still depend on substitution.
+	if !ok || bound.Origin().TypeParams().Len() != 0 {
+		return ^uint64(0)
+	}
+	mask := goTypeSetMask(bound, map[gotypes.Type]bool{})
+	if mask == 0 || mask&goTypeSetOther != 0 {
+		return ^uint64(0)
+	}
+	return mask
 }
 
 // A finite type cannot be identical to a type that contains it as a proper

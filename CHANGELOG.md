@@ -11,6 +11,9 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Exclude impossible intersections using fixed named scalar bounds, such as
+  integer and string element constraints with no common underlying kind.
+
 - Check repeated type parameters together when determining whether constraint
   terms can overlap. Exclude matches that need incompatible substitutions.
 
