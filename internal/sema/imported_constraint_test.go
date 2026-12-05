@@ -29,6 +29,7 @@ type Slice[E any] interface{~[]E}
 type Sequence[E any] interface{~[]E|~[2]E|~*[3]E}
 type Text interface{~string|~[]byte}
 type Pair[E any] interface{~[2]E}
+type Two interface{Pair[int]}
 type IntSlice[E any] interface{~[]E;~[]int}
 type Lookup[K comparable,V any] interface{~map[K]V}
 type Checked interface{comparable}
@@ -110,6 +111,8 @@ type Any = any
 		{"parameter dependent intersection with shared element", `constraint A<E,F>=c.Slice<E>&~F[]; function first<E,S extends A<E,E>>(xs:S):E{return xs[0];} function use(xs:int[]):int{return first(xs);}`, ""},
 		{"imported intersection cannot match a slice to its own element", `constraint A<E>=c.Slice<E>&~E[][];`, "no common types"},
 		{"imported scalar bound excludes a different element", `constraint A<E extends c.Integer>=c.Slice<E>&~bstring[];`, "no common types"},
+		{"imported fixed bound with a concrete generic embedding", `alias Triple=[3]int; constraint A<E extends c.Two>=c.Slice<E>&~Triple[];`, "no common types"},
+		{"imported union with an unrestricted branch remains unrestricted", `constraint A<E,F>=c.Slice<E>&c.Slice<F>; function keep<E extends c.AnyUnion,F extends c.Text,T extends A<E,F>>(x:T):T{return x;}`, "type-set overlap still depends on unresolved type arguments"},
 		{"tilde imported", `constraint A=~c.Integer;`, "must name concrete types"},
 		{"tilde comparable", `constraint A=~comparable;`, "must name concrete types"},
 	} {

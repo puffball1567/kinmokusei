@@ -478,10 +478,12 @@ become `~T[]`. The checker can also exclude alternatives such as `~T[]` and
 to be identical. A recursive named type still has its own identity. Every
 occurrence of a type parameter must also use the same substitution. For
 example, `~{A: T, B: T}` cannot overlap `~{A: int, B: bstring}`.
-A non-generic named bound consisting of scalar types can also rule out a
-match. If `E` is restricted to `~int | ~int64` and `F` to `~bstring`,
-`~E[]` and `~F[]` are disjoint. This check uses Go underlying scalar kinds.
-Sharing a kind leaves open the possibility of an exact type match.
+A fixed type set from a non-generic named bound can also rule out a match.
+If `E` is restricted to `~[2]int` and `F` to `~[3]int`, then `~E[]` and
+`~F[]` are disjoint. An exact bound such as `constraint Codes = Code`
+matches the named type `Code`, while `~int` can include any defined type
+whose underlying type is `int`. Bounds that depend on unresolved type
+arguments can still leave a match open.
 A reference such as `IntSlice<T>` receives a diagnostic when the overlap
 depends on the unresolved parameter. A deferred intersection
 with `comparable` can keep free parameters if its terms can be checked for

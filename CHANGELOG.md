@@ -11,6 +11,10 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Exclude impossible intersections using fixed named bounds on exact types
+  and composite shapes, such as arrays of different lengths. Preserve
+  potential matches through `~` underlying-type terms.
+
 - Exclude impossible intersections using fixed named scalar bounds, such as
   integer and string element constraints with no common underlying kind.
 
