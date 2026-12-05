@@ -483,9 +483,10 @@ If `E` is restricted to `~[2]int` and `F` to `~[3]int`, then `~E[]` and
 `~F[]` are disjoint. An exact bound such as `constraint Codes = Code`
 matches the named type `Code`, while `~int` can include any defined type
 whose underlying type is `int`. A generic bound with concrete arguments is
-also fixed. For `constraint Pair<T> = ~[2]T`, `Pair<int>` and `Pair<bstring>`
-cannot supply the same element type, while `Pair<T>` can still overlap
-`Pair<int>` if `T` has yet to be determined.
+also fixed. Given `constraint Pair<T> = ~[2]T` and
+`constraint Triple<U> = ~[3]U`, `Pair<T>` and `Triple<U>` are disjoint
+because array length is independent of `T` and `U`. For `Pair<T>` and
+`Pair<int>`, a match remains possible until `T` is known.
 A reference such as `IntSlice<T>` receives a diagnostic when the overlap
 depends on the unresolved parameter. A deferred intersection
 with `comparable` can keep free parameters if its terms can be checked for
