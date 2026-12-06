@@ -496,6 +496,10 @@ the parameter to be a slice, a map, a function, or an array or struct that
 contains one by value. Pointers remain comparable regardless of the type
 they point to. Go interface types can still satisfy `comparable` under Go's
 constraint satisfaction rule.
+The checker also uses the substitutions found while matching candidates. For
+example, matching `{Value: T, Ref: *T}` against `{Value: U, Ref: *int[]}`
+forces `T` and `U` to be `int[]`. The shared record cannot satisfy
+`comparable` because `Value` stores a slice by value.
 A reference such as `IntSlice<T>` receives a diagnostic when the overlap
 depends on the unresolved parameter. A deferred intersection
 with `comparable` can keep free parameters if its terms can be checked for

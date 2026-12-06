@@ -461,6 +461,9 @@ sets `2 | 3`, `3 | 4`, and `2 | 4`.
 If `E` has a `comparable` bound, `~E[]` and `~int[][]` are disjoint. Their
 match would require `E` to be `int[]`, a slice type. Pointers to slices and
 Go interface types can still satisfy `comparable`.
+Matching two candidate types can also settle a previously unknown field type.
+If matching the pointer fields forces a slice type into a field stored by
+value, the resulting record cannot satisfy `comparable`.
 Imported generic Go `comparable` constraints
 follow the same declaration-order rule for parameters compared by value,
 including dependencies in terms removed by an outer intersection.

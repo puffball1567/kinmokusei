@@ -11,6 +11,9 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Recheck `comparable` after matching generic constraint terms. Exclude
+  candidates whose shared substitutions force a non-comparable field.
+
 - Use explicit source and imported Go `comparable` bounds to rule out
   intersection candidates that always require a non-comparable type.
 

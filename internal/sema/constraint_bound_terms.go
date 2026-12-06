@@ -18,7 +18,7 @@ func (bindings *constraintTypeBindings) conflictingBounds() bool {
 		if bound.requiresComparable && bindings.provablyNonComparable(value, map[*gotypes.Named]bool{}) {
 			return true
 		}
-		if bound.terms != nil && !bound.mayOverlap([]*gotypes.Term{gotypes.NewTerm(false, value)}, bindings) {
+		if bound.terms != nil && !bound.mayOverlap([]*gotypes.Term{gotypes.NewTerm(false, value)}, bindings, bound.requiresComparable) {
 			return true
 		}
 	}
@@ -43,13 +43,13 @@ func (bound constraintBoundTerms) empty() bool {
 	return bound.terms != nil && len(bound.terms) == 0
 }
 
-func (bound constraintBoundTerms) mayOverlap(other []*gotypes.Term, bindings *constraintTypeBindings) bool {
+func (bound constraintBoundTerms) mayOverlap(other []*gotypes.Term, bindings *constraintTypeBindings, requiresComparable bool) bool {
 	for _, left := range bound.terms {
 		for _, right := range other {
 			checkpoint := len(bindings.parameters)
-			distinct := bindings.termsProvablyDistinct(left, right)
+			possible := bindings.matchBoundTerms(left, right, requiresComparable)
 			bindings.restore(checkpoint)
-			if !distinct {
+			if possible {
 				return true
 			}
 		}
@@ -144,7 +144,7 @@ func intersectConstraintBounds(bounds []constraintBoundTerms, bindings *constrai
 			continue
 		}
 		for _, other := range symbolic {
-			if !bound.mayOverlap(other, bindings) {
+			if !bound.mayOverlap(other, bindings, requiresComparable) {
 				return constraintBoundTerms{terms: []*gotypes.Term{}}
 			}
 		}
@@ -157,7 +157,7 @@ func intersectConstraintBounds(bounds []constraintBoundTerms, bindings *constrai
 	if fixed != nil {
 		result = constraintBoundTerms{terms: fixed}
 		for _, bound := range symbolic {
-			if !result.mayOverlap(bound, bindings) {
+			if !result.mayOverlap(bound, bindings, requiresComparable) {
 				return constraintBoundTerms{terms: []*gotypes.Term{}}
 			}
 		}
@@ -167,7 +167,7 @@ func intersectConstraintBounds(bounds []constraintBoundTerms, bindings *constrai
 	// large product of alternatives cannot delay the checker indefinitely.
 	const maxJointTermAttempts = 4096
 	attempts := maxJointTermAttempts
-	if len(symbolic) > 2 && !bindings.mayChooseCommonTerm(nil, symbolic, &attempts) {
+	if len(symbolic) > 2 && !bindings.mayChooseCommonTerm(nil, symbolic, requiresComparable, &attempts) {
 		return constraintBoundTerms{terms: []*gotypes.Term{}}
 	}
 	result.requiresComparable = requiresComparable
@@ -211,7 +211,21 @@ func (bindings *constraintTypeBindings) provablyNonComparable(value gotypes.Type
 	return false
 }
 
-func (bindings *constraintTypeBindings) mayChooseCommonTerm(shared *gotypes.Term, sets [][]*gotypes.Term, attempts *int) bool {
+// Check comparability after recording this match's equations. A pointer
+// target can fix a type parameter that also appears in a field stored by value.
+// The caller restores the bindings before considering another alternative.
+func (bindings *constraintTypeBindings) matchBoundTerms(left, right *gotypes.Term, requiresComparable bool) bool {
+	if bindings.termsProvablyDistinct(left, right) {
+		return false
+	}
+	if !requiresComparable {
+		return true
+	}
+	active := map[*gotypes.Named]bool{}
+	return !bindings.provablyNonComparable(left.Type(), active) && !bindings.provablyNonComparable(right.Type(), active)
+}
+
+func (bindings *constraintTypeBindings) mayChooseCommonTerm(shared *gotypes.Term, sets [][]*gotypes.Term, requiresComparable bool, attempts *int) bool {
 	if len(sets) == 0 {
 		return true
 	}
@@ -221,7 +235,7 @@ func (bindings *constraintTypeBindings) mayChooseCommonTerm(shared *gotypes.Term
 		}
 		*attempts -= 1
 		checkpoint := len(bindings.parameters)
-		if shared != nil && bindings.termsProvablyDistinct(shared, term) {
+		if shared != nil && !bindings.matchBoundTerms(shared, term, requiresComparable) {
 			bindings.restore(checkpoint)
 			continue
 		}
@@ -231,7 +245,7 @@ func (bindings *constraintTypeBindings) mayChooseCommonTerm(shared *gotypes.Term
 		if next == nil || next.Tilde() && !term.Tilde() {
 			next = term
 		}
-		possible := bindings.mayChooseCommonTerm(next, sets[1:], attempts)
+		possible := bindings.mayChooseCommonTerm(next, sets[1:], requiresComparable, attempts)
 		bindings.restore(checkpoint)
 		if possible {
 			return true
