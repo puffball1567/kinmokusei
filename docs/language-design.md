@@ -487,6 +487,10 @@ also fixed. Given `constraint Pair<T> = ~[2]T` and
 `constraint Triple<U> = ~[3]U`, `Pair<T>` and `Triple<U>` are disjoint
 because array length is independent of `T` and `U`. For `Pair<T>` and
 `Pair<int>`, a match remains possible until `T` is known.
+When several parameters must share one type, the checker looks for one
+substitution that satisfies all of their bounds. For example, arrays with
+allowed lengths `2 | 3`, `3 | 4`, and `2 | 4` overlap in pairs but have no
+length common to all three.
 A reference such as `IntSlice<T>` receives a diagnostic when the overlap
 depends on the unresolved parameter. A deferred intersection
 with `comparable` can keep free parameters if its terms can be checked for

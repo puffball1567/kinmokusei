@@ -11,6 +11,10 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Check generic bounds together when an intersection requires several
+  parameters to share one type. Keep alternatives that can satisfy all
+  bounds under the same substitution.
+
 - Rule out impossible intersections using the structure of generic bounds
   even when some arguments are unresolved, such as arrays with different
   lengths or records whose repeated type parameters cannot match.

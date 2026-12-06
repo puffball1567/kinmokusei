@@ -9,7 +9,7 @@ func constraintTermsProvablyDisjoint(left, right *gotypes.Term) bool {
 	return bindings.termsProvablyDistinct(left, right) || bindings.conflictingBounds()
 }
 
-func (bindings constraintTypeBindings) termsProvablyDistinct(left, right *gotypes.Term) bool {
+func (bindings *constraintTypeBindings) termsProvablyDistinct(left, right *gotypes.Term) bool {
 	a, b := gotypes.Unalias(left.Type()), gotypes.Unalias(right.Type())
 	if _, ok := a.(*gotypes.TypeParam); ok {
 		return false
@@ -30,9 +30,12 @@ func (bindings constraintTypeBindings) termsProvablyDistinct(left, right *gotype
 
 // Each candidate pair gets its own bindings. All corresponding components
 // must admit the same substitution for the two types to be identical.
-type constraintTypeBindings map[*gotypes.TypeParam]gotypes.Type
+type constraintTypeBindings struct {
+	values     map[*gotypes.TypeParam]gotypes.Type
+	parameters []*gotypes.TypeParam
+}
 
-func (bindings constraintTypeBindings) provablyDistinct(left, right gotypes.Type) bool {
+func (bindings *constraintTypeBindings) provablyDistinct(left, right gotypes.Type) bool {
 	left, right = bindings.resolve(left), bindings.resolve(right)
 	if left == right {
 		return false
@@ -108,29 +111,42 @@ func (bindings constraintTypeBindings) provablyDistinct(left, right gotypes.Type
 	}
 }
 
-func (bindings constraintTypeBindings) resolve(value gotypes.Type) gotypes.Type {
+func (bindings *constraintTypeBindings) resolve(value gotypes.Type) gotypes.Type {
 	value = gotypes.Unalias(value)
 	for {
 		parameter, ok := value.(*gotypes.TypeParam)
-		if !ok || bindings[parameter] == nil {
+		if !ok || bindings.values[parameter] == nil {
 			return value
 		}
-		value = bindings[parameter]
+		value = bindings.values[parameter]
 	}
 }
 
-func (bindings constraintTypeBindings) bind(parameter *gotypes.TypeParam, value gotypes.Type) bool {
+func (bindings *constraintTypeBindings) bind(parameter *gotypes.TypeParam, value gotypes.Type) bool {
 	if bindings.parameterOccurs(parameter, value, map[gotypes.Type]bool{}) {
 		return false
 	}
-	bindings[parameter] = value
+	if bindings.values == nil {
+		bindings.values = map[*gotypes.TypeParam]gotypes.Type{}
+	}
+	// resolve finds unbound parameters before bind is called, so undoing
+	// speculative matches only needs to remove entries added after a checkpoint.
+	bindings.values[parameter] = value
+	bindings.parameters = append(bindings.parameters, parameter)
 	return true
+}
+
+func (bindings *constraintTypeBindings) restore(checkpoint int) {
+	for _, parameter := range bindings.parameters[checkpoint:] {
+		delete(bindings.values, parameter)
+	}
+	bindings.parameters = bindings.parameters[:checkpoint]
 }
 
 // A finite type cannot be identical to a type that contains it as a proper
 // component of its identity. Named types can have recursive underlyings, but
 // their identity includes only the declaration and the type arguments.
-func (bindings constraintTypeBindings) parameterOccurs(parameter *gotypes.TypeParam, value gotypes.Type, seen map[gotypes.Type]bool) bool {
+func (bindings *constraintTypeBindings) parameterOccurs(parameter *gotypes.TypeParam, value gotypes.Type, seen map[gotypes.Type]bool) bool {
 	value = bindings.resolve(value)
 	if seen[value] {
 		return false
@@ -175,7 +191,7 @@ func (bindings constraintTypeBindings) parameterOccurs(parameter *gotypes.TypePa
 	return false
 }
 
-func (bindings constraintTypeBindings) tuplesProvablyDistinct(left, right *gotypes.Tuple) bool {
+func (bindings *constraintTypeBindings) tuplesProvablyDistinct(left, right *gotypes.Tuple) bool {
 	if left.Len() != right.Len() {
 		return true
 	}

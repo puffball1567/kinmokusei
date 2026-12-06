@@ -67,6 +67,11 @@ func TestParameterConstraintDisjointIntersections(t *testing.T) {
 		{"a shared union alternative keeps symbolic overlap possible", `constraint A<T>=~[2]T|~T[];constraint B<T>=~[3]T|~T[];constraint C<E,F>=~E[]&~F[];function keep<T,U,E extends A<T>,F extends B<U>,S extends C<E,F>>(x:S):S{return x;}`, "type-set overlap still depends on unresolved type arguments"},
 		{"a symbolic bound may match a fixed union through any alternative", `constraint A<T>=~[2]T|~[3]T;constraint B=~[3]int|~[4]int;constraint C<E,F>=~E[]&~F[];function keep<T,E extends A<T>,F extends B,S extends C<E,F>>(x:S):S{return x;}`, "type-set overlap still depends on unresolved type arguments"},
 		{"exact unions must agree across three parameters", `type A=distinct int;type B=distinct int;type C=distinct int;constraint AB=A|B;constraint BC=B|C;constraint AC=A|C;constraint X<E extends AB,F extends BC,G extends AC,H>=~{a:E,b:F,c:G}&~{a:H,b:H,c:H};`, "no common types"},
+		{"symbolic union pairs can overlap without a shared type", `constraint AB<T>=~[2]T|~[3]T;constraint BC<T>=~[3]T|~[4]T;constraint AC<T>=~[2]T|~[4]T;constraint X<T,E extends AB<T>,F extends BC<T>,G extends AC<T>,H>=~{a:E,b:F,c:G}&~{a:H,b:H,c:H};`, "no common types"},
+		{"symbolic bindings must agree across three bounds", `constraint Shape<A,B>=~{X:A,Y:B};constraint X<T,U,V,E extends Shape<T,int>,F extends Shape<bstring,U>,G extends Shape<V,V>,H>=~{a:E,b:F,c:G}&~{a:H,b:H,c:H};`, "no common types"},
+		{"a bound respects equations from the original candidate pair", `constraint Pair<T>=~[2]T;constraint X<T,E extends Pair<T>>=~{X:E,Y:T}&~{X:[2]int,Y:bstring};`, "no common types"},
+		{"another symbolic alternative can satisfy all three bounds", `constraint A<T>=~[2]T|~[3]T;constraint B<T>=~[3]T|~[4]T;constraint X<E,F,G,H>=~{a:E,b:F,c:G}&~{a:H,b:H,c:H};function keep<T,E extends A<T>,F extends A<T>,G extends B<T>,H,S extends X<E,F,G,H>>(x:S):S{return x;}`, "type-set overlap still depends on unresolved type arguments"},
+		{"a bound can agree with equations from the original candidate pair", `constraint Pair<T>=~[2]T;constraint X<E,T>=~{X:E,Y:T}&~{X:[2]int,Y:int};function keep<T,E extends Pair<T>,S extends X<E,T>>(x:S):S{return x;}`, "type-set overlap still depends on unresolved type arguments"},
 		{"empty direction", `constraint C<E>=~GoSendChannel<E>&~GoReceiveChannel<E>;`, "no common types"},
 		{"excluded array", `constraint A<E>=~E[]|~[2]E;constraint C<E>=A<E>&~E[];function f<E,T extends C<E>>(xs:T):void{}function bad(xs:[2]int):void{f<int,[2]int>(xs);}`, "does not satisfy"},
 		{"dependent map keys", `constraint C<K extends comparable,E>=~Map<K,E>&~Map<int,E>;function drop<M extends C<int,string>>(m:M):void{delete(m,1);}`, ""},
@@ -81,6 +86,36 @@ func TestParameterConstraintDisjointIntersections(t *testing.T) {
 				t.Fatalf("diagnostics=%s want=%q", got, test.want)
 			}
 		})
+	}
+}
+
+func TestJointConstraintSearchRestoresBindingsAndKeepsUndecidedMatches(t *testing.T) {
+	t.Parallel()
+	any := gotypes.NewInterfaceType(nil, nil).Complete()
+	element := gotypes.NewTypeParam(gotypes.NewTypeName(0, nil, "E", nil), any)
+	array := func(length int64, elem gotypes.Type) *gotypes.Term {
+		return gotypes.NewTerm(true, gotypes.NewArray(elem, length))
+	}
+	i, s := gotypes.Typ[gotypes.Int], gotypes.Typ[gotypes.String]
+	sets := [][]*gotypes.Term{{array(2, element), array(3, element)}, {array(2, s), array(3, i)}, {array(3, i)}}
+	bindings := constraintTypeBindings{}
+	attempts := 100
+	if !bindings.mayChooseCommonTerm(nil, sets, &attempts) {
+		t.Fatal("the second alternative must remain available after the first one fails")
+	}
+	if len(bindings.values) != 0 || len(bindings.parameters) != 0 {
+		t.Fatal("the search must restore bindings after a successful match")
+	}
+	sets[2][0] = array(3, s)
+	if bindings.mayChooseCommonTerm(nil, sets, &attempts) {
+		t.Fatal("no alternative can match every restriction")
+	}
+	attempts = 2
+	if !bindings.mayChooseCommonTerm(nil, sets, &attempts) {
+		t.Fatal("running out of attempts must leave the match undecided")
+	}
+	if len(bindings.values) != 0 || len(bindings.parameters) != 0 {
+		t.Fatal("the search must restore bindings even when it runs out of attempts")
 	}
 }
 
