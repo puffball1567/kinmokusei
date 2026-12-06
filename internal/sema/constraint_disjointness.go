@@ -6,7 +6,7 @@ import gotypes "go/types"
 // function arity, and struct field identity. Unknown pairs remain conservative.
 func constraintTermsProvablyDisjoint(left, right *gotypes.Term) bool {
 	bindings := constraintTypeBindings{boundTerms: constraintBoundTermCache{}}
-	return bindings.termsProvablyDistinct(left, right) || bindings.boundTerms.conflictingBindings(&bindings, false)
+	return bindings.termsProvablyDistinct(left, right) || bindings.boundTerms.conflictingBindings(&bindings, true)
 }
 
 func (bindings *constraintTypeBindings) termsProvablyDistinct(left, right *gotypes.Term) bool {
