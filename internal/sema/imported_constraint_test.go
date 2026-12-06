@@ -34,6 +34,7 @@ type Two interface{Pair[int]}
 type IntSlice[E any] interface{~[]E;~[]int}
 type Lookup[K comparable,V any] interface{~map[K]V}
 type Checked interface{comparable}
+type ReferenceShape[A,B any] interface{~struct{Value A;Ref *B}}
 type CheckedChoice[E any] interface{ comparable; ~[2]E | ~*E }
 type NarrowChoice[E any] interface{ CheckedChoice[E]; ~*E }
 type CheckedPointer[E any] interface{ comparable; ~*E }
@@ -89,6 +90,7 @@ type Any = any
 		{"comparable rejects slice", `constraint Key=c.Checked; constraint Same=Key; function keep<T extends Same>(a:T):T{return a;} function bad(xs:int[]):int[]{return keep(xs);}`, "does not satisfy"},
 		{"comparable exception", `constraint Key=c.Checked; function keep<T extends Key>(a:T):T{return a;} function use(x:c.Any):c.Any{return keep<c.Any>(x);}`, ""},
 		{"imported comparable bound excludes slice element", `constraint X<E extends c.CheckedAlias>=c.Slice<E>&~int[][];`, "no common types"},
+		{"imported bounds force a noncomparable field after matching", `constraint X<T,U,E extends c.ReferenceShape<T,T>,F extends c.ReferenceShape<U,int[]>,H extends c.Checked>=~{A:E,B:F}&~{A:H,B:H};`, "no common types"},
 		{"Go interface remains a possible match for comparable", `constraint X<E>=c.Slice<E>&~c.Any[]; function keep<E extends c.Checked,S extends X<E>>(x:S):S{return x;}`, "type-set overlap still depends on unresolved type arguments"},
 		{"filter imported", `constraint A=c.Filtered; function double<T extends A>(x:T):T{return x*2;}`, ""},
 		{"filter source", `constraint A=c.Checked&c.Mixed; function double<T extends A>(x:T):T{return x*2;}`, ""},

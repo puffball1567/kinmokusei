@@ -79,6 +79,10 @@ func TestParameterConstraintDisjointIntersections(t *testing.T) {
 		{"an array element bound follows a substitution", `constraint Pair<T>=~[2]T;constraint X<T,E extends comparable,F extends Pair<T>>=~{X:E,Y:T}&~{X:F,Y:int[]};`, "no common types"},
 		{"pointer to slice still satisfies comparable", `alias Pointer=*int[];constraint X<E>=~E[]&~Pointer[];function keep<E extends comparable,S extends X<E>>(x:S):S{return x;}`, "type-set overlap still depends on unresolved type arguments"},
 		{"only noncomparable alternatives are excluded", `constraint Both<T>=~T[]|~[2]T;constraint X<E,F>=~E[]&~F[];function keep<T,E extends comparable,F extends Both<T>,S extends X<E,F>>(x:S):S{return x;}`, "type-set overlap still depends on unresolved type arguments"},
+		{"matching pointer fields can force a noncomparable value field", `constraint Shape<A,B>=~{Value:A,Ref:*B};constraint X<T,U,E extends Shape<T,T>,F extends Shape<U,int[]>,H extends comparable>=~{A:E,B:F}&~{A:H,B:H};`, "no common types"},
+		{"joint matches can force a noncomparable value field", `constraint Shape<A,B,C>=~{Value:A,First:*B,Second:*C};constraint X<T,U,V,W,Y,Z,E extends Shape<T,T,U>,F extends Shape<V,W,W>,G extends Shape<Y,Z,int[]>,H extends comparable>=~{A:E,B:F,C:G}&~{A:H,B:H,C:H};`, "no common types"},
+		{"a comparable alternative can survive a rejected match", `constraint Shape<A,B>=~{Value:A,Ref:*B};constraint Options<U>=~{Value:U,Ref:*int[]}|~{Value:U,Ref:*int};constraint X<E,F,H>=~{A:E,B:F}&~{A:H,B:H};function keep<T,U,E extends Shape<T,T>,F extends Options<U>,H extends comparable,S extends X<E,F,H>>(x:S):S{return x;}`, "type-set overlap still depends on unresolved type arguments"},
+		{"slice hidden behind a pointer is still comparable after a match", `constraint Shape<T>=~{Value:*T};constraint X<E,F,H>=~{A:E,B:F}&~{A:H,B:H};function keep<T,E extends Shape<T>,F extends Shape<int[]>,H extends comparable,S extends X<E,F,H>>(x:S):S{return x;}`, "type-set overlap still depends on unresolved type arguments"},
 		{"empty direction", `constraint C<E>=~GoSendChannel<E>&~GoReceiveChannel<E>;`, "no common types"},
 		{"excluded array", `constraint A<E>=~E[]|~[2]E;constraint C<E>=A<E>&~E[];function f<E,T extends C<E>>(xs:T):void{}function bad(xs:[2]int):void{f<int,[2]int>(xs);}`, "does not satisfy"},
 		{"dependent map keys", `constraint C<K extends comparable,E>=~Map<K,E>&~Map<int,E>;function drop<M extends C<int,string>>(m:M):void{delete(m,1);}`, ""},
@@ -107,18 +111,18 @@ func TestJointConstraintSearchRestoresBindingsAndKeepsUndecidedMatches(t *testin
 	sets := [][]*gotypes.Term{{array(2, element), array(3, element)}, {array(2, s), array(3, i)}, {array(3, i)}}
 	bindings := constraintTypeBindings{}
 	attempts := 100
-	if !bindings.mayChooseCommonTerm(nil, sets, &attempts) {
+	if !bindings.mayChooseCommonTerm(nil, sets, false, &attempts) {
 		t.Fatal("the second alternative must remain available after the first one fails")
 	}
 	if len(bindings.values) != 0 || len(bindings.parameters) != 0 {
 		t.Fatal("the search must restore bindings after a successful match")
 	}
 	sets[2][0] = array(3, s)
-	if bindings.mayChooseCommonTerm(nil, sets, &attempts) {
+	if bindings.mayChooseCommonTerm(nil, sets, false, &attempts) {
 		t.Fatal("no alternative can match every restriction")
 	}
 	attempts = 2
-	if !bindings.mayChooseCommonTerm(nil, sets, &attempts) {
+	if !bindings.mayChooseCommonTerm(nil, sets, false, &attempts) {
 		t.Fatal("running out of attempts must leave the match undecided")
 	}
 	if len(bindings.values) != 0 || len(bindings.parameters) != 0 {
