@@ -500,6 +500,10 @@ The checker also uses the substitutions found while matching candidates. For
 example, matching `{Value: T, Ref: *T}` against `{Value: U, Ref: *int[]}`
 forces `T` and `U` to be `int[]`. The shared record cannot satisfy
 `comparable` because `Value` stores a slice by value.
+The checker also checks the newly linked parameters against their own fixed
+type sets and explicit `comparable` bounds. For example, matching
+`{Value: T}` with `{Value: bstring}` forces `T` to be `bstring`, which
+is impossible if `T` is constrained to `~int`.
 A reference such as `IntSlice<T>` receives a diagnostic when the overlap
 depends on the unresolved parameter. A deferred intersection
 with `comparable` can keep free parameters if its terms can be checked for
