@@ -11,6 +11,9 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Check fixed type sets and explicit `comparable` bounds on type parameters
+  resolved while matching nested terms in constraint intersections.
+
 - Recheck `comparable` after matching generic constraint terms. Exclude
   candidates whose shared substitutions force a non-comparable field.
 

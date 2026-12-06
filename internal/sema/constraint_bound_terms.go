@@ -2,11 +2,10 @@ package sema
 
 import gotypes "go/types"
 
-func (bindings *constraintTypeBindings) conflictingBounds() bool {
-	cache := constraintBoundTermCache{}
+func (cache constraintBoundTermCache) conflictingBindings(bindings *constraintTypeBindings, fixedOnly bool) bool {
 	groups := map[*gotypes.TypeParam][]constraintBoundTerms{}
 	for _, parameter := range bindings.parameters {
-		bound := cache.collect(parameter.Constraint())
+		bound := cache.parameterBound(parameter, fixedOnly)
 		if bound.terms == nil && !bound.requiresComparable {
 			continue
 		}
@@ -23,7 +22,7 @@ func (bindings *constraintTypeBindings) conflictingBounds() bool {
 		}
 	}
 	for parameter, bounds := range groups {
-		if intersectConstraintBounds(append(bounds, cache.collect(parameter.Constraint())), bindings).empty() {
+		if intersectConstraintBounds(append(bounds, cache.parameterBound(parameter, fixedOnly)), bindings).empty() {
 			return true
 		}
 	}
@@ -58,6 +57,14 @@ func (bound constraintBoundTerms) mayOverlap(other []*gotypes.Term, bindings *co
 }
 
 type constraintBoundTermCache map[gotypes.Type]constraintBoundTerms
+
+func (cache constraintBoundTermCache) parameterBound(parameter *gotypes.TypeParam, fixedOnly bool) constraintBoundTerms {
+	bound := cache.collect(parameter.Constraint())
+	if fixedOnly && bound.symbolic {
+		return constraintBoundTerms{requiresComparable: bound.requiresComparable}
+	}
+	return bound
+}
 
 func (cache constraintBoundTermCache) collect(value gotypes.Type) constraintBoundTerms {
 	value = gotypes.Unalias(value)
@@ -211,18 +218,27 @@ func (bindings *constraintTypeBindings) provablyNonComparable(value gotypes.Type
 	return false
 }
 
-// Check comparability after recording this match's equations. A pointer
-// target can fix a type parameter that also appears in a field stored by value.
-// The caller restores the bindings before considering another alternative.
+// Check the match while its equations are still installed. The caller
+// restores the bindings before considering another alternative.
 func (bindings *constraintTypeBindings) matchBoundTerms(left, right *gotypes.Term, requiresComparable bool) bool {
+	checkpoint := len(bindings.parameters)
 	if bindings.termsProvablyDistinct(left, right) {
 		return false
 	}
-	if !requiresComparable {
+	if requiresComparable {
+		active := map[*gotypes.Named]bool{}
+		if bindings.provablyNonComparable(left.Type(), active) || bindings.provablyNonComparable(right.Type(), active) {
+			return false
+		}
+	}
+	if bindings.boundTerms == nil || len(bindings.parameters) == checkpoint {
 		return true
 	}
-	active := map[*gotypes.Named]bool{}
-	return !bindings.provablyNonComparable(left.Type(), active) && !bindings.provablyNonComparable(right.Type(), active)
+	// Check fixed bounds and explicit comparability in one follow-up pass.
+	// Share the current equations and keep further matches structural so
+	// dependent bounds cannot cause recursive proof searches.
+	structural := constraintTypeBindings{values: bindings.values, parameters: bindings.parameters}
+	return !bindings.boundTerms.conflictingBindings(&structural, true)
 }
 
 func (bindings *constraintTypeBindings) mayChooseCommonTerm(shared *gotypes.Term, sets [][]*gotypes.Term, requiresComparable bool, attempts *int) bool {
