@@ -7,7 +7,7 @@ func (bindings *constraintTypeBindings) conflictingBounds() bool {
 	groups := map[*gotypes.TypeParam][]constraintBoundTerms{}
 	for _, parameter := range bindings.parameters {
 		bound := cache.collect(parameter.Constraint())
-		if bound.terms == nil {
+		if bound.terms == nil && !bound.requiresComparable {
 			continue
 		}
 		value := bindings.resolve(parameter)
@@ -15,7 +15,10 @@ func (bindings *constraintTypeBindings) conflictingBounds() bool {
 			groups[other] = append(groups[other], bound)
 			continue
 		}
-		if !bound.mayOverlap([]*gotypes.Term{gotypes.NewTerm(false, value)}, bindings) {
+		if bound.requiresComparable && bindings.provablyNonComparable(value, map[*gotypes.Named]bool{}) {
+			return true
+		}
+		if bound.terms != nil && !bound.mayOverlap([]*gotypes.Term{gotypes.NewTerm(false, value)}, bindings) {
 			return true
 		}
 	}
@@ -31,8 +34,9 @@ func (bindings *constraintTypeBindings) conflictingBounds() bool {
 // comparable restrictions can narrow them further. Nil terms mean unknown or
 // unrestricted. A non-nil empty list proves that no type can satisfy the bound.
 type constraintBoundTerms struct {
-	terms    []*gotypes.Term
-	symbolic bool
+	terms              []*gotypes.Term
+	symbolic           bool
+	requiresComparable bool
 }
 
 func (bound constraintBoundTerms) empty() bool {
@@ -67,6 +71,9 @@ func (cache constraintBoundTermCache) collect(value gotypes.Type) constraintBoun
 }
 
 func (cache constraintBoundTermCache) embeddedTerms(value gotypes.Type) constraintBoundTerms {
+	if value == gotypes.Universe.Lookup("comparable").Type() {
+		return constraintBoundTerms{requiresComparable: true}
+	}
 	switch typed := value.(type) {
 	case nil, *gotypes.TypeParam:
 		return constraintBoundTerms{}
@@ -112,12 +119,22 @@ func (cache constraintBoundTermCache) embeddedTerms(value gotypes.Type) constrai
 // Intersect closed sets exactly. Check symbolic restrictions together, then
 // return an upper bound whenever a common substitution remains possible.
 func intersectConstraintBounds(bounds []constraintBoundTerms, bindings *constraintTypeBindings) constraintBoundTerms {
+	requiresComparable := false
+	for _, bound := range bounds {
+		requiresComparable = requiresComparable || bound.requiresComparable
+	}
 	var fixed []*gotypes.Term
 	var symbolic [][]*gotypes.Term
 	var smallest constraintBoundTerms
 	for _, bound := range bounds {
 		if bound.terms == nil {
 			continue
+		}
+		if requiresComparable {
+			bound.terms = bindings.possiblyComparableTerms(bound.terms)
+			if len(bound.terms) == 0 {
+				return bound
+			}
 		}
 		if !bound.symbolic {
 			fixed = intersectFixedConstraintTerms(fixed, bound.terms)
@@ -153,7 +170,45 @@ func intersectConstraintBounds(bounds []constraintBoundTerms, bindings *constrai
 	if len(symbolic) > 2 && !bindings.mayChooseCommonTerm(nil, symbolic, &attempts) {
 		return constraintBoundTerms{terms: []*gotypes.Term{}}
 	}
+	result.requiresComparable = requiresComparable
 	return result
+}
+
+func (bindings *constraintTypeBindings) possiblyComparableTerms(terms []*gotypes.Term) []*gotypes.Term {
+	kept := make([]*gotypes.Term, 0, len(terms))
+	for _, term := range terms {
+		if !bindings.provablyNonComparable(term.Type(), map[*gotypes.Named]bool{}) {
+			kept = append(kept, term)
+		}
+	}
+	return kept
+}
+
+// Use only storage that is non-comparable under every remaining substitution.
+// Go allows ordinary interfaces and otherwise comparable arrays and structs
+// containing interfaces to satisfy comparable.
+func (bindings *constraintTypeBindings) provablyNonComparable(value gotypes.Type, active map[*gotypes.Named]bool) bool {
+	switch value := bindings.resolve(value).(type) {
+	case *gotypes.Slice, *gotypes.Map, *gotypes.Signature:
+		return true
+	case *gotypes.Array:
+		return bindings.provablyNonComparable(value.Elem(), active)
+	case *gotypes.Struct:
+		for i := 0; i < value.NumFields(); i++ {
+			if bindings.provablyNonComparable(value.Field(i).Type(), active) {
+				return true
+			}
+		}
+	case *gotypes.Named:
+		origin := value.Origin()
+		if active[origin] || origin.Underlying() == nil {
+			return false
+		}
+		active[origin] = true
+		defer delete(active, origin)
+		return bindings.provablyNonComparable(value.Underlying(), active)
+	}
+	return false
 }
 
 func (bindings *constraintTypeBindings) mayChooseCommonTerm(shared *gotypes.Term, sets [][]*gotypes.Term, attempts *int) bool {

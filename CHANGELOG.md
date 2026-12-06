@@ -11,6 +11,9 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Use explicit source and imported Go `comparable` bounds to rule out
+  intersection candidates that always require a non-comparable type.
+
 - Check generic bounds together when an intersection requires several
   parameters to share one type. Keep alternatives that can satisfy all
   bounds under the same substitution.

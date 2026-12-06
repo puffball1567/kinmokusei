@@ -88,6 +88,8 @@ type Any = any
 		{"imported dependent operand with shared arguments and indirection", `constraint Both<E,F>=c.SharedPointer<E,E>&~*F; function same<P extends Both<E,E>,E>(a:P,b:P):boolean{return a===b;}`, ""},
 		{"comparable rejects slice", `constraint Key=c.Checked; constraint Same=Key; function keep<T extends Same>(a:T):T{return a;} function bad(xs:int[]):int[]{return keep(xs);}`, "does not satisfy"},
 		{"comparable exception", `constraint Key=c.Checked; function keep<T extends Key>(a:T):T{return a;} function use(x:c.Any):c.Any{return keep<c.Any>(x);}`, ""},
+		{"imported comparable bound excludes slice element", `constraint X<E extends c.CheckedAlias>=c.Slice<E>&~int[][];`, "no common types"},
+		{"Go interface remains a possible match for comparable", `constraint X<E>=c.Slice<E>&~c.Any[]; function keep<E extends c.Checked,S extends X<E>>(x:S):S{return x;}`, "type-set overlap still depends on unresolved type arguments"},
 		{"filter imported", `constraint A=c.Filtered; function double<T extends A>(x:T):T{return x*2;}`, ""},
 		{"filter source", `constraint A=c.Checked&c.Mixed; function double<T extends A>(x:T):T{return x*2;}`, ""},
 		{"empty comparable", `constraint A=c.Empty;`, "no common types"},
