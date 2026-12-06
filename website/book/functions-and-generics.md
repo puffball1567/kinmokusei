@@ -452,7 +452,9 @@ Fixed bounds can also rule out a match. For example, the slices
 and `F` to `~[3]int`. Two different defined types constrained by their exact
 names remain distinct even when both have `int` as their underlying type.
 This also works with concrete arguments to generic bounds, such as `Pair<int>`
-and `Pair<bstring>` for `constraint Pair<T> = ~[2]T`.
+and `Pair<bstring>` for `constraint Pair<T> = ~[2]T`. If `E` is constrained
+by `Pair<T>` and `F` by `Triple<U>` with `constraint Triple<U> = ~[3]U`,
+`E[]` and `F[]` are disjoint even before `T` and `U` are known.
 Imported generic Go `comparable` constraints
 follow the same declaration-order rule for parameters compared by value,
 including dependencies in terms removed by an outer intersection.

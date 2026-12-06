@@ -11,6 +11,10 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Rule out impossible intersections using the structure of generic bounds
+  even when some arguments are unresolved, such as arrays with different
+  lengths or records whose repeated type parameters cannot match.
+
 - Use generic bounds specialized with concrete type arguments to rule out
   impossible constraint intersections, including imported Go bounds and
   source intersections resolved by specialization.

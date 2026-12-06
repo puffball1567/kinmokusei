@@ -5,6 +5,11 @@ import gotypes "go/types"
 // Prove only mismatches that survive substitution, such as array lengths,
 // function arity, and struct field identity. Unknown pairs remain conservative.
 func constraintTermsProvablyDisjoint(left, right *gotypes.Term) bool {
+	bindings := constraintTypeBindings{}
+	return bindings.termsProvablyDistinct(left, right) || bindings.conflictingBounds()
+}
+
+func (bindings constraintTypeBindings) termsProvablyDistinct(left, right *gotypes.Term) bool {
 	a, b := gotypes.Unalias(left.Type()), gotypes.Unalias(right.Type())
 	if _, ok := a.(*gotypes.TypeParam); ok {
 		return false
@@ -13,10 +18,14 @@ func constraintTermsProvablyDisjoint(left, right *gotypes.Term) bool {
 		return false
 	}
 	if left.Tilde() || right.Tilde() {
+		for _, value := range []gotypes.Type{a, b} {
+			if named, ok := value.(*gotypes.Named); ok && named.Origin().Underlying() == nil {
+				return false
+			}
+		}
 		a, b = a.Underlying(), b.Underlying()
 	}
-	bindings := constraintTypeBindings{}
-	return bindings.provablyDistinct(a, b) || bindings.conflictingFixedBounds()
+	return bindings.provablyDistinct(a, b)
 }
 
 // Each candidate pair gets its own bindings. All corresponding components
