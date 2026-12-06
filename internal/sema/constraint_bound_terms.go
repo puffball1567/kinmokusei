@@ -2,10 +2,10 @@ package sema
 
 import gotypes "go/types"
 
-func (bindings constraintTypeBindings) conflictingBounds() bool {
+func (bindings *constraintTypeBindings) conflictingBounds() bool {
 	cache := constraintBoundTermCache{}
 	groups := map[*gotypes.TypeParam][]constraintBoundTerms{}
-	for parameter := range bindings {
+	for _, parameter := range bindings.parameters {
 		bound := cache.collect(parameter.Constraint())
 		if bound.terms == nil {
 			continue
@@ -15,12 +15,12 @@ func (bindings constraintTypeBindings) conflictingBounds() bool {
 			groups[other] = append(groups[other], bound)
 			continue
 		}
-		if !bound.mayOverlap([]*gotypes.Term{gotypes.NewTerm(false, value)}) {
+		if !bound.mayOverlap([]*gotypes.Term{gotypes.NewTerm(false, value)}, bindings) {
 			return true
 		}
 	}
 	for parameter, bounds := range groups {
-		if intersectConstraintBounds(append(bounds, cache.collect(parameter.Constraint()))).empty() {
+		if intersectConstraintBounds(append(bounds, cache.collect(parameter.Constraint())), bindings).empty() {
 			return true
 		}
 	}
@@ -39,12 +39,13 @@ func (bound constraintBoundTerms) empty() bool {
 	return bound.terms != nil && len(bound.terms) == 0
 }
 
-func (bound constraintBoundTerms) mayOverlap(other []*gotypes.Term) bool {
+func (bound constraintBoundTerms) mayOverlap(other []*gotypes.Term, bindings *constraintTypeBindings) bool {
 	for _, left := range bound.terms {
 		for _, right := range other {
-			// Do not consult the bounds of parameters nested in these terms.
-			// Each comparison solves only the structural identity equations.
-			if !(constraintTypeBindings{}).termsProvablyDistinct(left, right) {
+			checkpoint := len(bindings.parameters)
+			distinct := bindings.termsProvablyDistinct(left, right)
+			bindings.restore(checkpoint)
+			if !distinct {
 				return true
 			}
 		}
@@ -83,7 +84,7 @@ func (cache constraintBoundTermCache) embeddedTerms(value gotypes.Type) constrai
 		for i := 0; i < typed.NumEmbeddeds(); i++ {
 			bounds = append(bounds, cache.collect(typed.EmbeddedType(i)))
 		}
-		return intersectConstraintBounds(bounds)
+		return intersectConstraintBounds(bounds, &constraintTypeBindings{})
 	case *gotypes.Union:
 		bound := constraintBoundTerms{terms: make([]*gotypes.Term, 0, typed.Len())}
 		for i := 0; i < typed.Len(); i++ {
@@ -108,12 +109,11 @@ func (cache constraintBoundTermCache) embeddedTerms(value gotypes.Type) constrai
 	}
 }
 
-// Intersect closed sets exactly, then look for any incompatible pair of
-// symbolic and closed restrictions. If a symbolic match remains possible,
-// return an upper bound instead of committing to a substitution.
-func intersectConstraintBounds(bounds []constraintBoundTerms) constraintBoundTerms {
+// Intersect closed sets exactly. Check symbolic restrictions together, then
+// return an upper bound whenever a common substitution remains possible.
+func intersectConstraintBounds(bounds []constraintBoundTerms, bindings *constraintTypeBindings) constraintBoundTerms {
 	var fixed []*gotypes.Term
-	var symbolic []constraintBoundTerms
+	var symbolic [][]*gotypes.Term
 	var smallest constraintBoundTerms
 	for _, bound := range bounds {
 		if bound.terms == nil {
@@ -127,24 +127,62 @@ func intersectConstraintBounds(bounds []constraintBoundTerms) constraintBoundTer
 			continue
 		}
 		for _, other := range symbolic {
-			if !bound.mayOverlap(other.terms) {
+			if !bound.mayOverlap(other, bindings) {
 				return constraintBoundTerms{terms: []*gotypes.Term{}}
 			}
 		}
-		symbolic = append(symbolic, bound)
+		symbolic = append(symbolic, bound.terms)
 		if smallest.terms == nil || len(bound.terms) < len(smallest.terms) {
 			smallest = bound
 		}
 	}
-	if fixed == nil {
-		return smallest
+	result := smallest
+	if fixed != nil {
+		result = constraintBoundTerms{terms: fixed}
+		for _, bound := range symbolic {
+			if !result.mayOverlap(bound, bindings) {
+				return constraintBoundTerms{terms: []*gotypes.Term{}}
+			}
+		}
+		symbolic = append(symbolic, fixed)
 	}
-	for _, bound := range symbolic {
-		if !bound.mayOverlap(fixed) {
-			return constraintBoundTerms{terms: []*gotypes.Term{}}
+	// Pairwise checks are enough for two bounds. Limit joint search so a
+	// large product of alternatives cannot delay the checker indefinitely.
+	const maxJointTermAttempts = 4096
+	attempts := maxJointTermAttempts
+	if len(symbolic) > 2 && !bindings.mayChooseCommonTerm(nil, symbolic, &attempts) {
+		return constraintBoundTerms{terms: []*gotypes.Term{}}
+	}
+	return result
+}
+
+func (bindings *constraintTypeBindings) mayChooseCommonTerm(shared *gotypes.Term, sets [][]*gotypes.Term, attempts *int) bool {
+	if len(sets) == 0 {
+		return true
+	}
+	for _, term := range sets[0] {
+		if *attempts == 0 {
+			return true // A remaining match is undecided.
+		}
+		*attempts -= 1
+		checkpoint := len(bindings.parameters)
+		if shared != nil && bindings.termsProvablyDistinct(shared, term) {
+			bindings.restore(checkpoint)
+			continue
+		}
+		// Keep the exact type once one is required. Later exact terms
+		// must agree on its identity as well as its underlying type.
+		next := shared
+		if next == nil || next.Tilde() && !term.Tilde() {
+			next = term
+		}
+		possible := bindings.mayChooseCommonTerm(next, sets[1:], attempts)
+		bindings.restore(checkpoint)
+		if possible {
+			return true
 		}
 	}
-	return constraintBoundTerms{terms: fixed}
+	return false
 }
 
 func intersectFixedConstraintTerms(left, right []*gotypes.Term) []*gotypes.Term {

@@ -51,6 +51,11 @@ constraint Three = ~[3]int;
 constraint ArrayPair<T> = ~[2]T;
 constraint ArrayTriple<T> = ~[3]T;
 constraint IntPair<T> = ArrayPair<T> & ~[2]int;
+constraint TwoOrThree<T> = ~[2]T | ~[3]T;
+constraint ThreeOrFour<T> = ~[3]T | ~[4]T;
+constraint TwoOrFour<T> = ~[2]T | ~[4]T;
+constraint ThreeFields<E,F,G> = ~{A:E,B:F,C:G} | int;
+constraint SameFieldType<E,F,G,H> = ThreeFields<E,F,G> & ThreeFields<H,H,H>;
 function twice<T extends Public>(x:T):T{return x*2;}
 function keep<T extends Reused>(x:T):T{return x;}
 function exact<T extends Exact>(x:T):T{return x+1;}
@@ -73,6 +78,7 @@ function DoubleByExactTypes<E extends LeftCodes,F extends RightCodes,S extends S
 function DoubleByArrayLengths<E extends Two,F extends Three,S extends Stable<E,F>>(x:S):S{return x*2;}
 function DoubleBySpecializedArrays<E extends IntPair<int>,F extends ArrayPair<bstring>,S extends Stable<E,F>>(x:S):S{return x*2;}
 function DoubleBySymbolicArrays<T,U,E extends ArrayPair<T>,F extends ArrayTriple<U>,S extends Stable<E,F>>(x:S):S{return x*2;}
+function DoubleByThreeBounds<T,E extends TwoOrThree<T>,F extends ThreeOrFour<T>,G extends TwoOrFour<T>,H,S extends SameFieldType<E,F,G,H>>(x:S):S{return x*2;}
 function DoubleWithFixedBounds(x:int):int{return DoubleByExactTypes<LeftCode,RightCode,int>(x)+DoubleByArrayLengths<[2]int,[3]int,int>(x);}
 function Text(xs:string[]):string[]{return copy(xs);}
 function total<S extends NativeObjects<Maybe>>(xs:S):int{let result=0;for(const x of xs){if(x!==null){result+=x.value;}}return result;}
@@ -121,6 +127,11 @@ type Three interface{~[3]int}
 type ArrayPair[T any] interface{~[2]T}
 type ArrayTriple[T any] interface{~[3]T}
 type IntPair[T any] interface{ArrayPair[T];~[2]int}
+type TwoOrThree[T any] interface{~[2]T|~[3]T}
+type ThreeOrFour[T any] interface{~[3]T|~[4]T}
+type TwoOrFour[T any] interface{~[2]T|~[4]T}
+type ThreeFields[E,F,G any] interface{~struct{A E;B F;C G}|int}
+type SameFieldType[E,F,G,H any] interface{ThreeFields[E,F,G];ThreeFields[H,H,H]}
 type Integers interface{Dependent[int];~[]int}
 type Leaf struct{value int}
 type NativeObjects[E any] interface{Slice[E];~[]*Leaf}
@@ -148,6 +159,7 @@ func DoubleByExactTypes[E LeftCodes,F RightCodes,S Stable[E,F]](x S)S{return x*2
 func DoubleByArrayLengths[E Two,F Three,S Stable[E,F]](x S)S{return x*2}
 func DoubleBySpecializedArrays[E IntPair[int],F ArrayPair[string],S Stable[E,F]](x S)S{return x*2}
 func DoubleBySymbolicArrays[T,U any,E ArrayPair[T],F ArrayTriple[U],S Stable[E,F]](x S)S{return x*2}
+func DoubleByThreeBounds[T any,E TwoOrThree[T],F ThreeOrFour[T],G TwoOrFour[T],H any,S SameFieldType[E,F,G,H]](x S)S{return x*2}
 func DoubleWithFixedBounds(x int)int{return DoubleByExactTypes[LeftCode,RightCode](x)+DoubleByArrayLengths[[2]int,[3]int](x)}
 func Text(xs []string)[]string{return copy(xs)}
 func total[S NativeObjects[*Leaf]](xs S)int{result:=0;for _,x:=range xs{if x!=nil{result+=x.value}};return result}
@@ -159,6 +171,7 @@ type Named int
 type Label string
 type NamedList []int
 type IntArray [2]int
+type IntTriple [3]int
 type TextArray [2]string
 type TextTriple [3]string
 type Recursive []Recursive
@@ -177,6 +190,7 @@ func TestBehavior(t *testing.T){
   if got,want:=generated.DoubleWithFixedBounds(x),reference.DoubleWithFixedBounds(x);got!=want{t.Errorf("double with exact names and array lengths=%d want=%d",got,want)}
   if got,want:=generated.DoubleBySpecializedArrays[IntArray,TextArray](x),reference.DoubleBySpecializedArrays[IntArray,TextArray](x);got!=want{t.Errorf("double with specialized array bounds=%d want=%d",got,want)}
   if got,want:=generated.DoubleBySymbolicArrays[int,string,IntArray,TextTriple](x),reference.DoubleBySymbolicArrays[int,string,IntArray,TextTriple](x);got!=want{t.Errorf("double with symbolic array bounds=%d want=%d",got,want)}
+  if got,want:=generated.DoubleByThreeBounds[int,IntArray,IntTriple,IntArray,IntArray](x),reference.DoubleByThreeBounds[int,IntArray,IntTriple,IntArray,IntArray](x);got!=want{t.Errorf("double with three bounds=%d want=%d",got,want)}
  }
  for _,xs:=range [][]int{nil,{}, {1,-3,4}}{
   if got,want:=generated.Copy(xs),reference.Copy(xs);!reflect.DeepEqual(got,want){t.Errorf("copy=%v want=%v",got,want)}

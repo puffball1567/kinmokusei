@@ -455,6 +455,9 @@ This also works with concrete arguments to generic bounds, such as `Pair<int>`
 and `Pair<bstring>` for `constraint Pair<T> = ~[2]T`. If `E` is constrained
 by `Pair<T>` and `F` by `Triple<U>` with `constraint Triple<U> = ~[3]U`,
 `E[]` and `F[]` are disjoint even before `T` and `U` are known.
+If three parameters must use the same array type, each pair can overlap
+without all three sharing a type. For example, no length satisfies all three
+sets `2 | 3`, `3 | 4`, and `2 | 4`.
 Imported generic Go `comparable` constraints
 follow the same declaration-order rule for parameters compared by value,
 including dependencies in terms removed by an outer intersection.
