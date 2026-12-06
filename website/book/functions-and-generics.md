@@ -464,9 +464,10 @@ Go interface types can still satisfy `comparable`.
 Matching two candidate types can also settle a previously unknown field type.
 If matching the pointer fields forces a slice type into a field stored by
 value, the resulting record cannot satisfy `comparable`.
-Each type parameter resolved during a match must also respect its own fixed
+Each type parameter resolved during a match must also respect its own
 type set. A field of type `T` with `T` bounded by `~int` cannot match a
-field of type `bstring`.
+field of type `bstring`. If `A extends Pair<T>`, a match that requires
+`T` to be `int` and `A` to be `[2]bstring` is also impossible.
 Imported generic Go `comparable` constraints
 follow the same declaration-order rule for parameters compared by value,
 including dependencies in terms removed by an outer intersection.

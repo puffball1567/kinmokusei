@@ -11,6 +11,9 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Recheck dependent bounds using the type arguments resolved while matching
+  nested terms in constraint intersections.
+
 - Check fixed type sets and explicit `comparable` bounds on type parameters
   resolved while matching nested terms in constraint intersections.
 

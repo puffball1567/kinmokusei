@@ -85,6 +85,7 @@ function DoubleByThreeBounds<T,E extends TwoOrThree<T>,F extends ThreeOrFour<T>,
 function DoubleByComparable<E extends comparable,S extends ComparableElement<E>>(x:S):S{return x*2;}
 function DoubleByMatchedComparable<T,U,E extends ReferenceShape<T,T>,F extends ReferenceShape<U,int[]>,H extends comparable,S extends SameFieldType<E,F,H,H>>(x:S):S{return x*2;}
 function DoubleByNestedInteger<T extends Integral,E extends ReferenceShape<T,T>,F extends ReferenceShape<bstring,bstring>,S extends Stable<E,F>>(x:S):S{return x*2;}
+function DoubleByDependentNested<T,A extends ArrayPair<T>,E extends ReferenceShape<T,A>,F extends ReferenceShape<int,[2]bstring>,S extends Stable<E,F>>(x:S):S{return x*2;}
 function DoubleWithFixedBounds(x:int):int{return DoubleByExactTypes<LeftCode,RightCode,int>(x)+DoubleByArrayLengths<[2]int,[3]int,int>(x);}
 function Text(xs:string[]):string[]{return copy(xs);}
 function total<S extends NativeObjects<Maybe>>(xs:S):int{let result=0;for(const x of xs){if(x!==null){result+=x.value;}}return result;}
@@ -172,6 +173,7 @@ func DoubleByThreeBounds[T any,E TwoOrThree[T],F ThreeOrFour[T],G TwoOrFour[T],H
 func DoubleByComparable[E comparable,S ComparableElement[E]](x S)S{return x*2}
 func DoubleByMatchedComparable[T,U any,E ReferenceShape[T,T],F ReferenceShape[U,[]int],H comparable,S SameFieldType[E,F,H,H]](x S)S{return x*2}
 func DoubleByNestedInteger[T Integral,E ReferenceShape[T,T],F ReferenceShape[string,string],S Stable[E,F]](x S)S{return x*2}
+func DoubleByDependentNested[T any,A ArrayPair[T],E ReferenceShape[T,A],F ReferenceShape[int,[2]string],S Stable[E,F]](x S)S{return x*2}
 func DoubleWithFixedBounds(x int)int{return DoubleByExactTypes[LeftCode,RightCode](x)+DoubleByArrayLengths[[2]int,[3]int](x)}
 func Text(xs []string)[]string{return copy(xs)}
 func total[S NativeObjects[*Leaf]](xs S)int{result:=0;for _,x:=range xs{if x!=nil{result+=x.value}};return result}
@@ -190,6 +192,8 @@ type WithInterface struct{Value any}
 type GoIntReference struct{Ref *int ` + "`json:\"Ref\"`" + `;Value int ` + "`json:\"Value\"`" + `}
 type GoSliceReference struct{Ref *[]int ` + "`json:\"Ref\"`" + `;Value string ` + "`json:\"Value\"`" + `}
 type GoTextReference struct{Ref *string ` + "`json:\"Ref\"`" + `;Value string ` + "`json:\"Value\"`" + `}
+type GoIntPairReference struct{Ref *[2]int ` + "`json:\"Ref\"`" + `;Value int ` + "`json:\"Value\"`" + `}
+type GoTextPairReference struct{Ref *[2]string ` + "`json:\"Ref\"`" + `;Value int ` + "`json:\"Value\"`" + `}
 type Recursive []Recursive
 func external[T generated.Public](x T)T{return x+x}
 func externalDependent[T generated.Dependent[int]](x T)T{return x}
@@ -212,6 +216,7 @@ func TestBehavior(t *testing.T){
   if got,want:=generated.DoubleByComparable[*[]int](x),reference.DoubleByComparable[*[]int](x);got!=want{t.Errorf("double with pointer element=%d want=%d",got,want)}
   if got,want:=generated.DoubleByMatchedComparable[int,string,GoIntReference,GoSliceReference,WithInterface](x),reference.DoubleByMatchedComparable[int,string,GoIntReference,GoSliceReference,WithInterface](x);got!=want{t.Errorf("double after matching comparable bounds=%d want=%d",got,want)}
   if got,want:=generated.DoubleByNestedInteger[int,GoIntReference,GoTextReference](x),reference.DoubleByNestedInteger[int,GoIntReference,GoTextReference](x);got!=want{t.Errorf("double with nested integer bound=%d want=%d",got,want)}
+  if got,want:=generated.DoubleByDependentNested[int,[2]int,GoIntPairReference,GoTextPairReference](x),reference.DoubleByDependentNested[int,[2]int,GoIntPairReference,GoTextPairReference](x);got!=want{t.Errorf("double with nested dependent bound=%d want=%d",got,want)}
  }
  for _,xs:=range [][]int{nil,{}, {1,-3,4}}{
   if got,want:=generated.Copy(xs),reference.Copy(xs);!reflect.DeepEqual(got,want){t.Errorf("copy=%v want=%v",got,want)}

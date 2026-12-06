@@ -2,10 +2,10 @@ package sema
 
 import gotypes "go/types"
 
-func (cache constraintBoundTermCache) conflictingBindings(bindings *constraintTypeBindings, fixedOnly bool) bool {
+func (cache constraintBoundTermCache) conflictingBindings(bindings *constraintTypeBindings, allowJointSearch bool) bool {
 	groups := map[*gotypes.TypeParam][]constraintBoundTerms{}
 	for _, parameter := range bindings.parameters {
-		bound := cache.parameterBound(parameter, fixedOnly)
+		bound := cache.collect(parameter.Constraint())
 		if bound.terms == nil && !bound.requiresComparable {
 			continue
 		}
@@ -22,7 +22,8 @@ func (cache constraintBoundTermCache) conflictingBindings(bindings *constraintTy
 		}
 	}
 	for parameter, bounds := range groups {
-		if intersectConstraintBounds(append(bounds, cache.parameterBound(parameter, fixedOnly)), bindings).empty() {
+		bounds = append(bounds, cache.collect(parameter.Constraint()))
+		if intersectConstraintBounds(bounds, bindings, allowJointSearch).empty() {
 			return true
 		}
 	}
@@ -58,14 +59,6 @@ func (bound constraintBoundTerms) mayOverlap(other []*gotypes.Term, bindings *co
 
 type constraintBoundTermCache map[gotypes.Type]constraintBoundTerms
 
-func (cache constraintBoundTermCache) parameterBound(parameter *gotypes.TypeParam, fixedOnly bool) constraintBoundTerms {
-	bound := cache.collect(parameter.Constraint())
-	if fixedOnly && bound.symbolic {
-		return constraintBoundTerms{requiresComparable: bound.requiresComparable}
-	}
-	return bound
-}
-
 func (cache constraintBoundTermCache) collect(value gotypes.Type) constraintBoundTerms {
 	value = gotypes.Unalias(value)
 	if bound, seen := cache[value]; seen {
@@ -98,7 +91,7 @@ func (cache constraintBoundTermCache) embeddedTerms(value gotypes.Type) constrai
 		for i := 0; i < typed.NumEmbeddeds(); i++ {
 			bounds = append(bounds, cache.collect(typed.EmbeddedType(i)))
 		}
-		return intersectConstraintBounds(bounds, &constraintTypeBindings{})
+		return intersectConstraintBounds(bounds, &constraintTypeBindings{}, true)
 	case *gotypes.Union:
 		bound := constraintBoundTerms{terms: make([]*gotypes.Term, 0, typed.Len())}
 		for i := 0; i < typed.Len(); i++ {
@@ -125,7 +118,7 @@ func (cache constraintBoundTermCache) embeddedTerms(value gotypes.Type) constrai
 
 // Intersect closed sets exactly. Check symbolic restrictions together, then
 // return an upper bound whenever a common substitution remains possible.
-func intersectConstraintBounds(bounds []constraintBoundTerms, bindings *constraintTypeBindings) constraintBoundTerms {
+func intersectConstraintBounds(bounds []constraintBoundTerms, bindings *constraintTypeBindings, allowJointSearch bool) constraintBoundTerms {
 	requiresComparable := false
 	for _, bound := range bounds {
 		requiresComparable = requiresComparable || bound.requiresComparable
@@ -174,7 +167,7 @@ func intersectConstraintBounds(bounds []constraintBoundTerms, bindings *constrai
 	// large product of alternatives cannot delay the checker indefinitely.
 	const maxJointTermAttempts = 4096
 	attempts := maxJointTermAttempts
-	if len(symbolic) > 2 && !bindings.mayChooseCommonTerm(nil, symbolic, requiresComparable, &attempts) {
+	if allowJointSearch && len(symbolic) > 2 && !bindings.mayChooseCommonTerm(nil, symbolic, requiresComparable, &attempts) {
 		return constraintBoundTerms{terms: []*gotypes.Term{}}
 	}
 	result.requiresComparable = requiresComparable
@@ -234,11 +227,10 @@ func (bindings *constraintTypeBindings) matchBoundTerms(left, right *gotypes.Ter
 	if bindings.boundTerms == nil || len(bindings.parameters) == checkpoint {
 		return true
 	}
-	// Check fixed bounds and explicit comparability in one follow-up pass.
-	// Share the current equations and keep further matches structural so
-	// dependent bounds cannot cause recursive proof searches.
+	// Recheck the bounds using the equations from this match. Keep the
+	// follow-up structural and pairwise to avoid nesting joint searches.
 	structural := constraintTypeBindings{values: bindings.values, parameters: bindings.parameters}
-	return !bindings.boundTerms.conflictingBindings(&structural, true)
+	return !bindings.boundTerms.conflictingBindings(&structural, false)
 }
 
 func (bindings *constraintTypeBindings) mayChooseCommonTerm(shared *gotypes.Term, sets [][]*gotypes.Term, requiresComparable bool, attempts *int) bool {
