@@ -491,6 +491,11 @@ When several parameters must share one type, the checker looks for one
 substitution that satisfies all of their bounds. For example, arrays with
 allowed lengths `2 | 3`, `3 | 4`, and `2 | 4` overlap in pairs but have no
 length common to all three.
+An explicit `comparable` bound can rule out a candidate that would require
+the parameter to be a slice, a map, a function, or an array or struct that
+contains one by value. Pointers remain comparable regardless of the type
+they point to. Go interface types can still satisfy `comparable` under Go's
+constraint satisfaction rule.
 A reference such as `IntSlice<T>` receives a diagnostic when the overlap
 depends on the unresolved parameter. A deferred intersection
 with `comparable` can keep free parameters if its terms can be checked for

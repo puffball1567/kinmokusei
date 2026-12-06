@@ -458,6 +458,9 @@ by `Pair<T>` and `F` by `Triple<U>` with `constraint Triple<U> = ~[3]U`,
 If three parameters must use the same array type, each pair can overlap
 without all three sharing a type. For example, no length satisfies all three
 sets `2 | 3`, `3 | 4`, and `2 | 4`.
+If `E` has a `comparable` bound, `~E[]` and `~int[][]` are disjoint. Their
+match would require `E` to be `int[]`, a slice type. Pointers to slices and
+Go interface types can still satisfy `comparable`.
 Imported generic Go `comparable` constraints
 follow the same declaration-order rule for parameters compared by value,
 including dependencies in terms removed by an outer intersection.
