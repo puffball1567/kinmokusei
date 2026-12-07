@@ -92,6 +92,8 @@ func TestParameterConstraintDisjointIntersections(t *testing.T) {
 		{"nested parameters must have compatible dependent bounds", `constraint Pair<T>=~[2]T;constraint Triple<T>=~[3]T;constraint Shape<A>=~{Value:A};constraint X<T,U,A extends Pair<T>,B extends Triple<U>,E extends Shape<A>,F extends Shape<B>>=~E[]&~F[];`, "no common types"},
 		{"a nested dependent bound allows a consistent substitution", `constraint Pair<T>=~[2]T;constraint Shape<T,A>=~{First:T,Second:A};constraint X<E,F>=~E[]&~F[];function keep<T,A extends Pair<T>,E extends Shape<T,A>,F extends Shape<int,[2]int>,S extends X<E,F>>(x:S):S{return x;}`, "type-set overlap still depends on unresolved type arguments"},
 		{"a failed dependent substitution leaves other alternatives available", `constraint Pair<T>=~[2]T;constraint Shape<T,A>=~{First:T,Second:A};constraint Options=~{First:int,Second:[2]bstring}|~{First:int,Second:[2]int};constraint X<E,F>=~E[]&~F[];function keep<T,A extends Pair<T>,E extends Shape<T,A>,F extends Options,S extends X<E,F>>(x:S):S{return x;}`, "type-set overlap still depends on unresolved type arguments"},
+		{"nested parameters require one match across three dependent bounds", `constraint AB<T>=~[2]T|~[3]T;constraint BC<T>=~[3]T|~[4]T;constraint AC<T>=~[2]T|~[4]T;constraint Shape<A,B,C>=~{A:A,B:B,C:C};constraint X<T,A extends AB<T>,B extends BC<T>,C extends AC<T>,D,E extends Shape<A,B,C>,F extends Shape<D,D,D>>=~E[]&~F[];`, "no common types"},
+		{"nested parameters keep a match shared by three dependent bounds", `constraint AB<T>=~[2]T|~[3]T;constraint BC<T>=~[3]T|~[4]T;constraint Shape<A,B,C>=~{A:A,B:B,C:C};constraint X<E,F>=~E[]&~F[];function keep<T,A extends AB<T>,B extends BC<T>,C extends AB<T>,D,E extends Shape<A,B,C>,F extends Shape<D,D,D>,S extends X<E,F>>(x:S):S{return x;}`, "type-set overlap still depends on unresolved type arguments"},
 		{"empty direction", `constraint C<E>=~GoSendChannel<E>&~GoReceiveChannel<E>;`, "no common types"},
 		{"excluded array", `constraint A<E>=~E[]|~[2]E;constraint C<E>=A<E>&~E[];function f<E,T extends C<E>>(xs:T):void{}function bad(xs:[2]int):void{f<int,[2]int>(xs);}`, "does not satisfy"},
 		{"dependent map keys", `constraint C<K extends comparable,E>=~Map<K,E>&~Map<int,E>;function drop<M extends C<int,string>>(m:M):void{delete(m,1);}`, ""},
@@ -136,6 +138,30 @@ func TestJointConstraintSearchRestoresBindingsAndKeepsUndecidedMatches(t *testin
 	}
 	if len(bindings.values) != 0 || len(bindings.parameters) != 0 {
 		t.Fatal("the search must restore bindings even when it runs out of attempts")
+	}
+}
+
+func TestNestedConstraintSearchHonorsSharedLimit(t *testing.T) {
+	t.Parallel()
+	any := gotypes.NewInterfaceType(nil, nil).Complete()
+	element := gotypes.NewTypeParam(gotypes.NewTypeName(0, nil, "E", nil), any)
+	bound := func(first, second int64) constraintBoundTerms {
+		return constraintBoundTerms{symbolic: true, terms: []*gotypes.Term{
+			gotypes.NewTerm(true, gotypes.NewArray(element, first)),
+			gotypes.NewTerm(true, gotypes.NewArray(element, second)),
+		}}
+	}
+	bounds := []constraintBoundTerms{bound(2, 3), bound(3, 4), bound(2, 4)}
+	bindings := &constraintTypeBindings{}
+	attempts := 1
+	if intersectConstraintBounds(bounds, bindings, &attempts).empty() || attempts != 0 {
+		t.Fatalf("interrupted search should retain the candidate and consume its allowance, got %d remaining", attempts)
+	}
+	if intersectConstraintBounds(bounds, bindings, &attempts).empty() {
+		t.Fatal("the follow-up must preserve the candidate after the shared allowance is exhausted")
+	}
+	if !intersectConstraintBounds(bounds, bindings, nil).empty() {
+		t.Fatal("a complete search should prove that no length satisfies all three bounds")
 	}
 }
 

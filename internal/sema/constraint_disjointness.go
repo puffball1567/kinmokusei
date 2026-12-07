@@ -5,8 +5,8 @@ import gotypes "go/types"
 // Prove only mismatches that survive substitution, such as array lengths,
 // function arity, and struct field identity. Unknown pairs remain conservative.
 func constraintTermsProvablyDisjoint(left, right *gotypes.Term) bool {
-	bindings := constraintTypeBindings{boundTerms: constraintBoundTermCache{}}
-	return bindings.termsProvablyDistinct(left, right) || bindings.boundTerms.conflictingBindings(&bindings, true)
+	bindings := constraintTypeBindings{boundTerms: constraintBoundTermCache{}, nestedJointAttempts: maxJointTermAttempts}
+	return bindings.termsProvablyDistinct(left, right) || bindings.boundTerms.conflictingBindings(&bindings, nil)
 }
 
 func (bindings *constraintTypeBindings) termsProvablyDistinct(left, right *gotypes.Term) bool {
@@ -31,9 +31,10 @@ func (bindings *constraintTypeBindings) termsProvablyDistinct(left, right *gotyp
 // Each candidate pair gets its own bindings. All corresponding components
 // must admit the same substitution for the two types to be identical.
 type constraintTypeBindings struct {
-	values     map[*gotypes.TypeParam]gotypes.Type
-	parameters []*gotypes.TypeParam
-	boundTerms constraintBoundTermCache
+	values              map[*gotypes.TypeParam]gotypes.Type
+	parameters          []*gotypes.TypeParam
+	boundTerms          constraintBoundTermCache
+	nestedJointAttempts int
 }
 
 func (bindings *constraintTypeBindings) provablyDistinct(left, right gotypes.Type) bool {

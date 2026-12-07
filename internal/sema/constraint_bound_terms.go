@@ -2,8 +2,11 @@ package sema
 
 import gotypes "go/types"
 
-func (cache constraintBoundTermCache) conflictingBindings(bindings *constraintTypeBindings, allowJointSearch bool) bool {
+const maxJointTermAttempts = 4096
+
+func (cache constraintBoundTermCache) conflictingBindings(bindings *constraintTypeBindings, jointAttempts *int) bool {
 	groups := map[*gotypes.TypeParam][]constraintBoundTerms{}
+	var groupParameters []*gotypes.TypeParam
 	for _, parameter := range bindings.parameters {
 		bound := cache.collect(parameter.Constraint())
 		if bound.terms == nil && !bound.requiresComparable {
@@ -11,6 +14,9 @@ func (cache constraintBoundTermCache) conflictingBindings(bindings *constraintTy
 		}
 		value := bindings.resolve(parameter)
 		if other, ok := value.(*gotypes.TypeParam); ok {
+			if groups[other] == nil {
+				groupParameters = append(groupParameters, other)
+			}
 			groups[other] = append(groups[other], bound)
 			continue
 		}
@@ -21,9 +27,11 @@ func (cache constraintBoundTermCache) conflictingBindings(bindings *constraintTy
 			return true
 		}
 	}
-	for parameter, bounds := range groups {
-		bounds = append(bounds, cache.collect(parameter.Constraint()))
-		if intersectConstraintBounds(bounds, bindings, allowJointSearch).empty() {
+	// Try linked groups in binding order so a shared search limit has a
+	// deterministic effect.
+	for _, parameter := range groupParameters {
+		bounds := append(groups[parameter], cache.collect(parameter.Constraint()))
+		if intersectConstraintBounds(bounds, bindings, jointAttempts).empty() {
 			return true
 		}
 	}
@@ -91,7 +99,7 @@ func (cache constraintBoundTermCache) embeddedTerms(value gotypes.Type) constrai
 		for i := 0; i < typed.NumEmbeddeds(); i++ {
 			bounds = append(bounds, cache.collect(typed.EmbeddedType(i)))
 		}
-		return intersectConstraintBounds(bounds, &constraintTypeBindings{}, true)
+		return intersectConstraintBounds(bounds, &constraintTypeBindings{}, nil)
 	case *gotypes.Union:
 		bound := constraintBoundTerms{terms: make([]*gotypes.Term, 0, typed.Len())}
 		for i := 0; i < typed.Len(); i++ {
@@ -118,7 +126,8 @@ func (cache constraintBoundTermCache) embeddedTerms(value gotypes.Type) constrai
 
 // Intersect closed sets exactly. Check symbolic restrictions together, then
 // return an upper bound whenever a common substitution remains possible.
-func intersectConstraintBounds(bounds []constraintBoundTerms, bindings *constraintTypeBindings, allowJointSearch bool) constraintBoundTerms {
+// A nil limit gives this intersection its own joint search allowance.
+func intersectConstraintBounds(bounds []constraintBoundTerms, bindings *constraintTypeBindings, jointAttempts *int) constraintBoundTerms {
 	requiresComparable := false
 	for _, bound := range bounds {
 		requiresComparable = requiresComparable || bound.requiresComparable
@@ -163,11 +172,12 @@ func intersectConstraintBounds(bounds []constraintBoundTerms, bindings *constrai
 		}
 		symbolic = append(symbolic, fixed)
 	}
-	// Pairwise checks are enough for two bounds. Limit joint search so a
-	// large product of alternatives cannot delay the checker indefinitely.
-	const maxJointTermAttempts = 4096
-	attempts := maxJointTermAttempts
-	if allowJointSearch && len(symbolic) > 2 && !bindings.mayChooseCommonTerm(nil, symbolic, requiresComparable, &attempts) {
+	// Pairwise checks are enough for two bounds.
+	if jointAttempts == nil {
+		attempts := maxJointTermAttempts
+		jointAttempts = &attempts
+	}
+	if len(symbolic) > 2 && !bindings.mayChooseCommonTerm(nil, symbolic, requiresComparable, jointAttempts) {
 		return constraintBoundTerms{terms: []*gotypes.Term{}}
 	}
 	result.requiresComparable = requiresComparable
@@ -227,10 +237,11 @@ func (bindings *constraintTypeBindings) matchBoundTerms(left, right *gotypes.Ter
 	if bindings.boundTerms == nil || len(bindings.parameters) == checkpoint {
 		return true
 	}
-	// Recheck the bounds using the equations from this match. Keep the
-	// follow-up structural and pairwise to avoid nesting joint searches.
+	// All follow-up searches for this candidate share one joint limit. The
+	// structural copy uses those equations for matching without opening
+	// another layer of bound checks.
 	structural := constraintTypeBindings{values: bindings.values, parameters: bindings.parameters}
-	return !bindings.boundTerms.conflictingBindings(&structural, false)
+	return !bindings.boundTerms.conflictingBindings(&structural, &bindings.nestedJointAttempts)
 }
 
 func (bindings *constraintTypeBindings) mayChooseCommonTerm(shared *gotypes.Term, sets [][]*gotypes.Term, requiresComparable bool, attempts *int) bool {

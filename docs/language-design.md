@@ -507,6 +507,9 @@ is impossible if `T` is constrained to `~int`.
 The same check uses the new substitutions in a dependent bound. For
 `constraint Pair<T> = ~[2]T`, a match that requires both `T = int` and
 `A = [2]bstring` is impossible when `A extends Pair<T>`.
+If matching a nested record makes several type parameters identical, their
+bounds also need one shared substitution. A match remains a candidate when
+the checker reaches its search limit before proving a contradiction.
 A reference such as `IntSlice<T>` receives a diagnostic when the overlap
 depends on the unresolved parameter. A deferred intersection
 with `comparable` can keep free parameters if its terms can be checked for
