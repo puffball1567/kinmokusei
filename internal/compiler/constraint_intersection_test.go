@@ -60,6 +60,7 @@ constraint NestedIntOptions = ~int[][] | int;
 constraint ComparableElement<E> = Alternatives<E> & NestedIntOptions;
 constraint ReferenceShape<A,B> = ~{Value:A,Ref:*B};
 constraint ArrayFields<A,B,C> = ~{A:A,B:B,C:C};
+constraint CallbackShape<A,B> = ~(value:A)=>B;
 function twice<T extends Public>(x:T):T{return x*2;}
 function keep<T extends Reused>(x:T):T{return x;}
 function exact<T extends Exact>(x:T):T{return x+1;}
@@ -90,6 +91,7 @@ function DoubleByDependentNested<T,A extends ArrayPair<T>,E extends ReferenceSha
 function DoubleByJointNested<T,A extends TwoOrThree<T>,B extends ThreeOrFour<T>,C extends TwoOrFour<T>,D,E extends ArrayFields<A,B,C>,F extends ArrayFields<D,D,D>,S extends Stable<E,F>>(x:S):S{return x*2;}
 function DoubleBySharedArgument<T,A extends ArrayPair<T>,B extends ArrayPair<T>,E extends ReferenceShape<A,B>,F extends ReferenceShape<[2]int,[2]bstring>,S extends Stable<E,F>>(x:S):S{return x*2;}
 function DoubleByLinkedFields<T,A extends ArrayPair<T>,B extends ArrayPair<T>,C extends ArrayPair<bstring>,D,E extends ArrayFields<A,B,C>,F extends ArrayFields<[2]int,D,D>,S extends Stable<E,F>>(x:S):S{return x*2;}
+function DoubleByMergedBounds<T,U,V,A extends CallbackShape<T,U>,B extends Integral,C extends ScalarText,E extends ArrayFields<A,B,C>,F extends ArrayFields<(value:V)=>V,T,U>,S extends Stable<E,F>>(x:S):S{return x*2;}
 function DoubleWithFixedBounds(x:int):int{return DoubleByExactTypes<LeftCode,RightCode,int>(x)+DoubleByArrayLengths<[2]int,[3]int,int>(x);}
 function Text(xs:string[]):string[]{return copy(xs);}
 function total<S extends NativeObjects<Maybe>>(xs:S):int{let result=0;for(const x of xs){if(x!==null){result+=x.value;}}return result;}
@@ -147,6 +149,7 @@ type NestedIntOptions interface{~[][]int|int}
 type ComparableElement[E any] interface{Alternatives[E];NestedIntOptions}
 type ReferenceShape[A,B any] interface{~struct{Ref *B ` + "`json:\"Ref\"`" + `;Value A ` + "`json:\"Value\"`" + `}}
 type ArrayFields[A,B,C any] interface{~struct{A A ` + "`json:\"A\"`" + `;B B ` + "`json:\"B\"`" + `;C C ` + "`json:\"C\"`" + `}}
+type CallbackShape[A,B any] interface{~func(A) B}
 type Integers interface{Dependent[int];~[]int}
 type Leaf struct{value int}
 type NativeObjects[E any] interface{Slice[E];~[]*Leaf}
@@ -182,6 +185,7 @@ func DoubleByDependentNested[T any,A ArrayPair[T],E ReferenceShape[T,A],F Refere
 func DoubleByJointNested[T any,A TwoOrThree[T],B ThreeOrFour[T],C TwoOrFour[T],D any,E ArrayFields[A,B,C],F ArrayFields[D,D,D],S Stable[E,F]](x S)S{return x*2}
 func DoubleBySharedArgument[T any,A ArrayPair[T],B ArrayPair[T],E ReferenceShape[A,B],F ReferenceShape[[2]int,[2]string],S Stable[E,F]](x S)S{return x*2}
 func DoubleByLinkedFields[T any,A ArrayPair[T],B ArrayPair[T],C ArrayPair[string],D any,E ArrayFields[A,B,C],F ArrayFields[[2]int,D,D],S Stable[E,F]](x S)S{return x*2}
+func DoubleByMergedBounds[T,U,V any,A CallbackShape[T,U],B Integral,C ScalarText,E ArrayFields[A,B,C],F ArrayFields[func(V)V,T,U],S Stable[E,F]](x S)S{return x*2}
 func DoubleWithFixedBounds(x int)int{return DoubleByExactTypes[LeftCode,RightCode](x)+DoubleByArrayLengths[[2]int,[3]int](x)}
 func Text(xs []string)[]string{return copy(xs)}
 func total[S NativeObjects[*Leaf]](xs S)int{result:=0;for _,x:=range xs{if x!=nil{result+=x.value}};return result}
@@ -207,6 +211,8 @@ type GoUniformRecord struct{A [2]int ` + "`json:\"A\"`" + `;B [2]int ` + "`json:
 type GoSameElementRecord struct{Ref *[2]int ` + "`json:\"Ref\"`" + `;Value [2]int ` + "`json:\"Value\"`" + `}
 type GoDifferentElementRecord struct{Ref *[2]string ` + "`json:\"Ref\"`" + `;Value [2]int ` + "`json:\"Value\"`" + `}
 type GoMixedElementRecord struct{A [2]int ` + "`json:\"A\"`" + `;B [2]int ` + "`json:\"B\"`" + `;C [2]string ` + "`json:\"C\"`" + `}
+type GoMappedFields struct{A func(int)string ` + "`json:\"A\"`" + `;B int ` + "`json:\"B\"`" + `;C string ` + "`json:\"C\"`" + `}
+type GoSameTypeFields struct{A func(int)int ` + "`json:\"A\"`" + `;B int ` + "`json:\"B\"`" + `;C string ` + "`json:\"C\"`" + `}
 type Recursive []Recursive
 func external[T generated.Public](x T)T{return x+x}
 func externalDependent[T generated.Dependent[int]](x T)T{return x}
@@ -233,6 +239,7 @@ func TestBehavior(t *testing.T){
   if got,want:=generated.DoubleByJointNested[int,[2]int,[3]int,[4]int,[2]int,GoVaryingRecord,GoUniformRecord](x),reference.DoubleByJointNested[int,[2]int,[3]int,[4]int,[2]int,GoVaryingRecord,GoUniformRecord](x);got!=want{t.Errorf("double with joint nested bounds=%d want=%d",got,want)}
   if got,want:=generated.DoubleBySharedArgument[int,[2]int,[2]int,GoSameElementRecord,GoDifferentElementRecord](x),reference.DoubleBySharedArgument[int,[2]int,[2]int,GoSameElementRecord,GoDifferentElementRecord](x);got!=want{t.Errorf("double with shared field argument=%d want=%d",got,want)}
   if got,want:=generated.DoubleByLinkedFields[int,[2]int,[2]int,[2]string,[2]int,GoMixedElementRecord,GoUniformRecord](x),reference.DoubleByLinkedFields[int,[2]int,[2]int,[2]string,[2]int,GoMixedElementRecord,GoUniformRecord](x);got!=want{t.Errorf("double with a concrete and linked fields=%d want=%d",got,want)}
+  if got,want:=generated.DoubleByMergedBounds[int,string,int,func(int)string,int,string,GoMappedFields,GoSameTypeFields](x),reference.DoubleByMergedBounds[int,string,int,func(int)string,int,string,GoMappedFields,GoSameTypeFields](x);got!=want{t.Errorf("double with merged bounds=%d want=%d",got,want)}
  }
  for _,xs:=range [][]int{nil,{}, {1,-3,4}}{
   if got,want:=generated.Copy(xs),reference.Copy(xs);!reflect.DeepEqual(got,want){t.Errorf("copy=%v want=%v",got,want)}

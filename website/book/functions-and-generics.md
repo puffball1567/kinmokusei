@@ -476,6 +476,9 @@ both field types extend `Pair<T>`, they cannot match `[2]int` and
 The same applies when one field fixes `T` to `int` and two other fields
 must share a type. The remaining fields cannot share a type if their
 bounds require `Pair<T>` and `Pair<bstring>`.
+Matching a callback from `T` to `U` with one from `V` to `V` can also link
+previously separate parameters. All three then have to share a type that
+satisfies their combined bounds.
 Imported generic Go `comparable` constraints
 follow the same declaration-order rule for parameters compared by value,
 including dependencies in terms removed by an outer intersection.

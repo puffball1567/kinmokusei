@@ -518,6 +518,11 @@ A concrete match also informs fields whose types must agree with each
 other. If it fixes `T` to `int`, a field constrained to `Pair<T>` cannot
 share a type with a field constrained to `Pair<bstring>`, even when their
 shared type is still a parameter.
+When a match makes two previously separate parameters equal, their bounds
+are checked together. For example, matching a callback from `T` to `U`
+with a callback from `V` to `V` requires one type for `T`, `U`, and `V`.
+If the dependent bounds require `T` to be an integer and `U` to be a
+`bstring`, this match is impossible.
 A reference such as `IntSlice<T>` receives a diagnostic when the overlap
 depends on the unresolved parameter. A deferred intersection
 with `comparable` can keep free parameters if its terms can be checked for
