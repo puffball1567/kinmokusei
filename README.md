@@ -107,6 +107,11 @@ cannot. Nullable flow and constructor initialization are checked conservatively,
 and structured tasks require explicit consumption. A JSON API using direct
 `net/http` and `encoding/json` interop already compiles and runs.
 
+v0.4.14 directs dependency recovery to `keika deps fetch` to preserve the lock.
+It extends pattern matching, adds the `kinmokusei/console` standard module,
+and improves Go-compatible control flow, interface embedding, and generic
+bounds. See the [v0.4.14 release summary](website/project/releases.md#v0414-highlights).
+
 v0.4.13 adds checked regular-expression literals, exhaustive pattern matching,
 and TS-style switch clauses. It adds named results, structural generic bounds,
 and struct embedding across Kinmokusei and Go. See the

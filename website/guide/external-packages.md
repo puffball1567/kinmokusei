@@ -300,10 +300,18 @@ become unreachable are removed together, without requiring their old checkouts
 to remain available. A failed dependency change restores the previous manifest
 and lock.
 
-`deps fetch` restores the graph recorded in the lock, including its Go module
-files, without changing the manifest or lock. This is the command to use after
-cloning a project with an existing lock or clearing its dependency cache.
-A cache miss identifies the missing module and version.
+Commit `kinmokusei.toml` and `kinmokusei.lock` together. Choose the command
+according to which file should determine the dependency versions.
+
+| Task | Command | Result |
+| --- | --- | --- |
+| Apply intentional edits to `kinmokusei.toml` | `keika deps lock` | Resolve the manifest and write a new `kinmokusei.lock` |
+| Restore after cloning or clearing generated dependency state | `keika deps fetch` | Restore the versions and Go module files recorded in the lock and preserve both project files |
+
+Both commands accept `--offline` to use cached packages. If the manifest and
+lock differ, restore the manifest that matches the lock to use `deps fetch`.
+Use `deps lock` when you intend to resolve the edited manifest. A cache miss
+for a source package identifies the missing module and version.
 
 Normal checking, compilation, execution and editor analysis never acquire
 dependencies or change the manifest/lock. They disable dependency downloads,

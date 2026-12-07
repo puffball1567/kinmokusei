@@ -144,6 +144,11 @@ func runDeps(args []string) int {
 	case "fetch":
 		flags := flag.NewFlagSet("deps fetch", flag.ContinueOnError)
 		flags.SetOutput(os.Stderr)
+		flags.Usage = func() {
+			fmt.Fprintf(flags.Output(), "Usage: %s deps fetch [--offline] [project-directory]\n", product.CommandName)
+			fmt.Fprintf(flags.Output(), "Restore dependencies from %s and preserve both project files.\n", product.LockFileName)
+			flags.PrintDefaults()
+		}
 		offline := flags.Bool("offline", false, "restore only from cached packages")
 		if err := flags.Parse(args[1:]); err != nil {
 			return 2
@@ -187,6 +192,11 @@ func runDeps(args []string) int {
 	case "lock":
 		flags := flag.NewFlagSet("deps lock", flag.ContinueOnError)
 		flags.SetOutput(os.Stderr)
+		flags.Usage = func() {
+			fmt.Fprintf(flags.Output(), "Usage: %s deps lock [--offline] [project-directory]\n", product.CommandName)
+			fmt.Fprintf(flags.Output(), "Resolve dependencies from %s and write %s.\n", product.ProjectFileName, product.LockFileName)
+			flags.PrintDefaults()
+		}
 		offline := flags.Bool("offline", false, "resolve only from the existing Go module cache")
 		if err := flags.Parse(args[1:]); err != nil {
 			return 2

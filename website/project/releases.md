@@ -36,6 +36,25 @@ with independent runtime comparisons and documented deliberate language
 differences. Statement coverage and package import counts are not measures of
 complete language compatibility. OOP improvements continue during v0.4.x.
 
+## v0.4.14 highlights
+
+- Restore missing or modified generated Go dependency files with
+  `keika deps fetch`. Use `keika deps lock` after intentional changes to
+  `kinmokusei.toml`. [Dependency workflow](../guide/external-packages#update-inspect-and-restore)
+- Use the embedded `kinmokusei/console` module for `console.log`,
+  `console.warn`, and `console.error`.
+- Match enums, `Result`, checked types, and slice rest patterns with more
+  precise exhaustiveness checks.
+- Use Go-style scoped initializers, grouped type-switch cases, and
+  subjectless value switches.
+- Embed named interfaces and apply tighter checks to dependent generic
+  bounds and `comparable` intersections.
+
+On supported Linux and macOS installations, run
+`keika update --version v0.4.14`. Install the matching VSIX separately.
+Existing locks with restorable Go module files can be used with
+`keika deps fetch`.
+
 ## v0.4.13 highlights
 
 Use matching v0.4.13 compiler and editor artifacts.

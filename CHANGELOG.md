@@ -11,6 +11,13 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+## [0.4.14] - 2026-12-08
+
+- Restore missing or modified generated Go dependency files with
+  `keika deps fetch`. The diagnostics and help distinguish restoring the
+  committed lock from resolving intentional manifest changes with
+  `keika deps lock`.
+
 - Combine bounds when a constraint match links type parameters that previously
   had separate sets of restrictions.
 
@@ -1597,7 +1604,8 @@ changes source/public APIs and requires the migration described below.
 - Release archives built with Go 1.27 and checked against supported Go 1.23,
   Go 1.26, and Go 1.27 toolchains.
 
-[Unreleased]: https://github.com/puffball1567/kinmokusei/compare/v0.4.13...HEAD
+[Unreleased]: https://github.com/puffball1567/kinmokusei/compare/v0.4.14...HEAD
+[0.4.14]: https://github.com/puffball1567/kinmokusei/compare/v0.4.13...v0.4.14
 [0.4.13]: https://github.com/puffball1567/kinmokusei/compare/v0.4.12...v0.4.13
 [0.4.12]: https://github.com/puffball1567/kinmokusei/compare/v0.4.11...v0.4.12
 [0.4.11]: https://github.com/puffball1567/kinmokusei/compare/v0.4.10...v0.4.11
