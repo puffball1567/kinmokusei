@@ -144,7 +144,7 @@ func ValidateLockedFiles(root string) (Manifest, Lock, error) {
 		return Manifest{}, Lock{}, err
 	}
 	if lock.ManifestHash != Hash(manifest.Contents) {
-		return Manifest{}, Lock{}, fmt.Errorf("dependency lock does not match %s; run %s deps lock", product.ProjectFileName, product.CommandName)
+		return Manifest{}, Lock{}, manifestLockMismatch()
 	}
 	if lock.GoVersion != manifest.Project.GoVersion {
 		return Manifest{}, Lock{}, fmt.Errorf("dependency lock Go version %q does not match manifest %q", lock.GoVersion, manifest.Project.GoVersion)
@@ -159,19 +159,23 @@ func ValidateLockedFiles(root string) (Manifest, Lock, error) {
 	directory := product.DependencyDirectory(manifest.Root)
 	goMod, err := os.ReadFile(filepath.Join(directory, "go.mod"))
 	if err != nil {
-		return Manifest{}, Lock{}, fmt.Errorf("locked Go module is missing: %w; run %s deps lock", err, product.CommandName)
+		return Manifest{}, Lock{}, fmt.Errorf("cannot read locked Go module: %w; run %s deps fetch to restore it from the lock", err, product.CommandName)
 	}
 	goSum, err := os.ReadFile(filepath.Join(directory, "go.sum"))
 	if err != nil {
-		return Manifest{}, Lock{}, fmt.Errorf("locked Go checksums are missing: %w; run %s deps lock", err, product.CommandName)
+		return Manifest{}, Lock{}, fmt.Errorf("cannot read locked Go checksums: %w; run %s deps fetch to restore them from the lock", err, product.CommandName)
 	}
 	if Hash(goMod) != lock.GoModHash {
-		return Manifest{}, Lock{}, fmt.Errorf("locked go.mod was modified; run %s deps lock", product.CommandName)
+		return Manifest{}, Lock{}, fmt.Errorf("locked go.mod was modified; run %s deps fetch to restore it from the lock", product.CommandName)
 	}
 	if Hash(goSum) != lock.GoSumHash {
-		return Manifest{}, Lock{}, fmt.Errorf("locked go.sum was modified; run %s deps lock", product.CommandName)
+		return Manifest{}, Lock{}, fmt.Errorf("locked go.sum was modified; run %s deps fetch to restore it from the lock", product.CommandName)
 	}
 	return manifest, lock, nil
+}
+
+func manifestLockMismatch() error {
+	return fmt.Errorf("dependency lock does not match %s; restore the matching manifest to keep the lock, or run %s deps lock to resolve intentional changes", product.ProjectFileName, product.CommandName)
 }
 
 func readGoModRequirements(directory string, target BuildTarget) (map[string]string, error) {

@@ -83,7 +83,7 @@ func FetchDependencies(root string, offline bool) error {
 		return err
 	}
 	if lock.ManifestHash != Hash(manifest.Contents) {
-		return fmt.Errorf("manifest does not match lock; run keika deps lock for intentional changes")
+		return manifestLockMismatch()
 	}
 	target, err := ResolveTarget(manifest.Target)
 	if err != nil {

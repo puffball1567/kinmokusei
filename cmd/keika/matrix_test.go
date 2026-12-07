@@ -98,6 +98,8 @@ func TestCommandFailureMatrix(t *testing.T) {
 		{"deps missing subcommand", []string{"deps"}, 2, "requires a subcommand"},
 		{"deps unknown subcommand", []string{"deps", "unknown"}, 2, "unknown deps subcommand"},
 		{"deps lock invalid flag", []string{"deps", "lock", "-unknown"}, 2, "flag provided but not defined"},
+		{"deps lock help", []string{"deps", "lock", "--help"}, 2, "Resolve dependencies from kinmokusei.toml and write kinmokusei.lock."},
+		{"deps fetch help", []string{"deps", "fetch", "--help"}, 2, "Restore dependencies from kinmokusei.lock and preserve both project files."},
 		{"deps check invalid flag", []string{"deps", "check", "-unknown"}, 2, "flag provided but not defined"},
 		{"deps add missing dependency", []string{"deps", "add"}, 2, "requires a dependency"},
 		{"deps add malformed dependency", []string{"deps", "add", "example.com/library"}, 2, "<module>@<version>"},
