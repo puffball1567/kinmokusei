@@ -510,6 +510,10 @@ The same check uses the new substitutions in a dependent bound. For
 If matching a nested record makes several type parameters identical, their
 bounds also need one shared substitution. A match remains a candidate when
 the checker reaches its search limit before proving a contradiction.
+Dependent bounds also share substitutions across separate concrete field
+matches. For example, if both `A` and `B` extend `Pair<T>`, matching the
+fields `{Left: A, Right: B}` to `[2]int` and `[2]bstring` respectively
+is impossible because their element types must agree on `T`.
 A reference such as `IntSlice<T>` receives a diagnostic when the overlap
 depends on the unresolved parameter. A deferred intersection
 with `comparable` can keep free parameters if its terms can be checked for

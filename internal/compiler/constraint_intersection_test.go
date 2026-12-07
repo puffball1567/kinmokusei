@@ -88,6 +88,7 @@ function DoubleByMatchedComparable<T,U,E extends ReferenceShape<T,T>,F extends R
 function DoubleByNestedInteger<T extends Integral,E extends ReferenceShape<T,T>,F extends ReferenceShape<bstring,bstring>,S extends Stable<E,F>>(x:S):S{return x*2;}
 function DoubleByDependentNested<T,A extends ArrayPair<T>,E extends ReferenceShape<T,A>,F extends ReferenceShape<int,[2]bstring>,S extends Stable<E,F>>(x:S):S{return x*2;}
 function DoubleByJointNested<T,A extends TwoOrThree<T>,B extends ThreeOrFour<T>,C extends TwoOrFour<T>,D,E extends ArrayFields<A,B,C>,F extends ArrayFields<D,D,D>,S extends Stable<E,F>>(x:S):S{return x*2;}
+function DoubleBySharedArgument<T,A extends ArrayPair<T>,B extends ArrayPair<T>,E extends ReferenceShape<A,B>,F extends ReferenceShape<[2]int,[2]bstring>,S extends Stable<E,F>>(x:S):S{return x*2;}
 function DoubleWithFixedBounds(x:int):int{return DoubleByExactTypes<LeftCode,RightCode,int>(x)+DoubleByArrayLengths<[2]int,[3]int,int>(x);}
 function Text(xs:string[]):string[]{return copy(xs);}
 function total<S extends NativeObjects<Maybe>>(xs:S):int{let result=0;for(const x of xs){if(x!==null){result+=x.value;}}return result;}
@@ -178,6 +179,7 @@ func DoubleByMatchedComparable[T,U any,E ReferenceShape[T,T],F ReferenceShape[U,
 func DoubleByNestedInteger[T Integral,E ReferenceShape[T,T],F ReferenceShape[string,string],S Stable[E,F]](x S)S{return x*2}
 func DoubleByDependentNested[T any,A ArrayPair[T],E ReferenceShape[T,A],F ReferenceShape[int,[2]string],S Stable[E,F]](x S)S{return x*2}
 func DoubleByJointNested[T any,A TwoOrThree[T],B ThreeOrFour[T],C TwoOrFour[T],D any,E ArrayFields[A,B,C],F ArrayFields[D,D,D],S Stable[E,F]](x S)S{return x*2}
+func DoubleBySharedArgument[T any,A ArrayPair[T],B ArrayPair[T],E ReferenceShape[A,B],F ReferenceShape[[2]int,[2]string],S Stable[E,F]](x S)S{return x*2}
 func DoubleWithFixedBounds(x int)int{return DoubleByExactTypes[LeftCode,RightCode](x)+DoubleByArrayLengths[[2]int,[3]int](x)}
 func Text(xs []string)[]string{return copy(xs)}
 func total[S NativeObjects[*Leaf]](xs S)int{result:=0;for _,x:=range xs{if x!=nil{result+=x.value}};return result}
@@ -200,6 +202,8 @@ type GoIntPairReference struct{Ref *[2]int ` + "`json:\"Ref\"`" + `;Value int ` 
 type GoTextPairReference struct{Ref *[2]string ` + "`json:\"Ref\"`" + `;Value int ` + "`json:\"Value\"`" + `}
 type GoVaryingRecord struct{A [2]int ` + "`json:\"A\"`" + `;B [3]int ` + "`json:\"B\"`" + `;C [4]int ` + "`json:\"C\"`" + `}
 type GoUniformRecord struct{A [2]int ` + "`json:\"A\"`" + `;B [2]int ` + "`json:\"B\"`" + `;C [2]int ` + "`json:\"C\"`" + `}
+type GoSameElementRecord struct{Ref *[2]int ` + "`json:\"Ref\"`" + `;Value [2]int ` + "`json:\"Value\"`" + `}
+type GoDifferentElementRecord struct{Ref *[2]string ` + "`json:\"Ref\"`" + `;Value [2]int ` + "`json:\"Value\"`" + `}
 type Recursive []Recursive
 func external[T generated.Public](x T)T{return x+x}
 func externalDependent[T generated.Dependent[int]](x T)T{return x}
@@ -224,6 +228,7 @@ func TestBehavior(t *testing.T){
   if got,want:=generated.DoubleByNestedInteger[int,GoIntReference,GoTextReference](x),reference.DoubleByNestedInteger[int,GoIntReference,GoTextReference](x);got!=want{t.Errorf("double with nested integer bound=%d want=%d",got,want)}
   if got,want:=generated.DoubleByDependentNested[int,[2]int,GoIntPairReference,GoTextPairReference](x),reference.DoubleByDependentNested[int,[2]int,GoIntPairReference,GoTextPairReference](x);got!=want{t.Errorf("double with nested dependent bound=%d want=%d",got,want)}
   if got,want:=generated.DoubleByJointNested[int,[2]int,[3]int,[4]int,[2]int,GoVaryingRecord,GoUniformRecord](x),reference.DoubleByJointNested[int,[2]int,[3]int,[4]int,[2]int,GoVaryingRecord,GoUniformRecord](x);got!=want{t.Errorf("double with joint nested bounds=%d want=%d",got,want)}
+  if got,want:=generated.DoubleBySharedArgument[int,[2]int,[2]int,GoSameElementRecord,GoDifferentElementRecord](x),reference.DoubleBySharedArgument[int,[2]int,[2]int,GoSameElementRecord,GoDifferentElementRecord](x);got!=want{t.Errorf("double with shared field argument=%d want=%d",got,want)}
  }
  for _,xs:=range [][]int{nil,{}, {1,-3,4}}{
   if got,want:=generated.Copy(xs),reference.Copy(xs);!reflect.DeepEqual(got,want){t.Errorf("copy=%v want=%v",got,want)}

@@ -7,6 +7,7 @@ const maxJointTermAttempts = 4096
 func (cache constraintBoundTermCache) conflictingBindings(bindings *constraintTypeBindings, jointAttempts *int) bool {
 	groups := map[*gotypes.TypeParam][]constraintBoundTerms{}
 	var groupParameters []*gotypes.TypeParam
+	var valueBounds []constraintValueBound
 	for _, parameter := range bindings.parameters {
 		bound := cache.collect(parameter.Constraint())
 		if bound.terms == nil && !bound.requiresComparable {
@@ -23,8 +24,14 @@ func (cache constraintBoundTermCache) conflictingBindings(bindings *constraintTy
 		if bound.requiresComparable && bindings.provablyNonComparable(value, map[*gotypes.Named]bool{}) {
 			return true
 		}
-		if bound.terms != nil && !bound.mayOverlap([]*gotypes.Term{gotypes.NewTerm(false, value)}, bindings, bound.requiresComparable) {
-			return true
+		if bound.terms != nil {
+			term := gotypes.NewTerm(false, value)
+			if !bound.mayOverlap([]*gotypes.Term{term}, bindings, bound.requiresComparable) {
+				return true
+			}
+			if bound.symbolic || constraintTypeHasParameters(value) {
+				valueBounds = append(valueBounds, constraintValueBound{bound: bound, value: term})
+			}
 		}
 	}
 	// Try linked groups in binding order so a shared search limit has a
@@ -32,6 +39,42 @@ func (cache constraintBoundTermCache) conflictingBindings(bindings *constraintTy
 	for _, parameter := range groupParameters {
 		bounds := append(groups[parameter], cache.collect(parameter.Constraint()))
 		if intersectConstraintBounds(bounds, bindings, jointAttempts).empty() {
+			return true
+		}
+	}
+	if len(valueBounds) > 1 {
+		if jointAttempts == nil {
+			attempts := maxJointTermAttempts
+			jointAttempts = &attempts
+		}
+		// Keep each selected match's equations until the other values have
+		// been checked. Individual tests may require conflicting choices.
+		structural := constraintTypeBindings{values: bindings.values, parameters: bindings.parameters}
+		return !structural.maySatisfyValueBounds(valueBounds, jointAttempts)
+	}
+	return false
+}
+
+type constraintValueBound struct {
+	bound constraintBoundTerms
+	value *gotypes.Term
+}
+
+func (bindings *constraintTypeBindings) maySatisfyValueBounds(bounds []constraintValueBound, attempts *int) bool {
+	if len(bounds) == 0 {
+		return true
+	}
+	current := bounds[0]
+	for _, term := range current.bound.terms {
+		if *attempts == 0 {
+			return true // A common substitution remains undecided.
+		}
+		*attempts -= 1
+		checkpoint := len(bindings.parameters)
+		possible := bindings.matchBoundTerms(term, current.value, current.bound.requiresComparable) &&
+			bindings.maySatisfyValueBounds(bounds[1:], attempts)
+		bindings.restore(checkpoint)
+		if possible {
 			return true
 		}
 	}

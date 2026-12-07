@@ -94,6 +94,10 @@ func TestParameterConstraintDisjointIntersections(t *testing.T) {
 		{"a failed dependent substitution leaves other alternatives available", `constraint Pair<T>=~[2]T;constraint Shape<T,A>=~{First:T,Second:A};constraint Options=~{First:int,Second:[2]bstring}|~{First:int,Second:[2]int};constraint X<E,F>=~E[]&~F[];function keep<T,A extends Pair<T>,E extends Shape<T,A>,F extends Options,S extends X<E,F>>(x:S):S{return x;}`, "type-set overlap still depends on unresolved type arguments"},
 		{"nested parameters require one match across three dependent bounds", `constraint AB<T>=~[2]T|~[3]T;constraint BC<T>=~[3]T|~[4]T;constraint AC<T>=~[2]T|~[4]T;constraint Shape<A,B,C>=~{A:A,B:B,C:C};constraint X<T,A extends AB<T>,B extends BC<T>,C extends AC<T>,D,E extends Shape<A,B,C>,F extends Shape<D,D,D>>=~E[]&~F[];`, "no common types"},
 		{"nested parameters keep a match shared by three dependent bounds", `constraint AB<T>=~[2]T|~[3]T;constraint BC<T>=~[3]T|~[4]T;constraint Shape<A,B,C>=~{A:A,B:B,C:C};constraint X<E,F>=~E[]&~F[];function keep<T,A extends AB<T>,B extends BC<T>,C extends AB<T>,D,E extends Shape<A,B,C>,F extends Shape<D,D,D>,S extends X<E,F>>(x:S):S{return x;}`, "type-set overlap still depends on unresolved type arguments"},
+		{"different field bounds must agree on a shared element type", `constraint Pair<T>=~[2]T;constraint X<T,A extends Pair<T>,B extends Pair<T>>=~{Left:A,Right:B}&~{Left:[2]int,Right:[2]bstring};`, "no common types"},
+		{"nested matches share dependent field substitutions", `constraint Pair<T>=~[2]T;constraint Shape<A,B>=~{Left:A,Right:B};constraint X<T,A extends Pair<T>,B extends Pair<T>,E extends Shape<A,B>,F extends Shape<[2]int,[2]bstring>>=~E[]&~F[];`, "no common types"},
+		{"different field bounds can use the same element type", `constraint Pair<T>=~[2]T;constraint X<A,B>=~{Left:A,Right:B}&~{Left:[2]int,Right:[2]int};function keep<T,A extends Pair<T>,B extends Pair<T>,S extends X<A,B>>(x:S):S{return x;}`, "type-set overlap still depends on unresolved type arguments"},
+		{"a later alternative can satisfy both nested field bounds", `alias Record={A:int,B:bstring};constraint Options<T>=~{A:T,B:bstring}|~{A:int,B:T};constraint Pair<T>=~[2]T;constraint Shape<A,B>=~{Left:A,Right:B};constraint X<E,F>=~E[]&~F[];function keep<T,A extends Options<T>,B extends Pair<T>,E extends Shape<A,B>,F extends Shape<Record,[2]bstring>,S extends X<E,F>>(x:S):S{return x;}`, "type-set overlap still depends on unresolved type arguments"},
 		{"empty direction", `constraint C<E>=~GoSendChannel<E>&~GoReceiveChannel<E>;`, "no common types"},
 		{"excluded array", `constraint A<E>=~E[]|~[2]E;constraint C<E>=A<E>&~E[];function f<E,T extends C<E>>(xs:T):void{}function bad(xs:[2]int):void{f<int,[2]int>(xs);}`, "does not satisfy"},
 		{"dependent map keys", `constraint C<K extends comparable,E>=~Map<K,E>&~Map<int,E>;function drop<M extends C<int,string>>(m:M):void{delete(m,1);}`, ""},
@@ -162,6 +166,24 @@ func TestNestedConstraintSearchHonorsSharedLimit(t *testing.T) {
 	}
 	if !intersectConstraintBounds(bounds, bindings, nil).empty() {
 		t.Fatal("a complete search should prove that no length satisfies all three bounds")
+	}
+}
+
+func TestConstraintValueBoundsShareSubstitutions(t *testing.T) {
+	t.Parallel()
+	any := gotypes.NewInterfaceType(nil, nil).Complete()
+	element := gotypes.NewTypeParam(gotypes.NewTypeName(0, nil, "E", nil), any)
+	pair := func(elem gotypes.Type) *gotypes.Term { return gotypes.NewTerm(false, gotypes.NewArray(elem, 2)) }
+	bound := constraintBoundTerms{terms: []*gotypes.Term{pair(element)}, symbolic: true}
+	checks := []constraintValueBound{{bound: bound, value: pair(gotypes.Typ[gotypes.Int])}, {bound: bound, value: pair(gotypes.Typ[gotypes.String])}}
+	bindings := &constraintTypeBindings{}
+	attempts := 1
+	if !bindings.maySatisfyValueBounds(checks, &attempts) || len(bindings.parameters) != 0 {
+		t.Fatal("an interrupted search must keep the candidate and roll back its substitution")
+	}
+	attempts = 2
+	if bindings.maySatisfyValueBounds(checks, &attempts) || len(bindings.parameters) != 0 {
+		t.Fatal("both matches require the same element type, and a failed search must roll back")
 	}
 }
 

@@ -11,6 +11,9 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Use one substitution across dependent bounds when separate parts of an
+  intersection candidate match concrete types.
+
 - Check nested dependent bounds jointly when a constraint match requires
   one type to satisfy three or more bounds.
 
