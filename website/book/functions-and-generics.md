@@ -473,6 +473,9 @@ several inner parameters identical, their bounds must share a single type.
 Separate fields can also share a type parameter through their bounds. If
 both field types extend `Pair<T>`, they cannot match `[2]int` and
 `[2]bstring` in the same candidate because both arrays must use `T`.
+The same applies when one field fixes `T` to `int` and two other fields
+must share a type. The remaining fields cannot share a type if their
+bounds require `Pair<T>` and `Pair<bstring>`.
 Imported generic Go `comparable` constraints
 follow the same declaration-order rule for parameters compared by value,
 including dependencies in terms removed by an outer intersection.

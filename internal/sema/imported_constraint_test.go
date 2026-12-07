@@ -98,6 +98,7 @@ type Any = any
 		{"a nested substitution checks its imported dependent bound", `constraint X<T,A extends c.Pair<T>,E extends c.ReferenceShape<T,A>,F extends c.ReferenceShape<int,[2]bstring>>=c.Slice<E>&c.Slice<F>;`, "no common types"},
 		{"imported nested bounds require a common match across three alternatives", `constraint Shape<A,B,C>=~{A:A,B:B,C:C};constraint X<T,A extends c.TwoOrThree<T>,B extends c.ThreeOrFour<T>,C extends c.TwoOrFour<T>,D,E extends Shape<A,B,C>,F extends Shape<D,D,D>>=c.Slice<E>&c.Slice<F>;`, "no common types"},
 		{"imported nested field bounds must agree on the shared element", `constraint X<T,A extends c.Pair<T>,B extends c.Pair<T>,E extends c.ReferenceShape<A,B>,F extends c.ReferenceShape<[2]int,[2]bstring>>=c.Slice<E>&c.Slice<F>;`, "no common types"},
+		{"an imported dependent bound can resolve a linked field", `constraint X<T,A extends c.Pair<T>,B extends c.Pair<bstring>,E extends c.ReferenceShape<A,B>,F extends c.ReferenceShape<[2][2]int,T>>=c.Slice<E>&c.Slice<F>;`, "no common types"},
 		{"Go interface remains a possible match for comparable", `constraint X<E>=c.Slice<E>&~c.Any[]; function keep<E extends c.Checked,S extends X<E>>(x:S):S{return x;}`, "type-set overlap still depends on unresolved type arguments"},
 		{"filter imported", `constraint A=c.Filtered; function double<T extends A>(x:T):T{return x*2;}`, ""},
 		{"filter source", `constraint A=c.Checked&c.Mixed; function double<T extends A>(x:T):T{return x*2;}`, ""},
