@@ -5,20 +5,20 @@ import gotypes "go/types"
 const maxJointTermAttempts = 4096
 
 func (cache constraintBoundTermCache) conflictingBindings(bindings *constraintTypeBindings, jointAttempts *int) bool {
-	groups := map[*gotypes.TypeParam][]constraintBoundTerms{}
-	var groupParameters []*gotypes.TypeParam
+	groupIndices := map[*gotypes.TypeParam]int{}
+	var linkedBounds []constraintLinkedBounds
 	var valueBounds []constraintValueBound
 	for _, parameter := range bindings.parameters {
 		bound := cache.collect(parameter.Constraint())
-		if bound.terms == nil && !bound.requiresComparable {
-			continue
-		}
 		value := bindings.resolve(parameter)
 		if other, ok := value.(*gotypes.TypeParam); ok {
-			if groups[other] == nil {
-				groupParameters = append(groupParameters, other)
+			index, exists := groupIndices[other]
+			if !exists {
+				index = len(linkedBounds)
+				groupIndices[other] = index
+				linkedBounds = append(linkedBounds, constraintLinkedBounds{parameter: other})
 			}
-			groups[other] = append(groups[other], bound)
+			linkedBounds[index].bounds = append(linkedBounds[index].bounds, bound)
 			continue
 		}
 		if bound.requiresComparable && bindings.provablyNonComparable(value, map[*gotypes.Named]bool{}) {
@@ -36,21 +36,22 @@ func (cache constraintBoundTermCache) conflictingBindings(bindings *constraintTy
 	}
 	// Try linked groups in binding order so a shared search limit has a
 	// deterministic effect.
-	for _, parameter := range groupParameters {
-		bounds := append(groups[parameter], cache.collect(parameter.Constraint()))
-		if intersectConstraintBounds(bounds, bindings, jointAttempts).empty() {
+	for i := range linkedBounds {
+		group := &linkedBounds[i]
+		group.bounds = append(group.bounds, cache.collect(group.parameter.Constraint()))
+		if !group.mayMatch(bindings, jointAttempts) {
 			return true
 		}
 	}
-	if len(valueBounds) > 1 {
+	if len(valueBounds) > 1 || len(valueBounds) == 1 && len(linkedBounds) != 0 {
 		if jointAttempts == nil {
 			attempts := maxJointTermAttempts
 			jointAttempts = &attempts
 		}
-		// Keep each selected match's equations until the other values have
-		// been checked. Individual tests may require conflicting choices.
+		// Keep each selected match's equations until the other values and
+		// linked bounds have been checked under the same substitution.
 		structural := constraintTypeBindings{values: bindings.values, parameters: bindings.parameters}
-		return !structural.maySatisfyValueBounds(valueBounds, jointAttempts)
+		return !structural.maySatisfyValueBounds(valueBounds, linkedBounds, jointAttempts)
 	}
 	return false
 }
@@ -60,8 +61,34 @@ type constraintValueBound struct {
 	value *gotypes.Term
 }
 
-func (bindings *constraintTypeBindings) maySatisfyValueBounds(bounds []constraintValueBound, attempts *int) bool {
+type constraintLinkedBounds struct {
+	parameter *gotypes.TypeParam
+	bounds    []constraintBoundTerms
+}
+
+func (group constraintLinkedBounds) mayMatch(bindings *constraintTypeBindings, attempts *int) bool {
+	bounds := group.bounds
+	value := bindings.resolve(group.parameter)
+	if _, unresolved := value.(*gotypes.TypeParam); !unresolved {
+		// A concrete match can resolve the shared parameter itself. Apply
+		// all its linked bounds to that value once its layout is available.
+		if named, ok := value.(*gotypes.Named); !ok || named.Origin().Underlying() != nil {
+			bounds = append(bounds, constraintBoundTerms{
+				terms:    []*gotypes.Term{gotypes.NewTerm(false, value)},
+				symbolic: constraintTypeHasParameters(value),
+			})
+		}
+	}
+	return !intersectConstraintBounds(bounds, bindings, attempts).empty()
+}
+
+func (bindings *constraintTypeBindings) maySatisfyValueBounds(bounds []constraintValueBound, linked []constraintLinkedBounds, attempts *int) bool {
 	if len(bounds) == 0 {
+		for _, group := range linked {
+			if !group.mayMatch(bindings, attempts) {
+				return false
+			}
+		}
 		return true
 	}
 	current := bounds[0]
@@ -72,7 +99,7 @@ func (bindings *constraintTypeBindings) maySatisfyValueBounds(bounds []constrain
 		*attempts -= 1
 		checkpoint := len(bindings.parameters)
 		possible := bindings.matchBoundTerms(term, current.value, current.bound.requiresComparable) &&
-			bindings.maySatisfyValueBounds(bounds[1:], attempts)
+			bindings.maySatisfyValueBounds(bounds[1:], linked, attempts)
 		bindings.restore(checkpoint)
 		if possible {
 			return true

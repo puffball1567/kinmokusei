@@ -11,6 +11,9 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Recheck shared type variables after concrete fields resolve dependent
+  arguments during a constraint intersection match.
+
 - Use one substitution across dependent bounds when separate parts of an
   intersection candidate match concrete types.
 
