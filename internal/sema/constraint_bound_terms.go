@@ -12,13 +12,7 @@ func (cache constraintBoundTermCache) conflictingBindings(bindings *constraintTy
 		bound := cache.collect(parameter.Constraint())
 		value := bindings.resolve(parameter)
 		if other, ok := value.(*gotypes.TypeParam); ok {
-			index, exists := groupIndices[other]
-			if !exists {
-				index = len(linkedBounds)
-				groupIndices[other] = index
-				linkedBounds = append(linkedBounds, constraintLinkedBounds{parameter: other})
-			}
-			linkedBounds[index].bounds = append(linkedBounds[index].bounds, bound)
+			linkedBounds = appendLinkedBounds(linkedBounds, groupIndices, other, bound)
 			continue
 		}
 		if bound.requiresComparable && bindings.provablyNonComparable(value, map[*gotypes.Named]bool{}) {
@@ -36,10 +30,8 @@ func (cache constraintBoundTermCache) conflictingBindings(bindings *constraintTy
 	}
 	// Try linked groups in binding order so a shared search limit has a
 	// deterministic effect.
-	for i := range linkedBounds {
-		group := &linkedBounds[i]
-		group.bounds = append(group.bounds, cache.collect(group.parameter.Constraint()))
-		if !group.mayMatch(bindings, jointAttempts) {
+	for _, group := range linkedBounds {
+		if !cache.linkedGroupMayMatch(group, bindings, jointAttempts) {
 			return true
 		}
 	}
@@ -51,7 +43,7 @@ func (cache constraintBoundTermCache) conflictingBindings(bindings *constraintTy
 		// Keep each selected match's equations until the other values and
 		// linked bounds have been checked under the same substitution.
 		structural := constraintTypeBindings{values: bindings.values, parameters: bindings.parameters}
-		return !structural.maySatisfyValueBounds(valueBounds, linkedBounds, jointAttempts)
+		return !cache.maySatisfyValueBounds(&structural, valueBounds, linkedBounds, jointAttempts)
 	}
 	return false
 }
@@ -66,8 +58,19 @@ type constraintLinkedBounds struct {
 	bounds    []constraintBoundTerms
 }
 
-func (group constraintLinkedBounds) mayMatch(bindings *constraintTypeBindings, attempts *int) bool {
-	bounds := group.bounds
+func appendLinkedBounds(groups []constraintLinkedBounds, indices map[*gotypes.TypeParam]int, parameter *gotypes.TypeParam, bounds ...constraintBoundTerms) []constraintLinkedBounds {
+	index, exists := indices[parameter]
+	if !exists {
+		index = len(groups)
+		indices[parameter] = index
+		groups = append(groups, constraintLinkedBounds{parameter: parameter})
+	}
+	groups[index].bounds = append(groups[index].bounds, bounds...)
+	return groups
+}
+
+func (cache constraintBoundTermCache) linkedGroupMayMatch(group constraintLinkedBounds, bindings *constraintTypeBindings, attempts *int) bool {
+	bounds := append(group.bounds, cache.collect(group.parameter.Constraint()))
 	value := bindings.resolve(group.parameter)
 	if _, unresolved := value.(*gotypes.TypeParam); !unresolved {
 		// A concrete match can resolve the shared parameter itself. Apply
@@ -82,14 +85,33 @@ func (group constraintLinkedBounds) mayMatch(bindings *constraintTypeBindings, a
 	return !intersectConstraintBounds(bounds, bindings, attempts).empty()
 }
 
-func (bindings *constraintTypeBindings) maySatisfyValueBounds(bounds []constraintValueBound, linked []constraintLinkedBounds, attempts *int) bool {
-	if len(bounds) == 0 {
-		for _, group := range linked {
-			if !group.mayMatch(bindings, attempts) {
-				return false
-			}
+func (cache constraintBoundTermCache) linkedBoundsMayMatch(linked []constraintLinkedBounds, bindings *constraintTypeBindings, attempts *int) bool {
+	indices := map[*gotypes.TypeParam]int{}
+	var merged []constraintLinkedBounds
+	for _, group := range linked {
+		parameter, unresolved := bindings.resolve(group.parameter).(*gotypes.TypeParam)
+		if !unresolved {
+			merged = append(merged, group)
+			continue
 		}
-		return true
+		// Preserve the old representative's own bound when a tentative
+		// match makes it share a type with another parameter.
+		if parameter != group.parameter {
+			group.bounds = append(group.bounds, cache.collect(group.parameter.Constraint()))
+		}
+		merged = appendLinkedBounds(merged, indices, parameter, group.bounds...)
+	}
+	for _, group := range merged {
+		if !cache.linkedGroupMayMatch(group, bindings, attempts) {
+			return false
+		}
+	}
+	return true
+}
+
+func (cache constraintBoundTermCache) maySatisfyValueBounds(bindings *constraintTypeBindings, bounds []constraintValueBound, linked []constraintLinkedBounds, attempts *int) bool {
+	if len(bounds) == 0 {
+		return cache.linkedBoundsMayMatch(linked, bindings, attempts)
 	}
 	current := bounds[0]
 	for _, term := range current.bound.terms {
@@ -99,7 +121,7 @@ func (bindings *constraintTypeBindings) maySatisfyValueBounds(bounds []constrain
 		*attempts -= 1
 		checkpoint := len(bindings.parameters)
 		possible := bindings.matchBoundTerms(term, current.value, current.bound.requiresComparable) &&
-			bindings.maySatisfyValueBounds(bounds[1:], linked, attempts)
+			cache.maySatisfyValueBounds(bindings, bounds[1:], linked, attempts)
 		bindings.restore(checkpoint)
 		if possible {
 			return true

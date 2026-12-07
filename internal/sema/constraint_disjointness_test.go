@@ -102,6 +102,8 @@ func TestParameterConstraintDisjointIntersections(t *testing.T) {
 		{"a concrete field can resolve the linked parameter itself", `constraint Pair<T>=~[2]T;constraint Shape<A,B>=~{A:A,B:B};constraint X<T,A extends Pair<T>,B extends Pair<bstring>,E extends Shape<A,B>,F extends Shape<[2][2]int,T>>=~E[]&~F[];`, "no common types"},
 		{"a concrete field and linked fields can share a viable substitution", `constraint Pair<T>=~[2]T;constraint Shape<A,B,C>=~{A:A,B:B,C:C};constraint X<E,F>=~E[]&~F[];function keep<T,A extends Pair<T>,B extends Pair<T>,C extends Pair<int>,D,E extends Shape<A,B,C>,F extends Shape<[2]int,D,D>,S extends X<E,F>>(x:S):S{return x;}`, "type-set overlap still depends on unresolved type arguments"},
 		{"a later concrete alternative can satisfy linked fields", `alias Record={A:int,B:bstring};constraint Options<T>=~{A:T,B:bstring}|~{A:int,B:T};constraint Pair<T>=~[2]T;constraint Shape<A,B,C>=~{A:A,B:B,C:C};constraint X<E,F>=~E[]&~F[];function keep<T,A extends Options<T>,B extends Pair<T>,C extends Pair<bstring>,D,E extends Shape<A,B,C>,F extends Shape<Record,D,D>,S extends X<E,F>>(x:S):S{return x;}`, "type-set overlap still depends on unresolved type arguments"},
+		{"a field match merges formerly separate linked bounds", `constraint Fn<T,U>=~(value:T)=>U;constraint Integer=~int;constraint Text=~bstring;constraint Shape<A,B,C>=~{A:A,B:B,C:C};constraint X<T,U,V,A extends Fn<T,U>,B extends Integer,C extends Text,E extends Shape<A,B,C>,F extends Shape<(value:V)=>V,T,U>>=~E[]&~F[];`, "no common types"},
+		{"merged linked bounds can preserve a shared alternative", `constraint Fn<T,U>=~(value:T)=>U;constraint First=~int|~int64;constraint Second=~int64|~bstring;constraint Shape<A,B,C>=~{A:A,B:B,C:C};constraint X<E,F>=~E[]&~F[];function keep<T,U,V,A extends Fn<T,U>,B extends First,C extends Second,E extends Shape<A,B,C>,F extends Shape<(value:V)=>V,T,U>,S extends X<E,F>>(x:S):S{return x;}`, "type-set overlap still depends on unresolved type arguments"},
 		{"empty direction", `constraint C<E>=~GoSendChannel<E>&~GoReceiveChannel<E>;`, "no common types"},
 		{"excluded array", `constraint A<E>=~E[]|~[2]E;constraint C<E>=A<E>&~E[];function f<E,T extends C<E>>(xs:T):void{}function bad(xs:[2]int):void{f<int,[2]int>(xs);}`, "does not satisfy"},
 		{"dependent map keys", `constraint C<K extends comparable,E>=~Map<K,E>&~Map<int,E>;function drop<M extends C<int,string>>(m:M):void{delete(m,1);}`, ""},
@@ -181,12 +183,13 @@ func TestConstraintValueBoundsShareSubstitutions(t *testing.T) {
 	bound := constraintBoundTerms{terms: []*gotypes.Term{pair(element)}, symbolic: true}
 	checks := []constraintValueBound{{bound: bound, value: pair(gotypes.Typ[gotypes.Int])}, {bound: bound, value: pair(gotypes.Typ[gotypes.String])}}
 	bindings := &constraintTypeBindings{}
+	cache := constraintBoundTermCache{}
 	attempts := 1
-	if !bindings.maySatisfyValueBounds(checks, nil, &attempts) || len(bindings.parameters) != 0 {
+	if !cache.maySatisfyValueBounds(bindings, checks, nil, &attempts) || len(bindings.parameters) != 0 {
 		t.Fatal("an interrupted search must keep the candidate and roll back its substitution")
 	}
 	attempts = 2
-	if bindings.maySatisfyValueBounds(checks, nil, &attempts) || len(bindings.parameters) != 0 {
+	if cache.maySatisfyValueBounds(bindings, checks, nil, &attempts) || len(bindings.parameters) != 0 {
 		t.Fatal("both matches require the same element type, and a failed search must roll back")
 	}
 }

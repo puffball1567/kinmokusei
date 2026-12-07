@@ -11,6 +11,9 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Combine bounds when a constraint match links type parameters that previously
+  had separate sets of restrictions.
+
 - Recheck shared type variables after concrete fields resolve dependent
   arguments during a constraint intersection match.
 
