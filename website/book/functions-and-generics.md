@@ -470,6 +470,9 @@ field of type `bstring`. If `A extends Pair<T>`, a match that requires
 `T` to be `int` and `A` to be `[2]bstring` is also impossible.
 The rule about a common type applies to nested bounds too. When a match makes
 several inner parameters identical, their bounds must share a single type.
+Separate fields can also share a type parameter through their bounds. If
+both field types extend `Pair<T>`, they cannot match `[2]int` and
+`[2]bstring` in the same candidate because both arrays must use `T`.
 Imported generic Go `comparable` constraints
 follow the same declaration-order rule for parameters compared by value,
 including dependencies in terms removed by an outer intersection.
