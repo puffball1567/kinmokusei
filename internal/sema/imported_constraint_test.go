@@ -30,6 +30,9 @@ type Sequence[E any] interface{~[]E|~[2]E|~*[3]E}
 type Text interface{~string|~[]byte}
 type Pair[E any] interface{~[2]E}
 type Triple[E any] interface{~[3]E}
+type TwoOrThree[E any] interface{~[2]E|~[3]E}
+type ThreeOrFour[E any] interface{~[3]E|~[4]E}
+type TwoOrFour[E any] interface{~[2]E|~[4]E}
 type Two interface{Pair[int]}
 type IntSlice[E any] interface{~[]E;~[]int}
 type Lookup[K comparable,V any] interface{~map[K]V}
@@ -93,6 +96,7 @@ type Any = any
 		{"imported bounds force a noncomparable field after matching", `constraint X<T,U,E extends c.ReferenceShape<T,T>,F extends c.ReferenceShape<U,int[]>,H extends c.Checked>=~{A:E,B:F}&~{A:H,B:H};`, "no common types"},
 		{"a nested substitution checks its imported scalar bound", `constraint X<T extends c.Integer,E extends c.ReferenceShape<T,T>,F extends c.ReferenceShape<bstring,bstring>>=c.Slice<E>&c.Slice<F>;`, "no common types"},
 		{"a nested substitution checks its imported dependent bound", `constraint X<T,A extends c.Pair<T>,E extends c.ReferenceShape<T,A>,F extends c.ReferenceShape<int,[2]bstring>>=c.Slice<E>&c.Slice<F>;`, "no common types"},
+		{"imported nested bounds require a common match across three alternatives", `constraint Shape<A,B,C>=~{A:A,B:B,C:C};constraint X<T,A extends c.TwoOrThree<T>,B extends c.ThreeOrFour<T>,C extends c.TwoOrFour<T>,D,E extends Shape<A,B,C>,F extends Shape<D,D,D>>=c.Slice<E>&c.Slice<F>;`, "no common types"},
 		{"Go interface remains a possible match for comparable", `constraint X<E>=c.Slice<E>&~c.Any[]; function keep<E extends c.Checked,S extends X<E>>(x:S):S{return x;}`, "type-set overlap still depends on unresolved type arguments"},
 		{"filter imported", `constraint A=c.Filtered; function double<T extends A>(x:T):T{return x*2;}`, ""},
 		{"filter source", `constraint A=c.Checked&c.Mixed; function double<T extends A>(x:T):T{return x*2;}`, ""},
