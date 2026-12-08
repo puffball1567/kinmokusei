@@ -632,12 +632,14 @@ copy C sources, edit generated Go, or list the private Go module themselves.
 After dependency resolution, check/build/run use the lock and cached sources
 without updating dependencies. The target also needs a working C toolchain.
 
-`keika ffi generate` is a package-author step: run it when preparing the native
-module and distribute its output with the C files. Normal consumer builds do
-not regenerate FFI code. For local development, ordinary `[go.replacements]`
-are limited to directories inside the consuming project root; a sibling native
-module cannot be referenced through `../` as a Go replacement. A separately
-versioned Go module avoids that restriction for consumers.
+`keika ffi generate` is a package-author step. Run it when preparing the native
+module and distribute its output with the C files. A library author can set a
+`[go.replacements]` entry for a native helper inside the library root, such as
+`"./ffi"`, while developing both modules. When the library is added as a
+dependency, the consuming project uses the helper version declared in
+`[go.dependencies]` and applies only its own replacement table. Publish the
+helper at the declared version before users install the source package. For
+example, a nested Go module in `ffi/` uses a Git tag such as `ffi/v0.1.0`.
 
 ## Proposed source declarations
 

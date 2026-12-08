@@ -161,25 +161,22 @@ func mapValues(values map[string]string) []string {
 	return result
 }
 
-func (g *PackageGraph) GoManifest() (Manifest, error) {
+// GoManifest merges version requirements into the root Go module. As with a Go
+// main module, only the root project controls local replacements.
+func (g *PackageGraph) GoManifest() Manifest {
 	result := g.Root
 	result.Dependencies = map[string]string{}
 	for path, version := range g.Root.Dependencies {
 		result.Dependencies[path] = version
 	}
 	for _, pkg := range g.Packages {
-		for path := range pkg.Manifest.Replacements {
-			if g.Root.Replacements[path] == "" {
-				return Manifest{}, fmt.Errorf("package %s requests Go replacement %s; declare replacements explicitly in the consuming project", pkg.Lock.Path, path)
-			}
-		}
 		for path, version := range pkg.Manifest.Dependencies {
 			if prior := result.Dependencies[path]; prior == "" || comparePackageVersions(prior, version) < 0 {
 				result.Dependencies[path] = version
 			}
 		}
 	}
-	return result, nil
+	return result
 }
 
 // A library cannot silently acquire a latest Go dependency through the

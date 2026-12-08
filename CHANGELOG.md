@@ -11,6 +11,10 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Ignore the local Go replacements declared by a Kinmokusei dependency.
+  Consumers resolve its versioned Go dependencies and can supply their own
+  local replacements.
+
 - Copy or spread-append a generic source constrained to strings or byte
   slices into a byte slice. Named destination slices retain their type.
 
