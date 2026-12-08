@@ -334,6 +334,8 @@ Slices support two-index and full three-index slicing. The result aliases the or
 - `class Name` creates a pointer-backed reference type.
 - `interface Name` creates an explicitly implemented interface contract.
 - `enum Name` creates a nominal integer type and typed constants.
+- Enum values have [value and pointer receiver methods](../book/types-and-values#enum-methods)
+  declared at the top level of the enum's module.
 - `type Name = distinct T` creates a Go-compatible defined type.
 - `alias Name = T` or `alias Name<T> = U` creates a transparent alias; generic aliases are expanded in generated Go.
 
@@ -364,6 +366,11 @@ elements. Single-value storage/result transfers also have the checks described
 under [nullability](#nullability).
 
 Interfaces are reference-bearing contracts. Kinmokusei classes name contracts explicitly with `implements`; imported Go interface connectivity is checked against the generated public method set. Value versus pointer receiver methods affect native struct method sets just as in Go. A pointer method requires addressable storage when automatic addressing is used.
+
+A struct can satisfy a named Kinmokusei interface by
+[embedding the interface or a derived interface](../book/types-and-values#embedding-a-kinmokusei-interface).
+The effective method set must preserve the source signatures, including their
+text, nullability, and Result contracts.
 
 Source and imported Go callables may have multiple results. A matching result
 list can be destructured, forwarded by `return call();`, or expanded as the sole

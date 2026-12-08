@@ -93,7 +93,8 @@ native defined types and aliases including distinct native-struct definitions, s
 constraints, stable generic struct/class JSON, native integer enums, the HTTP/JSON
 dogfood application, the bounded fetch adapter, integer and iterator ranges,
 type-parameter conversions, and generic interface inheritance. This measures the implemented surface, not all Go or
-OOP features; see [the remaining language work](language-remaining-work.md).
+OOP features. The [v0.5 implementation audit](language-remaining-work.md#go-compatibility-areas)
+tracks implemented and remaining scope for each compatibility area.
 
 An automated gate discovers every differential scenario in the compiler tests,
 requires it to be classified in the registry, rejects a registered scenario
@@ -121,6 +122,31 @@ into unrecoverable process failures; the rest of the unsafe matrix remains
 race-enabled.
 
 ## Test layers
+
+### Go upstream regression cases
+
+The generics matrix follows selected cases from Go 1.23.12. The
+[type-check matrix](../internal/compiler/upstream_go_generics_test.go) checks
+independently written Go and Kinmokusei programs. It verifies acceptance or
+rejection in both and requires each expected rejection at the marked source
+line. The [runtime comparison](../internal/compiler/upstream_go_generics_runtime_test.go)
+compiles generated Go and compares its observable results with an independent
+Go package.
+
+| Go upstream file | Cases | Kinmokusei behavior exercised |
+|---|---:|---|
+| [issue59956.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/fixedbugs/issue59956.go) | 7 | Independent callback instantiation, typed variadic arguments before and after generic callbacks, explicit empty calls, missing or conflicting type information |
+| [issue50426.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/fixedbugs/issue50426.go) | 6 | Constraint inference before untyped constant defaulting, named slice identity, exact dependent result types, incompatible element types |
+| [issue60562.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/fixedbugs/issue60562.go) | 2 | Transparent aliases and distinct types in inferred callback signatures |
+| [typeinference.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/typeinference.go) | 3 | Explicit generic defined-type arity and dependent constraint validation |
+| [comparable.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/spec/comparable.go) | 4 | Defined scalars, pointers to slices, slices, and arrays with slice elements |
+
+The runtime comparison covers the first two rows, including callback order,
+empty variadics, named slice operations, and inferred result types. The 22
+type-check cases measure regression depth for the selected behavior. The
+remaining Go upstream cases still need review and mapping.
+
+### Test suite structure
 
 1. **Token/lexer**: every token, longest-match boundaries, Unicode positions, malformed input, EOF/span invariants, fuzzing.
 2. **Parser/AST**: valid shapes, precedence, contextual ambiguity, recovery, missing delimiters/expressions/types, fuzzing.

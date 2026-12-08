@@ -54,10 +54,18 @@ func TestParameterConstraintIntersectionDiagnostics(t *testing.T) {
 	uri := fileURI(filepath.Join(t.TempDir(), "bounds.km"))
 	for _, test := range []struct{ input, want string }{
 		{`constraint A<E>=~E[]|~[2]E;constraint B<E>=A<E>&~E[];function first<E,S extends B<E>>(xs:S):E{return xs[0];}function use(xs:int[]):int{return first(xs);}`, ""},
-		{`constraint A<E>=~E[]&~int[];`, "unmatched parameter-dependent"},
+		{`constraint A<E>=~E[]&~int[];function first<S extends A<int>>(xs:S):int{return xs[0];}`, ""},
+		{`constraint A<E,F>=~E[]&~F[];function first<E,S extends A<E,E>>(xs:S):E{return xs[0];}`, ""},
+		{`constraint A<E,F>=comparable&~[2]E&~[2]F;function same<E extends comparable,S extends A<E,E>>(a:S,b:S):boolean{return a===b;}`, ""},
+		{`constraint A<E,F>=comparable&~[2]E&~[2]F;constraint B<E extends comparable>=A<E,E>&~[2]E;function same<E extends comparable,S extends B<E>>(a:S,b:S):boolean{return a===b;}`, ""},
+		{`constraint P<E>=comparable&~*E;constraint Both<E,F>=P<E>&~*F;function same<A extends Both<E,E>,E>(a:A,b:A):boolean{return a===b;}`, ""},
+		{`constraint A<E,F>=comparable&~[2]E&~[2]F;constraint B<E extends comparable>=A<E,E>&~[2]E;function keep<S extends B<E>,E extends comparable>(a:S):S{return a;}`, "bound is unavailable for value storage"},
+		{`constraint A<E,F>=comparable&~[2]E&~[2]F;function keep<S extends A<E,E>,E extends comparable>(a:S):S{return a;}`, "bound is unavailable for value storage"},
+		{`constraint A<E>=~E[]&~int[];function keep<E,S extends A<E>>(xs:S):S{return xs;}`, "type-set overlap still depends on unresolved type arguments"},
+		{`constraint A<E>=~E[]&~int[];function keep<S extends A<boolean>>(xs:S):S{return xs;}`, "no common types"},
 		{`constraint A<E>=~GoSendChannel<E>&~GoReceiveChannel<E>;`, "no common types"},
 		{`constraint A<E>=~{value:E,left:int}|~{value:E,right:int};constraint B<E>=A<E>&~{value:E,left:int};`, ""},
-		{`constraint A<E>=~(v:E)=>int&~(other:int)=>int;`, "unmatched parameter-dependent"},
+		{`constraint A<E>=~(v:E)=>int&~(other:int)=>int;function call<F extends A<int>>(f:F):int{return f(1);}`, ""},
 	} {
 		var output bytes.Buffer
 		if err := Serve(strings.NewReader(framed(`{"jsonrpc":"2.0","id":1,"method":"initialize"}`, openDocument(uri, test.input), `{"jsonrpc":"2.0","id":2,"method":"shutdown"}`, `{"jsonrpc":"2.0","method":"exit"}`)), &output); err != nil {

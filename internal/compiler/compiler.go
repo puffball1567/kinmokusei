@@ -139,7 +139,7 @@ func (r Result) GoTypeMembers(path, name string, pointer, addressable bool) ([]G
 	}
 	members := map[string]GoMember{}
 	methodReceiver := receiver
-	if addressable && !pointer {
+	if addressable && !pointer && !gotypes.IsInterface(receiver) {
 		methodReceiver = gotypes.NewPointer(receiver)
 	}
 	methodSet := gotypes.NewMethodSet(methodReceiver)

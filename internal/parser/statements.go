@@ -39,6 +39,18 @@ func (p *Parser) parseVariable(start token.Token, constant bool) *ast.VariableDe
 	}
 }
 
+func (p *Parser) parseVariableStatement(start token.Token) ast.Statement {
+	constant := start.Kind == token.Const
+	if p.at(token.LeftBracket) {
+		if declaration := p.parseMultiVariable(start, constant); declaration != nil {
+			return declaration
+		}
+	} else if declaration := p.parseVariable(start, constant); declaration != nil {
+		return declaration
+	}
+	return nil
+}
+
 func (p *Parser) parseMultiVariable(start token.Token, constant bool) *ast.MultiVariableDecl {
 	if _, ok := p.expect(token.LeftBracket, "expected '[' before bindings"); !ok {
 		return nil
@@ -112,22 +124,8 @@ func (p *Parser) parseStatement() ast.Statement {
 	}
 	defer p.leaveNesting()
 	switch {
-	case p.match(token.Const):
-		if p.at(token.LeftBracket) {
-			return p.parseMultiVariable(p.previous(), true)
-		}
-		if stmt := p.parseVariable(p.previous(), true); stmt != nil {
-			return stmt
-		}
-		return nil
-	case p.match(token.Let):
-		if p.at(token.LeftBracket) {
-			return p.parseMultiVariable(p.previous(), false)
-		}
-		if stmt := p.parseVariable(p.previous(), false); stmt != nil {
-			return stmt
-		}
-		return nil
+	case p.match(token.Const, token.Let):
+		return p.parseVariableStatement(p.previous())
 	case p.match(token.Return):
 		return p.parseReturn(p.previous())
 	case p.match(token.Throw):
@@ -277,16 +275,8 @@ func (p *Parser) parseIf(start token.Token) ast.Statement {
 		return nil
 	}
 	defer p.leaveNesting()
-	if _, ok := p.expect(token.LeftParen, "expected '(' after 'if'"); !ok {
-		p.synchronizeStatement()
-		return nil
-	}
-	condition := p.parseExpression()
-	if condition == nil {
-		p.synchronizeStatement()
-		return nil
-	}
-	if _, ok := p.expect(token.RightParen, "expected ')' after condition"); !ok {
+	initializer, condition, ok := p.parseBranchHeader(start)
+	if !ok {
 		p.synchronizeStatement()
 		return nil
 	}
@@ -310,7 +300,8 @@ func (p *Parser) parseIf(start token.Token) ast.Statement {
 			end = elseBranch.GetSpan()
 		}
 	}
-	return &ast.IfStmt{Condition: condition, Then: then, Else: elseBranch, Span: start.Span.Merge(end)}
+	stmt := &ast.IfStmt{Condition: condition, Then: then, Else: elseBranch, Span: start.Span.Merge(end)}
+	return scopeBranchInitializer(initializer, stmt)
 }
 
 func (p *Parser) parseExpressionStatement() ast.Statement {

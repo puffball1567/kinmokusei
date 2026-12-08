@@ -11,6 +11,176 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+## [0.4.14] - 2026-12-08
+
+- Restore missing or modified generated Go dependency files with
+  `keika deps fetch`. The diagnostics and help distinguish restoring the
+  committed lock from resolving intentional manifest changes with
+  `keika deps lock`.
+
+- Combine bounds when a constraint match links type parameters that previously
+  had separate sets of restrictions.
+
+- Recheck shared type variables after concrete fields resolve dependent
+  arguments during a constraint intersection match.
+
+- Use one substitution across dependent bounds when separate parts of an
+  intersection candidate match concrete types.
+
+- Check nested dependent bounds jointly when a constraint match requires
+  one type to satisfy three or more bounds.
+
+- Recheck dependent bounds using the type arguments resolved while matching
+  nested terms in constraint intersections.
+
+- Check fixed type sets and explicit `comparable` bounds on type parameters
+  resolved while matching nested terms in constraint intersections.
+
+- Recheck `comparable` after matching generic constraint terms. Exclude
+  candidates whose shared substitutions force a non-comparable field.
+
+- Use explicit source and imported Go `comparable` bounds to rule out
+  intersection candidates that always require a non-comparable type.
+
+- Check generic bounds together when an intersection requires several
+  parameters to share one type. Keep alternatives that can satisfy all
+  bounds under the same substitution.
+
+- Rule out impossible intersections using the structure of generic bounds
+  even when some arguments are unresolved, such as arrays with different
+  lengths or records whose repeated type parameters cannot match.
+
+- Use generic bounds specialized with concrete type arguments to rule out
+  impossible constraint intersections, including imported Go bounds and
+  source intersections resolved by specialization.
+
+- Exclude impossible intersections using fixed named bounds on exact types
+  and composite shapes, such as arrays of different lengths. Preserve
+  potential matches through `~` underlying-type terms.
+
+- Exclude impossible intersections using fixed named scalar bounds, such as
+  integer and string element constraints with no common underlying kind.
+
+- Check repeated type parameters together when determining whether constraint
+  terms can overlap. Exclude matches that need incompatible substitutions.
+
+- Exclude constraint alternatives that would require a type parameter to equal
+  a type containing it, such as `T` and `T[]`. Keep the other matching terms.
+
+- Use symbolic arguments in deferred intersections that embed imported Go
+  `comparable` constraints. Preserve declaration-order checks across Go
+  embeddings, including terms removed by an outer constraint.
+
+- Resolve deferred intersections containing generic source `comparable`
+  operands with symbolic arguments. Check the bounds needed by nested
+  comparisons, including terms that an outer operand discards.
+
+- Compose named `comparable` intersections with symbolic arguments whose
+  bounds establish comparability. Retain Go import-order checks across nested
+  constraints, including when the outer intersection removes a compared term.
+
+- Use deferred `comparable` array and record intersections as bounds when
+  the compared element or field parameters are declared and resolved first.
+
+- Forward shared type parameters into deferred `comparable` intersections when
+  comparison is independent of those parameters, including pointers, channels
+  and records with pointer fields.
+
+- Forward shared type parameters into generic constraint intersections when the
+  overlap is determined, as in `Both<T, T>` for `~E[] & ~F[]`.
+
+- Use concrete instances of generic constraint intersections such as
+  `IntSlice<int>` for `constraint IntSlice<E> = ~E[] & ~int[]`. The checker
+  resolves the common type set after substitution and checks source contracts.
+
+- Resolve mutually dependent `comparable` bounds when a pointer or channel
+  allows a bound to finish before a dependent array or struct comparison.
+
+- Run an initializer before an `if` or `else if` condition. Its declarations
+  are local to that conditional and its branches.
+
+- Group several types and `nil` in one Go interface type switch case. The case
+  binding keeps the subject's interface type for a group. Editor completion
+  lists the imported Go interface's methods for that binding.
+
+- Run an initializer before a value or type `switch`. Declarations in the
+  initializer are visible to the subject and cases within that switch.
+
+- Write `switch { ... }` to test cases against `true` without an explicit
+  subject. Both braced and colon case bodies are supported. Switches on
+  constant booleans use condition-based narrowing in their cases.
+
+- Compare Go-style `switch` cases when the subject is assignable to the case
+  type, including concrete values matched against Go interfaces and
+  bidirectional channels matched against receive-only channels.
+
+- Allow repeated `case nil` labels in Go-style value switches. Slices, maps
+  and raw Go callbacks can be switched on using `case nil` and `default`.
+
+- Embed named Kinmokusei interfaces in anonymous interfaces and generic
+  bounds, preserving specialized methods, properties and Result signatures.
+
+- Embed named Kinmokusei interfaces in structs. Promoted methods delegate to
+  the initialized field and preserve generic and Result signatures.
+
+- Embed named Go non-struct types such as `time.Duration` in structs and use
+  their promoted methods, including through pointer aliases.
+
+- Diagnose forward `comparable` bounds that can crash a Go consumer while
+  importing a generated package. Declare the element type parameters before
+  the bounds that use them.
+
+- Inspect console values with `%O` and `%o`, using different depth limits
+  and marking circular references.
+- Format console arguments as compact JSON with `%j`, including a marker for
+  cycles. Use `%c` to consume a style argument in terminal output.
+- Emit imports in gofmt order when generated runtime helpers add imports.
+
+- Use Node.js-style placeholders in `console.log`. Send formatted diagnostics
+  to standard error with `console.warn` and `console.error`.
+
+- Display verified-text collections and records in direct calls to the
+  standard `console.log`, `println`, and `print` functions.
+
+- Write to standard output with `console.log(...)`, `println(...)`, or
+  `print(...)` from the embedded `kinmokusei/console` standard module.
+
+- Check enum member coverage inside record fields, fixed-array patterns, and
+  `Result` success payloads, including combinations with boolean and nullable
+  patterns. Members with the same integer value count once.
+
+- Preserve the zero success value in Result failures and error propagation
+  when a parameter, local, or pattern binding shares the result type's name.
+
+- Write expression-bodied arrows that return `Result<T>` or `Result<void>`.
+  The explicit or contextual Result type checks `ok(...)`, `fail(...)`,
+  forwarding calls, and exhaustive matches.
+
+- Return `Result<T>` directly from a `match`, with `ok(...)`, `fail(...)`,
+  or a matching `Result` producer in each arm. `Result<void>` uses `ok()`.
+
+- Use `case const name as Type` in `match` to narrow Go interfaces or downcast
+  a class, including in nested patterns. `case nil` can match a nil Go interface.
+
+- Check combinations of boolean and nullable fields or elements for
+  exhaustiveness in record and fixed-array patterns, including `ok` arms.
+
+- Use `...const rest` or `..._` in array and slice patterns to match the
+  remaining elements. A named rest binding is a shallow slice copy. The
+  exhaustiveness checker can combine unguarded patterns by slice length.
+
+- Handle `Result<T>` with `case ok(pattern)` and `case fail(pattern)` in
+  `match`. Both outcomes require full coverage, and a bound error must be
+  used. `Result<void>` uses `case ok()` for success.
+
+- Match enum members with `case Enum.Member => ...`, including inside record
+  and sequence patterns. The compiler reports omitted declared values when a
+  match has no fallback. A fallback can handle undeclared integer values
+  supplied by conversions or Go callers.
+
+- Diagnose local bindings that shadow the generated Go constant of an enum
+  member used through `Enum.Member`.
+
 ## [0.4.13] - 2026-11-23
 
 - Use TypeScript-style `case ...:` and `default:` in value switches. A case
@@ -1434,7 +1604,8 @@ changes source/public APIs and requires the migration described below.
 - Release archives built with Go 1.27 and checked against supported Go 1.23,
   Go 1.26, and Go 1.27 toolchains.
 
-[Unreleased]: https://github.com/puffball1567/kinmokusei/compare/v0.4.13...HEAD
+[Unreleased]: https://github.com/puffball1567/kinmokusei/compare/v0.4.14...HEAD
+[0.4.14]: https://github.com/puffball1567/kinmokusei/compare/v0.4.13...v0.4.14
 [0.4.13]: https://github.com/puffball1567/kinmokusei/compare/v0.4.12...v0.4.13
 [0.4.12]: https://github.com/puffball1567/kinmokusei/compare/v0.4.11...v0.4.12
 [0.4.11]: https://github.com/puffball1567/kinmokusei/compare/v0.4.10...v0.4.11

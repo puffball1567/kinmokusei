@@ -34,9 +34,9 @@ func (c *Checker) parameterRangeShape(parameter *gotypes.TypeParam) (Type, bool)
 	return shape, true
 }
 
-func (c *Checker) recordParameterRangeShape(parameter *gotypes.TypeParam, ref ast.TypeRef) {
-	c.recordParameterCollectionTerms(parameter, ref)
-	c.recordParameterDeleteKey(parameter, ref)
+func (c *Checker) recordParameterRangeShape(parameter *gotypes.TypeParam, ref ast.TypeRef, sourceTerms []Type) {
+	c.recordParameterCollectionTerms(parameter, ref, sourceTerms)
+	c.recordParameterDeleteKey(parameter, sourceTerms)
 	core := goRangeCoreType(parameter)
 	if core == nil {
 		c.setParameterRangeShape(parameter, Type{Kind: Invalid})
@@ -48,26 +48,20 @@ func (c *Checker) recordParameterRangeShape(parameter *gotypes.TypeParam, ref as
 		return
 	}
 	shape = c.restoreNativeRangeType(shape)
-	if symbol := c.interfaces[ref.Name]; ref.Qualifier == "" && symbol != nil && symbol.constraint && len(ref.GenericArguments) == len(symbol.typeParameters) {
-		bindings := make(nativeTypeBindings, len(symbol.typeParameters))
-		for i, argument := range ref.GenericArguments {
-			bindings[symbol.typeParameters[i].GoType] = c.resolveType(argument)
+	for _, term := range sourceTerms {
+		candidate := c.constraintArgumentShape(term)
+		storage, valid := c.goTypeForNativeStorage(candidate)
+		if !valid {
+			continue
 		}
-		for _, term := range symbol.constraintTermTypes {
-			candidate := c.constraintArgumentShape(substituteNativeTypeParameters(term, bindings))
-			storage, valid := c.goTypeForNativeStorage(candidate)
-			if !valid {
-				continue
-			}
-			if gotypes.Identical(storage.Underlying(), core) {
-				shape = candidate
+		if gotypes.Identical(storage.Underlying(), core) {
+			shape = candidate
+			break
+		}
+		if channel, ok := storage.Underlying().(*gotypes.Chan); ok {
+			if target, ok := core.(*gotypes.Chan); ok && gotypes.Identical(channel.Elem(), target.Elem()) {
+				shape.Element = candidate.Element
 				break
-			}
-			if channel, ok := storage.Underlying().(*gotypes.Chan); ok {
-				if target, ok := core.(*gotypes.Chan); ok && gotypes.Identical(channel.Elem(), target.Elem()) {
-					shape.Element = candidate.Element
-					break
-				}
 			}
 		}
 	}

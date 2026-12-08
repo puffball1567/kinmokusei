@@ -3,6 +3,7 @@ package sema
 import (
 	"fmt"
 	gotypes "go/types"
+	"strings"
 
 	"github.com/puffball1567/kinmokusei/internal/ast"
 	"github.com/puffball1567/kinmokusei/internal/source"
@@ -51,6 +52,7 @@ func (c *Checker) resolveAnonymousInterface(ref ast.TypeRef) Type {
 	result := Type{Kind: GoInterface, Name: "interface{}"}
 	names := map[string]GoInterfaceMethod{}
 	valid := true
+	hasProperty := false
 	add := func(method GoInterfaceMethod, span source.Span, embedded bool) {
 		storageName := method.GoName
 		if storageName == "" {
@@ -64,6 +66,7 @@ func (c *Checker) resolveAnonymousInterface(ref ast.TypeRef) Type {
 			return
 		}
 		names[storageName] = method
+		hasProperty = hasProperty || strings.Contains(method.Name, " ")
 		result.GoMethods = append(result.GoMethods, method)
 	}
 	for _, method := range ref.ObjectFields {
@@ -98,6 +101,10 @@ func (c *Checker) resolveAnonymousInterface(ref ast.TypeRef) Type {
 	if !valid {
 		return Type{Kind: Invalid}
 	}
+	if hasProperty {
+		methods, _, _, _ := c.nativeConstraintMethods(result)
+		c.checkInterfacePropertyContracts(ref.Span, methods)
+	}
 	storage, ok := c.goTypeForNativeStorage(result)
 	if !ok {
 		c.report(ref.Span, "anonymous interface method signatures cannot be represented as Go types")
@@ -124,8 +131,23 @@ func (c *Checker) anonymousInterfaceEmbedding(ref ast.TypeRef) ([]GoInterfaceMet
 	if isSourceAnonymousInterface(base) {
 		return base.GoMethods, true
 	}
+	if base.Kind == Interface {
+		if !c.completeSourceInterface(base.Name, ref.Span) {
+			return nil, false
+		}
+		symbol := c.interfaces[base.Name]
+		bindings := nativeInterfaceBindings(symbol, base)
+		if !c.validateInterfaceTextArguments(symbol, bindings, ref.Span) {
+			return nil, false
+		}
+		return sourceConstraintMethodType(symbol.methods, bindings).GoMethods, true
+	}
 	if base.Kind == GoNamed || base.Kind == GoInterface {
-		if contract := underlyingGoInterface(base.GoType); contract != nil && contract.IsMethodSet() {
+		if contract := underlyingGoInterface(base.GoType); contract != nil {
+			if !contract.IsMethodSet() {
+				c.report(ref.Span, "anonymous interface embedding requires a Go method interface usable as a runtime value")
+				return nil, false
+			}
 			if count := goTypeParameterCount(base.GoType); count > len(base.TypeArguments) {
 				c.report(ref.Span, fmt.Sprintf("embedded Go interface %s requires %d type arguments", base.String(), count))
 				return nil, false
@@ -133,7 +155,7 @@ func (c *Checker) anonymousInterfaceEmbedding(ref ast.TypeRef) ([]GoInterfaceMet
 			return c.embeddedGoInterfaceMethods(base, contract, ref.Span, "anonymous interface cannot embed "+base.String())
 		}
 	}
-	c.report(ref.Span, "anonymous interface embedding requires a Go method interface or another anonymous interface")
+	c.report(ref.Span, "anonymous interface embedding requires a source interface or a runtime Go method interface")
 	return nil, false
 }
 

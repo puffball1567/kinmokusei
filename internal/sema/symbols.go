@@ -8,6 +8,7 @@ import (
 )
 
 type functionSymbol struct {
+	borrowsArguments   bool
 	parameters         []Type
 	typeParameters     []Type
 	typeParameterScope map[string]Type
@@ -35,6 +36,7 @@ type valueSymbol struct {
 	selectIndex           int
 	typeSwitchCase        *ast.TypeSwitchCase
 	catchClause           *ast.CatchClause
+	matchBinding          *ast.Binding
 	taskState             uint8
 	presence              presenceFlow
 }
@@ -57,6 +59,7 @@ type fieldSymbol struct {
 }
 
 type methodSymbol struct {
+	borrowsArguments       bool
 	embeddedMember         *embeddedStructMember
 	goInterfaceMethod      bool
 	fromAnonymousInterface bool
@@ -107,10 +110,12 @@ type structSymbol struct {
 }
 
 type interfaceSymbol struct {
+	declarationState        interfaceDeclarationState
 	constraintDeclaration   *ast.InterfaceDecl
 	constraintResolving     bool
 	constraintValid         bool
 	constraintTermTypes     []Type
+	constraintTermGroups    [][]Type
 	constraintComparable    bool
 	constraintSourceMethods map[string]methodSymbol
 	constraintRawMethods    []*gotypes.Func
@@ -121,6 +126,12 @@ type interfaceSymbol struct {
 	declarationSpan         source.Span
 	goNamed                 *gotypes.Named
 	constraint              bool
+
+	constraintUntrackedComparable  bool
+	constraintComparableParameters map[*gotypes.TypeParam]bool
+	// A nested comparison can need a bound even after its term is eliminated
+	// from this declaration's normalized type set.
+	constraintStorageParameters map[*gotypes.TypeParam]bool
 }
 
 type nativeTypeSymbol struct {

@@ -156,18 +156,18 @@ func (c *Checker) finalizeDeferredTypeParameterConstraints(program *ast.Program)
 	}
 }
 
-func (c *Checker) resolveNativeTypeParameterConstraint(ref ast.TypeRef, parameter *gotypes.TypeParam) (gotypes.Type, bool) {
+func (c *Checker) resolveNativeTypeParameterConstraint(ref ast.TypeRef, parameter *gotypes.TypeParam, storageBoundReady func(*gotypes.TypeParam) bool) (gotypes.Type, []Type, bool) {
 	if ref.Qualifier == "" && ref.Name == "comparable" && !ref.Nullable && !ref.IsArray() && !ref.IsPointer() && !ref.IsFunction() && !ref.IsObject() && !ref.IsGoStruct() && len(ref.GenericArguments) == 0 {
-		return gotypes.Universe.Lookup("comparable").Type(), true
+		return gotypes.Universe.Lookup("comparable").Type(), nil, true
 	}
 	if ref.Nullable || ref.IsArray() || ref.IsPointer() || ref.IsFunction() || ref.IsObject() || ref.IsGoStruct() {
 		c.report(ref.Span, fmt.Sprintf("native type parameter constraint %s must be a Go interface constraint or a source interface", formatTypeRefForDiagnostic(ref)))
-		return nil, false
+		return nil, nil, false
 	}
 	if ref.Qualifier == "" {
 		_, shadowed := c.lookupTypeParameter(ref.Name)
 		if symbol := c.interfaces[ref.Name]; !shadowed && symbol != nil && c.isTopLevelAllowed(ref.Span, ref.Name) && symbol.constraint {
-			bound, valid := c.instantiateNativeConstraint(ref, symbol)
+			bound, shapes, valid := c.instantiateNativeConstraint(ref, symbol, storageBoundReady)
 			if valid && symbol.constraintSourceMethods != nil {
 				bindings := nativeTypeBindings{}
 				arguments := make([]Type, len(ref.GenericArguments))
@@ -178,26 +178,26 @@ func (c *Checker) resolveNativeTypeParameterConstraint(ref ast.TypeRef, paramete
 				c.nativeInterfaceBounds[parameter] = sourceConstraintMethodType(symbol.constraintSourceMethods, bindings)
 				c.nativeRawConstraintArguments[parameter] = c.rawConstraintMethodArguments(symbol.goNamed, arguments)
 			}
-			return bound, valid
+			return bound, shapes, valid
 		}
 	}
 	resolved := c.resolveType(ref)
 	if resolved.Kind == Invalid {
-		return nil, false
+		return nil, nil, false
 	}
 	if resolved.Kind == Interface || isSourceAnonymousInterface(resolved) {
 		bound, valid := c.nativeSourceInterfaceConstraint(resolved, ref.Span)
 		if valid {
 			c.nativeInterfaceBounds[parameter] = resolved
 		}
-		return bound, valid
+		return bound, nil, valid
 	}
 	constraint, ok := goTypeOf(resolved)
 	if !ok || resolved.Kind == TypeParameter || underlyingGoInterface(constraint) == nil {
 		c.report(ref.Span, fmt.Sprintf("native type parameter constraint %s must be a Go interface constraint or a source interface", formatTypeRefForDiagnostic(ref)))
-		return nil, false
+		return nil, nil, false
 	}
-	return constraint, true
+	return constraint, nil, true
 }
 
 func (c *Checker) nativeTypeArgumentSatisfies(parameter, argument Type, bindings map[gotypes.Type]gotypes.Type, nativeBindings nativeTypeBindings) bool {

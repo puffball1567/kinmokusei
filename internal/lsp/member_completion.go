@@ -477,12 +477,7 @@ func nestedVisibleValueType(program *ast.Program, statement ast.Statement, path 
 	case *ast.BlockStmt:
 		return visibleValueTypeInBlock(program, statement, path, offset, name)
 	case *ast.IfStmt:
-		if spanContains(statement.Then.Span, path, offset) {
-			return visibleValueTypeInBlock(program, statement.Then, path, offset, name)
-		}
-		if branch, ok := statement.Else.(*ast.BlockStmt); ok && spanContains(branch.Span, path, offset) {
-			return visibleValueTypeInBlock(program, branch, path, offset, name)
-		}
+		return visibleValueTypeInBlock(program, ifBranchBlockAt(statement, path, offset), path, offset, name)
 	case *ast.TryStmt:
 		if spanContains(statement.Body.Span, path, offset) {
 			return visibleValueTypeInBlock(program, statement.Body, path, offset, name)
@@ -546,8 +541,8 @@ func nestedVisibleValueType(program *ast.Program, statement ast.Statement, path 
 			if !spanContains(clause.Body.Span, path, offset) {
 				continue
 			}
-			if clause.Name == name && clause.Type.IsSpecified() {
-				return clause.Type, true
+			if ref := clause.BindingType(); clause.Name == name && ref.IsSpecified() {
+				return ref, true
 			}
 			return visibleValueTypeInBlock(program, clause.Body, path, offset, name)
 		}
@@ -585,6 +580,21 @@ func collectTypeMemberCompletions(program *ast.Program, ref ast.TypeRef, owner s
 			for _, method := range methods {
 				if method.GoEmbedded {
 					continue
+				}
+				if accessor, name, property := strings.Cut(method.Name, " "); property {
+					var value *ast.TypeRef
+					switch accessor {
+					case "get":
+						value = method.Type.Return
+					case "set":
+						if len(method.Type.Parameters) == 1 {
+							value = &method.Type.Parameters[0]
+						}
+					}
+					if value != nil {
+						add(completionItem{Label: name, Kind: 10, Detail: name + ": " + formatTypeRef(*value), SortText: "0_" + name})
+						continue
+					}
 				}
 				add(completionItem{Label: method.Name, Kind: 2, Detail: method.Name + ": " + formatTypeRef(method.Type), SortText: "0_" + method.Name})
 			}

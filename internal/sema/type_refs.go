@@ -10,6 +10,7 @@ import (
 
 func (c *Checker) markResolvedTypeRefs(program *ast.Program) {
 	program.UsesRegex = false
+	program.UsesMatchRest = false
 	program.RegexPatterns = nil
 	regexPatterns := map[string]int{}
 	var activeTypeParameters map[string]source.Span
@@ -122,11 +123,20 @@ func (c *Checker) markResolvedTypeRefs(program *ast.Program) {
 			for i := range expression.Arms {
 				arm := &expression.Arms[i]
 				arm.Pattern.Walk(func(pattern *ast.MatchPattern) {
+					if pattern.Kind == ast.MatchSequenceRest && pattern.Binding.Name != "_" {
+						program.UsesMatchRest = true
+					}
 					visitExpression(pattern.Literal)
+					if pattern.Assertion != nil {
+						visitExpression(pattern.Assertion)
+					}
 					visitType(&pattern.Binding.ResolvedType)
 				})
 				visitExpression(arm.Guard)
 				visitExpression(arm.Value)
+				if arm.ResultReturn != nil {
+					visitType(&arm.ResultReturn.ResultType)
+				}
 			}
 		case *ast.OptionalChainExpr:
 			visitExpression(expression.Object)
@@ -183,6 +193,9 @@ func (c *Checker) markResolvedTypeRefs(program *ast.Program) {
 			}
 			visitType(expression.ReturnType)
 			visitType(&expression.ResolvedReturnType)
+			if expression.ResultReturn != nil {
+				visitType(&expression.ResultReturn.ResultType)
+			}
 			visitExpression(expression.ExpressionBody)
 			if expression.BlockBody != nil {
 				visitStatement(expression.BlockBody)
@@ -353,7 +366,9 @@ func (c *Checker) markResolvedTypeRefs(program *ast.Program) {
 			visitExpression(statement.Value)
 			for i := range statement.Cases {
 				clause := &statement.Cases[i]
-				visitType(&clause.Type)
+				for label := range clause.Labels {
+					visitType(&clause.Labels[label].Type)
+				}
 				visitStatement(clause.Body)
 			}
 		case *ast.CallControlStmt:

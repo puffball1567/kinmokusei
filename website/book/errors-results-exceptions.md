@@ -12,9 +12,12 @@ Kinmokusei does not compress every failure into one mechanism. Choose based on w
 Imported Go functions expose every result:
 
 ```ts
+import { console } from "kinmokusei/console";
+import go strconv from "strconv";
+
 const [value, err] = strconv.Atoi(text);
 if (err != nil) {
-  console(err.Error());
+  console.log(err.Error());
   return;
 }
 ```
@@ -76,6 +79,54 @@ Passing the error onward counts as use. Ordinary imported Go `error` results
 keep their existing policy; annotate a function value with `Result<T>` to
 establish the checked source contract. `Task` values still require `await` or
 `detach` and cannot be discarded with `_`.
+
+### Matching a Result
+
+Use `match` when success and failure both produce a value in the current
+function. The operation runs once, and each arm can only bind the payload
+of its own outcome.
+
+```ts
+function portOrDefault(text: string): int {
+  return match (parsePort(text)) {
+    case ok(const port) => port
+    case fail(_) => 8080
+  }
+}
+```
+
+`case ok(pattern)` can also filter or destructure the success payload. For
+`Result<void>`, use `case ok()`. Cover both outcomes explicitly and use an
+unguarded arm such as `case ok(_)` when earlier arms only match some success
+values. To inspect the error, bind it with `case fail(const err)` and use it in
+the guard or arm expression. `case fail(_)` explicitly ignores the error.
+
+An enum success value can be covered by its distinct declared members.
+The same rule applies to enum fields or fixed-array elements inside the success
+pattern. Add `case ok(_)` to handle undeclared enum values from integer
+conversions or Go callers.
+
+The same patterns work with `match (await task)` when the task returns a
+`Result`.
+
+### Returning a Result from match
+
+In a function returning `Result<T>`, an explicit `return match (...)` checks
+each arm against that same result type. An arm can return `ok(...)`,
+`fail(...)`, another call of the same `Result<T>` type, or a nested match.
+The same rules apply when the match is the expression body of a Result arrow.
+
+```ts
+const doubledPort = (text: string): Result<int> =>
+  match (parsePort(text)) {
+    case ok(const port) => ok(port * 2)
+    case fail(const err) => fail(err)
+  }
+```
+
+The selected arm returns through the function's Go result signature.
+`Result<T>` returns `(T, error)`. `Result<void>` returns `error` and uses `ok()`
+for success.
 
 ## Propagating Go operations
 

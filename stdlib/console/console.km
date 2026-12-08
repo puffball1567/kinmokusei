@@ -1,0 +1,266 @@
+import go fmt from "fmt";
+import go math from "math";
+import go big from "math/big";
+import go os from "os";
+import go reflect from "reflect";
+import go regexp from "regexp";
+import go sort from "sort";
+import go strconv from "strconv";
+import go strings from "strings";
+
+const decimalPrefix = regexp.MustCompile(b"^[+-]?(Infinity|([0-9]+(\\.[0-9]*)?|\\.[0-9]+)([eE][+-]?[0-9]+)?)");
+const integerPrefix = regexp.MustCompile(b"^[+-]?[0-9]+");
+const basedInteger = regexp.MustCompile(b"^0([xX][0-9a-fA-F]+|[oO][0-7]+|[bB][01]+)$");
+
+// Direct calls borrow their arguments for formatting and preserve caller storage.
+export function print(...values: interface{}[]): void {
+  fmt.Print(values...);
+}
+
+export function println(...values: interface{}[]): void {
+  fmt.Println(values...);
+}
+
+abstract class Console {
+  public static function log(...values: interface{}[]): void {
+    writeLine(os.Stdout, values);
+  }
+
+  public static function warn(...values: interface{}[]): void {
+    writeLine(os.Stderr, values);
+  }
+
+  public static function error(...values: interface{}[]): void {
+    writeLine(os.Stderr, values);
+  }
+}
+
+export { Console as console };
+
+function writeLine(target: *os.File, values: interface{}[]): void {
+  if (len(values) >= 2) {
+    const first = reflect.ValueOf(values[0]);
+    if (first.Kind() === reflect.String) {
+      const template = first.String();
+      if (strings.Contains(template, b"%")) {
+        fmt.Fprintln(target, formatLine(template, values[1:]));
+        return;
+      }
+    }
+  }
+  fmt.Fprintln(target, values...);
+}
+
+function formatLine(template: bstring, values: interface{}[]): bstring {
+  let output = strings.Builder{};
+  let start = 0;
+  let next = 0;
+  for (let i = 0; i + 1 < len(template); i++) {
+    if (template[i:i + 1] !== b"%") { continue; }
+    const verb = template[i + 1:i + 2];
+    let replacement = b"%";
+    if (verb !== b"%") {
+      if (next >= len(values)) { continue; }
+      switch (verb) {
+        case b"s" {
+          replacement = fmt.Sprint(values[next]);
+        }
+        case b"d", b"i", b"f" {
+          replacement = formatNumber(values[next], verb);
+        }
+        case b"j" {
+          replacement = formatJSON(values[next]);
+        }
+        case b"O" {
+          replacement = inspectValue(reflect.ValueOf(values[next]), 2, makeMap<InspectReference, boolean>());
+        }
+        case b"o" {
+          replacement = inspectValue(reflect.ValueOf(values[next]), 4, makeMap<InspectReference, boolean>());
+        }
+        case b"c" {
+          replacement = b"";
+        }
+        default { continue; }
+      }
+      next++;
+    }
+    output.WriteString(template[start:i]);
+    output.WriteString(replacement);
+    i++;
+    start = i + 1;
+  }
+  output.WriteString(template[start:]);
+  for (let i = next; i < len(values); i++) {
+    output.WriteString(b" ");
+    output.WriteString(fmt.Sprint(values[i]));
+  }
+  return output.String();
+}
+
+function formatJSON(value: interface{}): bstring {
+  const [encoded, err] = jsonSnapshot(value);
+  if (err == nil) { return bstring(encoded); }
+  // jsonSnapshot preserves the standard encoder's diagnostic as text.
+  if (strings.HasPrefix(err.Error(), b"json: unsupported value: encountered a cycle via ")) {
+    return b"[Circular]";
+  }
+  return b"[Unserializable]";
+}
+
+struct InspectReference {
+  typeInfo: reflect.Type;
+  address: uint64;
+  length: int;
+}
+
+function inspectValue(value: reflect.Value, depth: int, active: Map<InspectReference, boolean>): bstring {
+  if (value.Kind() === reflect.Interface && !value.IsNil()) {
+    value = value.Elem();
+  }
+  const kind = value.Kind();
+  switch (kind) {
+    case reflect.Invalid, reflect.Interface { return b"null"; }
+    case reflect.Bool { return strconv.FormatBool(value.Bool()); }
+    case reflect.String { return strconv.Quote(value.String()); }
+    case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64 {
+      return strconv.FormatInt(value.Int(), 10);
+    }
+    case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr {
+      return strconv.FormatUint(value.Uint(), 10);
+    }
+    case reflect.Float32, reflect.Float64 { return renderFloat(value.Float(), value.Type().Bits()); }
+    case reflect.Complex64, reflect.Complex128 { return fmt.Sprint(value.Complex()); }
+    case reflect.Func {
+      if (value.IsNil()) { return b"null"; }
+      return b"[Function]";
+    }
+    case reflect.Chan {
+      if (value.IsNil()) { return b"null"; }
+      return b"[Channel]";
+    }
+    case reflect.Pointer, reflect.Map, reflect.Slice {
+      if (value.IsNil()) { return b"null"; }
+      let length = 0;
+      if (kind === reflect.Slice) { length = value.Len(); }
+      // Pointer returns an identity here. The address is never dereferenced
+      // or displayed. A slice's length distinguishes views of one array.
+      const reference = InspectReference{typeInfo: value.Type(), address: uint64(value.Pointer()), length: length};
+      if (active[reference]) { return b"[Circular]"; }
+      active[reference] = true;
+      const printed = inspectAggregate(value, kind, depth, active);
+      delete(active, reference);
+      return printed;
+    }
+    case reflect.Array, reflect.Struct { return inspectAggregate(value, kind, depth, active); }
+    default { return b"[" + value.Type().String() + b"]"; }
+  }
+}
+
+function inspectAggregate(value: reflect.Value, kind: reflect.Kind, depth: int, active: Map<InspectReference, boolean>): bstring {
+  switch (kind) {
+    case reflect.Pointer {
+      if (depth < 0) { return b"[Pointer]"; }
+      return b"&" + inspectValue(value.Elem(), depth - 1, active);
+    }
+    case reflect.Array, reflect.Slice {
+      if (depth < 0) { return b"[Array]"; }
+      if (value.Len() === 0) { return b"[]"; }
+      let parts: bstring[] = [];
+      for (let index = 0; index < value.Len(); index++) {
+        parts = append(parts, inspectValue(value.Index(index), depth - 1, active));
+      }
+      return b"[ " + strings.Join(parts, b", ") + b" ]";
+    }
+    case reflect.Map {
+      if (depth < 0) { return b"[Map]"; }
+      if (value.Len() === 0) { return b"Map {}"; }
+      let parts: bstring[] = [];
+      const entries = value.MapRange();
+      while (entries.Next()) {
+        const key = inspectValue(entries.Key(), depth - 1, active);
+        const item = inspectValue(entries.Value(), depth - 1, active);
+        parts = append(parts, key + b" => " + item);
+      }
+      sort.Strings(parts);
+      return b"Map { " + strings.Join(parts, b", ") + b" }";
+    }
+    case reflect.Struct {
+      if (depth < 0) { return b"[Object]"; }
+      const typeInfo = value.Type();
+      let parts: bstring[] = [];
+      for (let index = 0; index < value.NumField(); index++) {
+        const field = typeInfo.Field(index);
+        if (field.IsExported()) {
+          parts = append(parts, field.Name + b": " + inspectValue(value.Field(index), depth - 1, active));
+        }
+      }
+      if (len(parts) === 0) { return b"{}"; }
+      return b"{ " + strings.Join(parts, b", ") + b" }";
+    }
+  }
+  return b"[" + value.Type().String() + b"]";
+}
+
+function formatNumber(value: interface{}, verb: bstring): bstring {
+  const raw = reflect.ValueOf(value);
+  switch (raw.Kind()) {
+    case reflect.Invalid {
+      if (verb === b"d") { return b"0"; }
+    }
+    case reflect.Bool {
+      if (verb === b"d") {
+        if (raw.Bool()) { return b"1"; }
+        return b"0";
+      }
+    }
+    case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64 {
+      return strconv.FormatInt(raw.Int(), 10);
+    }
+    case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr {
+      return strconv.FormatUint(raw.Uint(), 10);
+    }
+    case reflect.Float32, reflect.Float64 {
+      const value = raw.Float();
+      if (value === 0 && verb !== b"d") { return b"0"; }
+      const printed = renderFloat(value, raw.Type().Bits());
+      if (verb === b"i") { return parseNumericText(printed, verb); }
+      return printed;
+    }
+    case reflect.String {
+      return parseNumericText(raw.String(), verb);
+    }
+  }
+  return b"NaN";
+}
+
+function parseNumericText(input: bstring, verb: bstring): bstring {
+  const text = strings.TrimSpace(input);
+  if (verb === b"d") {
+    if (text === b"") { return b"0"; }
+    if (basedInteger.MatchString(text)) {
+      let integer = big.Int{};
+      const [_, parsed] = integer.SetString(text, 0);
+      if (!parsed) { return b"NaN"; }
+      const [value, _] = integer.Float64();
+      return renderFloat(value, 64);
+    }
+  }
+  let prefix = decimalPrefix.FindString(text);
+  if (verb === b"i") { prefix = integerPrefix.FindString(text); }
+  if (prefix === b"" || verb === b"d" && prefix !== text) { return b"NaN"; }
+  // The match has already checked the syntax. ParseFloat preserves the
+  // appropriate infinity or zero when a valid literal is outside float range.
+  const [value, _] = strconv.ParseFloat(prefix, 64);
+  return renderFloat(value, 64);
+}
+
+function renderFloat(value: float, bits: int): bstring {
+  if (math.IsInf(value, 1)) { return b"Infinity"; }
+  if (math.IsInf(value, -1)) { return b"-Infinity"; }
+  const magnitude = math.Abs(value);
+  if (magnitude === 0 || magnitude >= 0.000001 && magnitude < 1e21) {
+    return strconv.FormatFloat(value, b"f"[0], -1, bits);
+  }
+  const scientific = strconv.FormatFloat(value, b"g"[0], -1, bits);
+  return strings.Replace(scientific, b"e-0", b"e-", 1);
+}

@@ -468,9 +468,83 @@ interface embedding, without a runtime wrapper. Intersections can themselves
 be referenced in unions or other intersections, including through export aliases.
 Generic operands with matching parameterized terms are supported, for example
 `constraint Values<E> = Slice<E> & ~E[]`; inference retains the element type.
-An unmatched term containing type parameters is conservatively rejected because
-substitution could change whether it overlaps another operand. Instantiate the
-operands with concrete types before intersecting them in that case.
+When substitution can change the overlap, a generic source declaration keeps
+its operand type sets until it receives enough type information to resolve the
+intersection. For example, `constraint IntSlice<E> = ~E[] & ~int[]` works with
+`S extends IntSlice<int>`. With `constraint Both<E, F> = ~E[] & ~F[]`,
+`S extends Both<T, T>` works in a generic declaration because both operands
+become `~T[]`. The checker can also exclude alternatives such as `~T[]` and
+`~T[][]` because matching them would require the element types `T` and `T[]`
+to be identical. A recursive named type still has its own identity. Every
+occurrence of a type parameter must also use the same substitution. For
+example, `~{A: T, B: T}` cannot overlap `~{A: int, B: bstring}`.
+Bounds with fixed type sets can also rule out a match.
+If `E` is restricted to `~[2]int` and `F` to `~[3]int`, then `~E[]` and
+`~F[]` are disjoint. An exact bound such as `constraint Codes = Code`
+matches the named type `Code`, while `~int` can include any defined type
+whose underlying type is `int`. A generic bound with concrete arguments is
+also fixed. Given `constraint Pair<T> = ~[2]T` and
+`constraint Triple<U> = ~[3]U`, `Pair<T>` and `Triple<U>` are disjoint
+because array length is independent of `T` and `U`. For `Pair<T>` and
+`Pair<int>`, a match remains possible until `T` is known.
+When several parameters must share one type, the checker looks for one
+substitution that satisfies all of their bounds. For example, arrays with
+allowed lengths `2 | 3`, `3 | 4`, and `2 | 4` overlap in pairs but have no
+length common to all three.
+An explicit `comparable` bound can rule out a candidate that would require
+the parameter to be a slice, a map, a function, or an array or struct that
+contains one by value. Pointers remain comparable regardless of the type
+they point to. Go interface types can still satisfy `comparable` under Go's
+constraint satisfaction rule.
+The checker also uses the substitutions found while matching candidates. For
+example, matching `{Value: T, Ref: *T}` against `{Value: U, Ref: *int[]}`
+forces `T` and `U` to be `int[]`. The shared record cannot satisfy
+`comparable` because `Value` stores a slice by value.
+The checker also checks the newly linked parameters against their own
+type sets and explicit `comparable` bounds. For example, matching
+`{Value: T}` with `{Value: bstring}` forces `T` to be `bstring`, which
+is impossible if `T` is constrained to `~int`.
+The same check uses the new substitutions in a dependent bound. For
+`constraint Pair<T> = ~[2]T`, a match that requires both `T = int` and
+`A = [2]bstring` is impossible when `A extends Pair<T>`.
+If matching a nested record makes several type parameters identical, their
+bounds also need one shared substitution. A match remains a candidate when
+the checker reaches its search limit before proving a contradiction.
+Dependent bounds also share substitutions across separate concrete field
+matches. For example, if both `A` and `B` extend `Pair<T>`, matching the
+fields `{Left: A, Right: B}` to `[2]int` and `[2]bstring` respectively
+is impossible because their element types must agree on `T`.
+A concrete match also informs fields whose types must agree with each
+other. If it fixes `T` to `int`, a field constrained to `Pair<T>` cannot
+share a type with a field constrained to `Pair<bstring>`, even when their
+shared type is still a parameter.
+When a match makes two previously separate parameters equal, their bounds
+are checked together. For example, matching a callback from `T` to `U`
+with a callback from `V` to `V` requires one type for `T`, `U`, and `V`.
+If the dependent bounds require `T` to be an integer and `U` to be a
+`bstring`, this match is impossible.
+A reference such as `IntSlice<T>` receives a diagnostic when the overlap
+depends on the unresolved parameter. A deferred intersection
+with `comparable` can keep free parameters if its terms can be checked for
+comparability without inspecting those parameters' constraints. For example,
+`constraint SamePointer<E, F> = comparable & ~*E & ~*F` supports
+`P extends SamePointer<T, T>` even when `T` is unconstrained. Arrays and
+records can use an established bound for a parameter stored by value. Declare
+that parameter earlier in the same list, as in
+`<T extends comparable, A extends SameArray<T, T>>`, so the Go importer can
+read its bound first. The intersection can also be used as an operand, as in
+`constraint ArrayOf<T extends comparable> = SameArray<T, T> & ~[2]T`. The
+enclosing declaration must establish comparability for every parameter the
+operand needs to compare by value. The importer still needs those bounds when
+an outer intersection removes the corresponding term. Deferred intersections
+can also embed generic source `comparable` constraints. For example, with
+`constraint Pointer<E> = comparable & ~*E`, the declaration
+`constraint SharedPointer<E, F> = Pointer<E> & ~*F` accepts
+`SharedPointer<T, T>` without needing a comparable bound for `T`.
+The same rule applies to generic Go operands. The compiler follows their
+embedded type terms before narrowing the intersection, so a dependency on a
+parameter stored by value still requires that parameter's bound to be
+available when Go reads the declaration.
 Empty intersections and overlapping terms with incompatible source nullability
 are diagnosed. A declaration uses either `|` or `&`, not both; name intermediate
 constraints to combine the operators. The normalized union still has a 100-term
@@ -531,8 +605,9 @@ Nested interface embeddings remain intersections; imported interface union
 alternatives are normalized even when their type sets overlap legally in Go.
 Generic collection terms retain source element shapes through substitution,
 so `constraint Items<E> = api.Slice<E>` supports nullable element inference.
-The existing conservative rule for unmatched parameter-dependent intersections
-also applies to imported terms.
+Source intersections can defer matching against an imported operand such as
+`api.Slice<E>`. An imported Go constraint whose own intersection depends on
+substitution must be instantiated with concrete arguments before composition.
 
 `comparable` can be named or intersected directly, and its explicit requirement
 is preserved through imported constraints, source references, and export aliases.
@@ -1425,6 +1500,13 @@ const [cleanupErr] = cleanup();
 This is direct multiple-result binding, not object destructuring. A real object
 is generated only when the called API actually returns an object.
 
+`match (operation())` can consume a `Result<T>` with `case ok(pattern)` and
+`case fail(pattern)`. The subject is evaluated once, and the Go `error` slot
+determines the outcome before the payload is inspected. For `Result<void>`,
+the success pattern is `ok()`. Both outcomes require full unguarded coverage.
+`fail(_)` explicitly discards the error. A named error must be read in its
+guard or arm expression, just as with a named error from a split binding.
+
 Since v0.4.0, named local error bindings populated by a source
 Result split must be read somewhere in source code. An unused error is a
 compile error; generated Go unused-variable cleanup does not count as handling.
@@ -1450,10 +1532,11 @@ their nominal identity. Result success nullability remains part of the source
 function contract even when Go signatures have the same representation.
 
 Result arrows require an explicit result annotation or a matching function
-context, and a block body with explicit `return ok(...)`, `return fail(...)`, or
-forwarding return. The outer function's Result context does not leak into a
-nested arrow. Calls through function values have the same handling requirements
-as declared Result functions.
+context. An expression body follows the same checking and lowering rules as
+an explicit return in a block body. It can construct `ok(...)` or `fail(...)`,
+forward the same Result type, or select a Result in an exhaustive match. Each
+arrow resolves its own Result contract. Calls through function values have the
+same handling requirements as declared Result functions.
 
 An explicit function annotation can establish a Result contract for an
 ABI-compatible Go function, for example

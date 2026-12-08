@@ -5,6 +5,7 @@ import (
 	gotypes "go/types"
 	"slices"
 	"sort"
+	"strings"
 
 	"github.com/puffball1567/kinmokusei/internal/ast"
 )
@@ -52,7 +53,12 @@ func (c *Checker) checkSelectedStructMember(expr *ast.MemberExpr, receiver, base
 		return substituteNativeTypeParameters(field.typeInfo, member.bindings)
 	}
 	method := *member.method
-	c.recordGlobalDependency(nativeMethodDependency(method.declarationSpan))
+	if owner.Kind != Interface {
+		c.recordGlobalDependency(nativeMethodDependency(method.declarationSpan))
+	}
+	if method.goDeclaration != nil {
+		c.recordGoReference(expr.NameSpan, method.goDeclaration)
+	}
 	if method.pointerReceiver && !pointer && !member.throughPointer && !c.isAddressableExpression(expr.Object) {
 		c.report(expr.Span, fmt.Sprintf("pointer method %q requires an addressable %s value", expr.Name, base.String()))
 		return invalid
@@ -172,6 +178,11 @@ func (c *Checker) structMemberSet(receiver Type, goNames bool) map[string]embedd
 				members[name] = member
 			}
 			addChild := func(value Type, goName string) {
+				// A Go alias can carry a pointer without an explicit star in
+				// the field declaration. Preserve the alias field name.
+				if _, indirect := gotypes.Unalias(value.GoType).(*gotypes.Pointer); indirect && value.Kind != GoPointer {
+					value = goStructEmbeddingReceiver(value.GoType, value)
+				}
 				child := structEmbedding{
 					receiver: value, throughPointer: branch.throughPointer || value.Kind == GoPointer, ambiguous: branch.ambiguous,
 					path: append(slices.Clone(branch.path), goName),
@@ -205,6 +216,12 @@ func (c *Checker) visitStructEmbedding(branch structEmbedding, owner Type, goNam
 			return
 		}
 		methods, methodBindings = structure.methods, nativeStructBindings(structure, owner)
+	} else if owner.Kind == Interface {
+		contract := c.interfaces[owner.Name]
+		if contract == nil {
+			return
+		}
+		methods, methodBindings = contract.methods, nativeInterfaceBindings(contract, owner)
 	} else if defined := c.nativeDefinedSymbol(owner); defined != nil {
 		methods, methodBindings = defined.methods, nativeDefinedTypeBindings(defined, owner)
 		// A defined type retains its underlying fields, including embedded
@@ -307,7 +324,7 @@ func (c *Checker) recordPromotedStructMembers(program *ast.Program) {
 		receiver.TypeArguments = symbol.typeParameters
 		emitted := c.structMemberSet(receiver, true)
 		for name, member := range c.structMemberSet(receiver, false) {
-			if member.ambiguous || len(member.path) == 0 {
+			if member.ambiguous || len(member.path) == 0 || strings.Contains(name, " ") {
 				continue
 			}
 			var goName string

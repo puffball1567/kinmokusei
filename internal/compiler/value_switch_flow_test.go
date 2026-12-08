@@ -43,6 +43,26 @@ export function ColonTrace(tag:int):int[]{
 export function ColonReturn(tag:int):int{
  switch(tag){case 0: case 1: return 1; default: return 2;}
 }
+export function Tagless(tag: int): int[] {
+ let trace = 0
+ let result = 0
+ const matches = (digit: int): boolean => { trace = trace * 10 + digit; return digit === tag; }
+ switch {
+  case matches(1), matches(2) { result = 1; fallthrough; }
+  case matches(3) { result = result * 10 + 3; }
+  default { result = 9; }
+ }
+ switch {
+  case tag === 1:
+   result = result * 10 + 1
+  case tag === 2:
+   result = result * 10 + 2
+   break
+  default:
+   result = result * 10 + 9
+ }
+ return [trace, result]
+}
 function work():int{return 1;}
 export function AwaitCase(tag:int):int{
  const task=go work();
@@ -99,6 +119,29 @@ func ColonTrace(tag int)[]int{
  return []int{trace,result}
 }
 func ColonReturn(tag int)int{switch tag{case 0,1:return 1;default:return 2}}
+func Tagless(tag int) []int {
+ trace, result := 0, 0
+ matches := func(digit int) bool { trace = trace * 10 + digit; return digit == tag }
+ switch {
+ case matches(1), matches(2):
+  result = 1
+  fallthrough
+ case matches(3):
+  result = result * 10 + 3
+ default:
+  result = 9
+ }
+ switch {
+ case tag == 1:
+  result = result * 10 + 1
+  fallthrough
+ case tag == 2:
+  result = result * 10 + 2
+ default:
+  result = result * 10 + 9
+ }
+ return []int{trace, result}
+}
 func start()<-chan int{task:=make(chan int,1);go func(){task<-1}();return task}
 func AwaitCase(tag int)int{task:=start();switch tag{default:return 8;case <-task:return 1}}
 func AwaitFallthrough(tag int)int{task:=start();result:=0;switch tag{case 0:result=<-task;fallthrough;case <-task:result+=2;default:result=3};return result}
@@ -111,6 +154,7 @@ func TestSwitch(t *testing.T){for _,tag:=range []int{-1,0,1,2,3,4,5}{
  if got,want:=g.Trace(tag),r.Trace(tag);!reflect.DeepEqual(got,want){t.Fatal(tag,got,want)}
  if got,want:=g.ColonTrace(tag),r.ColonTrace(tag);!reflect.DeepEqual(got,want){t.Fatal("colon",tag,got,want)}
  if got,want:=g.ColonReturn(tag),r.ColonReturn(tag);got!=want{t.Fatal("return",tag,got,want)}
+ if got,want:=g.Tagless(tag),r.Tagless(tag);!reflect.DeepEqual(got,want){t.Fatal("tagless",tag,got,want)}
  if got,want:=g.AwaitCase(tag),r.AwaitCase(tag);got!=want{t.Fatal(tag,got,want)}
  if got,want:=g.AwaitFallthrough(tag),r.AwaitFallthrough(tag);got!=want{t.Fatal(tag,got,want)}
  if got,want:=g.AwaitUnmatched(tag),r.AwaitUnmatched(tag);got!=want{t.Fatal(tag,got,want)}

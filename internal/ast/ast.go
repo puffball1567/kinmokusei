@@ -46,6 +46,7 @@ type Program struct {
 	UsesNonNullKinds     bool
 	UsesReferenceReads   bool
 	UsesRegex            bool
+	UsesMatchRest        bool
 	RegexPatterns        []string
 }
 
@@ -227,7 +228,9 @@ type FunctionDecl struct {
 	CABISymbol     string
 	CABIExportSpan source.Span
 	CABISymbolSpan source.Span
-	Span           source.Span
+	// BorrowsArguments is assigned by the loader for audited embedded functions.
+	BorrowsArguments bool
+	Span             source.Span
 }
 
 func (*FunctionDecl) declaration()           {}
@@ -299,7 +302,9 @@ type MethodDecl struct {
 	Override       bool
 	Final          bool
 	Abstract       bool
-	VirtualOwner   string
+	// BorrowsArguments is assigned by the loader for audited embedded static methods.
+	BorrowsArguments bool
+	VirtualOwner     string
 	// PointerReceiver is used by native value structs. Class instance methods
 	// always retain their existing implicit pointer receiver.
 	PointerReceiver bool
@@ -485,6 +490,8 @@ func (d *MultiVariableDecl) GetSpan() source.Span { return d.Span }
 
 type BlockStmt struct {
 	Statements []Statement
+	// SwitchScope holds the switch initializer followed by the switch it scopes.
+	SwitchScope bool
 	// SourceMapping is emission-only metadata, enabled for mapped Go artifacts.
 	SourceMapping bool
 	Span          source.Span
@@ -513,6 +520,7 @@ const (
 	ResultSuccessReturn
 	ResultFailureReturn
 	ResultForwardReturn
+	ResultMatchReturn
 )
 
 func (*ReturnStmt) statement()             {}
@@ -740,19 +748,34 @@ type ValueSwitchStmt struct {
 func (*ValueSwitchStmt) statement()             {}
 func (s *ValueSwitchStmt) GetSpan() source.Span { return s.Span }
 
+type TypeSwitchLabel struct {
+	Type TypeRef
+	Nil  bool
+	Span source.Span
+}
+
 type TypeSwitchCase struct {
-	Constant bool
-	Name     string
-	NameSpan source.Span
-	Type     TypeRef
-	Nil      bool
-	Default  bool
-	Body     *BlockStmt
-	Used     bool
-	Span     source.Span
+	Constant    bool
+	Name        string
+	NameSpan    source.Span
+	Labels      []TypeSwitchLabel
+	SubjectType TypeRef // Binding type when the case does not narrow to one type.
+	Default     bool
+	Body        *BlockStmt
+	Used        bool
+	Span        source.Span
 }
 
 func (c *TypeSwitchCase) GetSpan() source.Span { return c.Span }
+
+func (c *TypeSwitchCase) HasBinding() bool { return c.Name != "" && c.Name != "_" }
+
+func (c *TypeSwitchCase) BindingType() TypeRef {
+	if len(c.Labels) == 1 && !c.Labels[0].Nil {
+		return c.Labels[0].Type
+	}
+	return c.SubjectType
+}
 
 // TypeSwitchStmt dispatches a Go interface value without changing Go's
 // dynamic-type, typed-nil, ordering, or single-evaluation semantics.
@@ -786,17 +809,25 @@ func (*BranchStmt) statement()             {}
 func (s *BranchStmt) GetSpan() source.Span { return s.Span }
 
 type LabeledStmt struct {
-	// LoopBranchLabel is a collision-free internal label for a for-loop also
-	// targeted by goto, when lowering must separate loop entry from branches.
-	LoopBranchLabel string
-	Label           string
-	LabelSpan       source.Span
-	Statement       Statement
-	Span            source.Span
+	// InnerBranchLabel separates goto entry from break/continue when lowering
+	// a labeled loop or switch into a block around the target.
+	InnerBranchLabel string
+	Label            string
+	LabelSpan        source.Span
+	Statement        Statement
+	Span             source.Span
 }
 
 func (*LabeledStmt) statement()             {}
 func (s *LabeledStmt) GetSpan() source.Span { return s.Span }
+
+// LabeledBranchTarget returns the statement that break or continue targets.
+func LabeledBranchTarget(statement Statement) Statement {
+	if block, ok := statement.(*BlockStmt); ok && block != nil && block.SwitchScope {
+		return block.Statements[len(block.Statements)-1]
+	}
+	return statement
+}
 
 type CallControlKind int
 
@@ -1064,6 +1095,7 @@ type ArrowExpr struct {
 	Parameters         []Parameter
 	ReturnType         *TypeRef
 	ExpressionBody     Expression
+	ResultReturn       *ReturnStmt // checked return for a Result expression body
 	BlockBody          *BlockStmt
 	ResolvedReturnType TypeRef
 	SourceMapping      bool // Map an expression body as an executable source origin.

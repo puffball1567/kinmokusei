@@ -343,11 +343,21 @@ in constraint terms. `~Box<int>` is invalid under Go's underlying-type rule.
 Field selection on a constrained type parameter remains unavailable; compose a
 method contract to expose operations, or use the concrete struct type.
 
-Recursive source bounds whose array/struct comparability depends on the same
-unresolved parameter are currently diagnosed. For example, with
-`constraint Pair<E> = comparable & ~[1]E`, avoid `T extends Pair<T>`; use an
-independent `E extends comparable` and `T extends Pair<E>` where appropriate.
-Recursive pointer terms and method contracts do not have this restriction.
+Recursive constraints can resolve when one bound's comparability is independent
+of the type it refers to. A pointer is comparable regardless of its pointee,
+so the pointer bound can be resolved before the array bound here.
+
+```ts
+constraint PointerOf<E> = comparable & ~*E;
+constraint ArrayOf<E> = comparable & ~[1]E;
+function equal<A extends PointerOf<B>, B extends ArrayOf<A>>(left: B, right: B): boolean {
+  return left === right;
+}
+```
+
+Cycles that still require unfinished array or struct comparability produce a
+source diagnostic. For `T extends ArrayOf<T>`, an independent `E extends
+comparable` and `T extends ArrayOf<E>` can express the element bound separately.
 
 Generic constraints can describe collection element relationships:
 
@@ -417,8 +427,61 @@ The constructed callback must still satisfy the original bound. For example,
 a bound listing only exact named types requires one of those types as the type
 argument.
 
-If terms might overlap after substitution, such as `E[]` and `int[]`, they remain
-rejected; instantiate those operands with concrete types first:
+When an overlap depends on the type arguments, the compiler checks the operands
+after substitution. In the first call below, `IntSlice<int>` intersects
+`~int[]` with itself. In the second, `Both<T, T>` intersects `~T[]` with itself
+while `T` is still generic. The channel comparison also works when its element
+type is a slice because the channel itself is comparable. `SharedChannel`
+embeds a generic source `comparable` constraint as one of its operands.
+`ArrayOf<T>` embeds
+the array intersection and supplies a comparable element bound. The function
+declares `T extends comparable` before its array parameter so the Go importer
+can read the element bound first. The program prints `7`, `42`, `true`, and `false`.
+
+<<< ../snippets/dependent-constraint-intersections.km{ts}
+
+`IntSlice<boolean>` has an empty type set and is rejected. Forwarding a
+parameter to `IntSlice<E>` is diagnosed while the compiler cannot establish
+whether the two terms overlap. The compiler discards an impossible match
+between `~T[]` and `~T[][]` because `T` and `T[]` cannot be identical. If both
+operands also include `int`, that common alternative remains in the set.
+The same check rules out a match between `~{A: T, B: T}` and
+`~{A: int, B: bstring}` because both fields must use a single type for `T`.
+Fixed bounds can also rule out a match. For example, the slices
+`E[]` and `F[]` cannot coincide if their bounds restrict `E` to `~[2]int`
+and `F` to `~[3]int`. Two different defined types constrained by their exact
+names remain distinct even when both have `int` as their underlying type.
+This also works with concrete arguments to generic bounds, such as `Pair<int>`
+and `Pair<bstring>` for `constraint Pair<T> = ~[2]T`. If `E` is constrained
+by `Pair<T>` and `F` by `Triple<U>` with `constraint Triple<U> = ~[3]U`,
+`E[]` and `F[]` are disjoint even before `T` and `U` are known.
+If three parameters must use the same array type, each pair can overlap
+without all three sharing a type. For example, no length satisfies all three
+sets `2 | 3`, `3 | 4`, and `2 | 4`.
+If `E` has a `comparable` bound, `~E[]` and `~int[][]` are disjoint. Their
+match would require `E` to be `int[]`, a slice type. Pointers to slices and
+Go interface types can still satisfy `comparable`.
+Matching two candidate types can also settle a previously unknown field type.
+If matching the pointer fields forces a slice type into a field stored by
+value, the resulting record cannot satisfy `comparable`.
+Each type parameter resolved during a match must also respect its own
+type set. A field of type `T` with `T` bounded by `~int` cannot match a
+field of type `bstring`. If `A extends Pair<T>`, a match that requires
+`T` to be `int` and `A` to be `[2]bstring` is also impossible.
+The rule about a common type applies to nested bounds too. When a match makes
+several inner parameters identical, their bounds must share a single type.
+Separate fields can also share a type parameter through their bounds. If
+both field types extend `Pair<T>`, they cannot match `[2]int` and
+`[2]bstring` in the same candidate because both arrays must use `T`.
+The same applies when one field fixes `T` to `int` and two other fields
+must share a type. The remaining fields cannot share a type if their
+bounds require `Pair<T>` and `Pair<bstring>`.
+Matching a callback from `T` to `U` with one from `V` to `V` can also link
+previously separate parameters. All three then have to share a type that
+satisfies their combined bounds.
+Imported generic Go `comparable` constraints
+follow the same declaration-order rule for parameters compared by value,
+including dependencies in terms removed by an outer intersection.
 
 <<< ../snippets-invalid/parameter-constraint-intersections.km{ts}
 
@@ -682,9 +745,12 @@ visible to its callers:
 
 The matching callback context supplies the arrow's parameter and Result types.
 Without such a context, write an explicit return annotation, such as
-`(value: int): Result<int> => { return ok(value); }`. Result arrows require a
-block body and explicit returns; their call results must still be propagated
-with `?`, split into value/error bindings, or forwarded by `return`.
+`(value: int): Result<int> => ok(value)`. A Result arrow can use an expression
+body or a block body with explicit returns. Both forms accept `ok(...)`,
+`fail(...)`, a call returning the same Result type, or a
+[match returning that Result](./errors-results-exceptions#returning-a-result-from-match).
+Handle the arrow's call result with the same rules as a declared Result
+function.
 
 Native aliases and defined function types can carry this signature, including
 generic payloads. Explicitly annotating an ABI-compatible Go function also works:

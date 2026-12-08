@@ -16,6 +16,13 @@ function classify(value: io.Reader): bstring {
   }
 }
 
+function supported(value: io.Reader): boolean {
+  switch (value) {
+    case const reader as *strings.Reader, *bytes.Buffer, nil { return reader !== nil; }
+    default { return false; }
+  }
+}
+
 function main(): void {
   const text: io.Reader = strings.NewReader("hello");
   const buffer: io.Reader = bytes.NewBufferString("planet");
@@ -23,4 +30,6 @@ function main(): void {
   fmt.Println(classify(text));
   fmt.Println(classify(buffer));
   fmt.Println(classify(empty));
+  fmt.Println(supported(buffer));
+  fmt.Println(supported(empty));
 }

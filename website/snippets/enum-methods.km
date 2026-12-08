@@ -1,0 +1,18 @@
+import go fmt from "fmt"
+
+enum Status { Pending, Running, Complete }
+
+public function active(this: Status): boolean {
+  return this === Status.Running
+}
+
+public function finish(this: *Status): void {
+  *this = Status.Complete
+}
+
+function main(): void {
+  let status = Status.Running
+  fmt.Println(status.active(), Status.active(status))
+  status.finish()
+  fmt.Println(status === Status.Complete)
+}

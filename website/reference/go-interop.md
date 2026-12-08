@@ -43,6 +43,12 @@ source import aliases never rewrite Go package paths.
 | Constraints | Implemented when reachable/representable | Checked using Go type information |
 | `unsafe.Pointer` in public shape | Requires policy | `[go.interop].unsafe = "allow"` |
 
+When a public Go bound uses `comparable` to filter array or struct types,
+declare the element type parameters before the bound that depends on them.
+For example, with `Pair<E>` combining `~[2]E` and `comparable`, write
+`<E extends comparable, T extends Pair<E>>`. This order lets Go load the
+generated package from a separate module.
+
 ## Calls and operations
 
 | Operation | Status |
@@ -117,6 +123,12 @@ does not expose the arguments through its result. The exception does not extend
 to `fmt.Errorf`, whose `%w` result can retain an error, or arbitrary writers.
 Identity/signature checks and rejection of unsafe nested expressions remain
 unchanged.
+
+Direct calls to `console.log`, `console.warn`, `console.error`, `print`, and
+`println` can also borrow verified-text storage for formatting. This contract
+is attached to the resolved standard module declarations. Formatting callbacks
+still trigger the ordinary call-effect checks. See the
+[console API](./standard-library#kinmokuseiconsole-api).
 
 For generic reflection, compiler-owned `inspect*` operations expose only scalar
 observations. For generic JSON encoding, `jsonSnapshot` returns bytes and a

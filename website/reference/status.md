@@ -20,11 +20,10 @@ Since v0.4.1, [external Kinmokusei packages](/guide/external-packages) support t
 
 ## Release availability
 
-The current compiler/editor release is v0.4.13. It adds checked regular
-expressions, exhaustive `match`, TS-style switch clauses, named results and
-bare returns. It also adds struct embedding, native struct values in Go
-interface and generic calls, and richer source generic constraints. See
-[release overview](../project/releases) for v0.4.13 upgrade notes.
+The current compiler and editor release is v0.4.14. It clarifies locked
+dependency recovery and adds richer pattern matching, console output, and
+closer Go compatibility for control flow and generic bounds. See the
+[release overview](../project/releases#v0414-highlights) for upgrade notes.
 
 Compiler self-update and the scalar-union, object-order and generated-name
 corrections released in v0.4.8 remain available.

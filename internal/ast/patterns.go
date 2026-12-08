@@ -27,20 +27,31 @@ func (*RegexExpr) expression()            {}
 func (e *RegexExpr) GetSpan() source.Span { return e.Span }
 
 type MatchExpr struct {
-	Value      Expression
-	Arms       []MatchArm
-	ResultType TypeRef
-	Span       source.Span
+	Value          Expression
+	Arms           []MatchArm
+	ResultType     TypeRef
+	SubjectKind    MatchSubjectKind
+	EnumExhaustive bool // the exhaustiveness check used declared enum values
+	Span           source.Span
 }
 
 func (*MatchExpr) expression()            {}
 func (e *MatchExpr) GetSpan() source.Span { return e.Span }
 
+type MatchSubjectKind int
+
+const (
+	MatchValueSubject MatchSubjectKind = iota
+	MatchResultSubject
+	MatchVoidResultSubject
+)
+
 type MatchArm struct {
-	Pattern MatchPattern
-	Guard   Expression
-	Value   Expression
-	Span    source.Span
+	Pattern      MatchPattern
+	Guard        Expression
+	Value        Expression
+	ResultReturn *ReturnStmt // checked return when the enclosing match returns a Result
+	Span         source.Span
 }
 
 type MatchPatternKind int
@@ -49,19 +60,26 @@ const (
 	MatchWildcard MatchPatternKind = iota
 	MatchBinding
 	MatchNonNullBinding
+	MatchTypeBinding
 	MatchLiteral
 	MatchRecord
 	MatchSequence
+	MatchSequenceRest
+	MatchResultOK
+	MatchResultFail
 )
 
 type MatchPattern struct {
-	Kind        MatchPatternKind
-	Binding     Binding
-	Literal     Expression
-	Fields      []MatchField
-	Elements    []MatchPattern
-	FixedLength bool // the checker proved the sequence length from its type
-	Span        source.Span
+	Kind              MatchPatternKind
+	Binding           Binding
+	Assertion         *GoTypeAssertionExpr
+	Literal           Expression
+	Fields            []MatchField
+	Elements          []MatchPattern
+	Payload           *MatchPattern
+	FixedLength       bool // the checker proved the sequence length from its type
+	CoversSliceLength bool // the sequence matches every slice of the admitted lengths
+	Span              source.Span
 }
 
 type MatchField struct {
@@ -72,8 +90,20 @@ type MatchField struct {
 	ResolvedDeclaration source.Span
 }
 
+func (p *MatchPattern) SequenceRestIndex() int {
+	for i := range p.Elements {
+		if p.Elements[i].Kind == MatchSequenceRest {
+			return i
+		}
+	}
+	return -1
+}
+
 func (p *MatchPattern) Walk(visit func(*MatchPattern)) {
 	visit(p)
+	if p.Payload != nil {
+		p.Payload.Walk(visit)
+	}
 	for i := range p.Fields {
 		p.Fields[i].Pattern.Walk(visit)
 	}

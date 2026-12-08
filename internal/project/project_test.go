@@ -597,25 +597,63 @@ func TestOfflineLocalDependencyLockAndIntegrityMatrix(t *testing.T) {
 	if err = CheckDependencies(root); err != nil {
 		t.Fatal(err)
 	}
-	goModPath := filepath.Join(product.DependencyDirectory(root), "go.mod")
-	goMod, err := os.ReadFile(goModPath)
-	if err != nil {
+	lockPath := filepath.Join(root, product.LockFileName)
+	manifestPath := filepath.Join(root, product.ProjectFileName)
+	read := func(t *testing.T, path string) string {
+		t.Helper()
+		content, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(content)
+	}
+	before := read(t, lockPath)
+	for _, name := range []string{"go.mod", "go.sum"} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(product.DependencyDirectory(root), name)
+			for _, damage := range []string{"modified", "missing"} {
+				t.Run(damage, func(t *testing.T) {
+					if damage == "missing" {
+						err = os.Remove(path)
+					} else {
+						err = os.WriteFile(path, []byte("// modified\n"), 0o644)
+					}
+					if err != nil {
+						t.Fatal(err)
+					}
+					if _, _, err := ValidateLockedFiles(root); err == nil || !strings.Contains(err.Error(), "deps fetch") {
+						t.Fatalf("expected fetch recovery advice for %s %s: %v", damage, name, err)
+					}
+					if err := FetchDependencies(root, true); err != nil {
+						t.Fatal(err)
+					}
+					if read(t, lockPath) != before || read(t, manifestPath) != manifestText {
+						t.Fatal("fetch changed the lock or manifest")
+					}
+				})
+			}
+		})
+	}
+
+	updatedManifest := strings.Replace(manifestText, `"example.com/alpha" = "v0.0.0"`, `"example.com/alpha" = "v0.1.0"`, 1)
+	if err = os.WriteFile(manifestPath, []byte(updatedManifest), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err = os.WriteFile(goModPath, append(goMod, []byte("\n// modified\n")...), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err = ValidateLockedFiles(root); err == nil || !strings.Contains(err.Error(), "go.mod was modified") {
-		t.Fatalf("modified go.mod err = %v", err)
-	}
-	if _, err = LockDependencies(root, true); err != nil {
-		t.Fatal(err)
-	}
-	if err = os.WriteFile(filepath.Join(root, product.ProjectFileName), []byte(manifestText+"\n# changed\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err = ValidateLockedFiles(root); err == nil || !strings.Contains(err.Error(), "does not match") {
+	if _, _, err = ValidateLockedFiles(root); err == nil || !strings.Contains(err.Error(), "restore the matching manifest") {
 		t.Fatalf("stale manifest err = %v", err)
+	}
+	if err = FetchDependencies(root, true); err == nil || !strings.Contains(err.Error(), "deps lock to resolve intentional changes") {
+		t.Fatalf("fetch should report the stale manifest: %v", err)
+	}
+	if read(t, lockPath) != before || read(t, manifestPath) != updatedManifest {
+		t.Fatal("failed fetch changed the lock or manifest")
+	}
+	updated, err := LockDependencies(root, true)
+	if err != nil || len(updated.Modules) != 1 || updated.Modules[0].Version != "v0.1.0" {
+		t.Fatalf("lock did not resolve the changed version: %+v, %v", updated.Modules, err)
+	}
+	if read(t, lockPath) == before || read(t, manifestPath) != updatedManifest {
+		t.Fatal("lock must update the lock and keep the edited manifest")
 	}
 }
 

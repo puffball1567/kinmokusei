@@ -22,6 +22,21 @@ if (temperature >= 40) {
 
 Every branch is a lexical block. A non-`void` function must return on every continuing path; the checker accounts for terminating branches.
 
+An `if` or `else if` header may start with an initializer followed by `;`.
+For a map `users` with non-null `User` values, a successful lookup makes the
+payload available in its branch.
+
+```ts
+if (const [user, found] = users[id]; found) {
+  return user.name;
+} else {
+  return "guest";
+}
+```
+
+The initializer runs once before the condition. Its declarations are visible
+in the condition and throughout the attached branches.
+
 Null checks also refine flow facts:
 
 ```ts
@@ -119,6 +134,22 @@ The subject evaluates once. The first matching case starts execution, and
 `default` is selected when no case matches. Each case has its own local scope.
 Use one form throughout a switch.
 
+Write `switch (const size = len(items); size)` to declare a value before
+dispatch. The initializer runs before the subject, and `size` is visible to
+the subject, case labels, and case bodies. Use `switch (const size = len(items);)`
+to test boolean cases with the same scoped binding.
+
+Use `switch { ... }` to test boolean conditions in order. It behaves like
+`switch (true)` with either case body form.
+
+```ts
+switch {
+  case score >= 90 { grade = "A" }
+  case score >= 80 { grade = "B" }
+  default { grade = "C" }
+}
+```
+
 ### Go-style switch
 
 Put a braced body directly after each case label. At the end of the body,
@@ -139,7 +170,9 @@ switch (n) {
 }
 ```
 
-When `n` is `0`, this appends `"A"`.
+When `n` is `0`, this appends `"A"`. Go-style switches also allow `case nil`
+for slices, maps, and raw Go callbacks. An empty, initialized slice or map
+does not match `nil`.
 
 ### TS-style switch
 
@@ -191,6 +224,11 @@ switch (input) {
 
 A type switch requires a Go interface subject. Typed cases use `const` or `let`, and each narrowed binding exists only in its case. `_` may ignore the value. Duplicate or impossible types, mixed value/type cases, and duplicate `nil`/`default` are rejected. Type switches do not support fallthrough.
 
+Use `case const reader as *strings.Reader, *bytes.Buffer, nil` to share one
+body across those alternatives. If `input` is an `io.Reader`, the grouped
+binding `reader` is also an `io.Reader`. Match the `nil` interface with `nil`.
+A typed nil pointer held by the interface matches its pointer type.
+
 ## Match expressions
 
 `match (value) { ... }` evaluates its subject once. Arms are tried in source
@@ -216,22 +254,121 @@ function route(request: Request): string {
 | Pattern | Meaning |
 | --- | --- |
 | `1`, `"text"`, `true` | Compare a literal with a value of a compatible type |
+| `Status.Ready` | Match a declared enum member by its integer value |
 | `re"^/items/\d+$"` | Match a [regular expression](./types-and-values#regular-expressions) against a `string` |
 | `_`, `const name` | Accept any value and optionally give it a name |
+| `const name as Type` | Bind a value when a checked type assertion succeeds |
 | `null`, `const name!` | Match null or bind a non-null value of a nullable type |
 | `{ x: const x, y: 0 }` | Check selected direct fields of a value struct or object |
 | `[const first, _]` | Match exactly two elements of an array or slice |
+| `[const first, ...const middle, const last]` | Match at least two elements and bind a shallow copy of the middle |
 
-Field and sequence patterns can be nested. Each arm produces one value of
-the surrounding expected type. When there is no surrounding type annotation,
-the first arm supplies the result type.
+Field and sequence patterns can be nested. In a value-producing match, each
+arm produces one value of the surrounding expected type. When there is no
+surrounding type annotation, the first arm supplies the result type. An
+explicit return or an expression-bodied Result arrow can also
+[return a Result from each arm](./errors-results-exceptions#returning-a-result-from-match).
 
-Every possible subject value must be covered. Use a final `default` or
+A match requires an exhaustive set of arms. Use a final `default` or
 `case _` for a fallback. Both boolean literals cover a boolean. The pair
 `null` and `const value!` covers a nullable type. A record with only
 unconditional field patterns or a fixed-length array with only unconditional
 element patterns also covers its subject type. Guarded arms do not count
 toward exhaustiveness.
+
+The compiler can combine boolean, nullable, and enum tests on record fields
+and fixed-array elements. An omitted field covers every possible value of that
+field. The same check applies to nested patterns and patterns inside `ok(...)`.
+
+```ts
+enum Phase { Running, Waiting }
+struct State { public phase: Phase; public retry: boolean }
+
+function label(state: State): string {
+  return match (state) {
+    case { phase: Phase.Running } => "active"
+    case { phase: Phase.Waiting, retry: true } => "retry"
+    case { phase: Phase.Waiting, retry: false } => "idle"
+  }
+}
+```
+
+Keep a fallback arm for combinations the compiler cannot prove exhaustive.
+
+A sequence pattern can have one rest pattern, at the start, middle, or end.
+It matches zero or more elements. `...const name` binds a new `T[]` containing
+those elements, with an empty slice when no elements remain. Replacing an
+element in the copy leaves the subject's slots intact. Any references held by
+the copied elements stay shared. `..._` skips the remaining elements without
+copying them.
+
+When each arm accepts every slice of the lengths it matches, the compiler
+combines those lengths for exhaustiveness. These two arms cover both the empty
+and nonempty cases.
+
+```ts
+function beforeLast(values: int[]): int[] {
+  return match (values) {
+    case [] => []
+    case [...const prefix, _] => prefix
+  }
+}
+```
+
+For an enum subject or an enum inside a pattern, unguarded arms covering each
+distinct declared value satisfy the exhaustiveness check. Members that share
+an integer value are covered by the same arm.
+
+```ts
+enum Status { Waiting, Ready, Failed }
+
+function label(status: Status): string {
+  return match (status) {
+    case Status.Waiting => "waiting"
+    case Status.Ready => "ready"
+    case Status.Failed => "failed"
+    default => "unknown status"
+  }
+}
+```
+
+Integer conversions and Go callers can supply an enum value outside its
+declared members. If no arm accepts an undeclared value, the exhaustive match
+panics with its `.km` location. A `default` arm handles those values in an
+ordinary match. Use an unguarded `case ok(_)` after more specific success
+patterns to handle them in a Result match.
+
+Match a [`Result<T>`](./errors-results-exceptions#matching-a-result) with
+`case ok(pattern)` and `case fail(pattern)`. A `Result<void>` has a success
+arm of the form `case ok()`. Each outcome must have full coverage without
+relying on guarded arms. Use `_` within a variant to explicitly discard its
+payload or error.
+
+### Type patterns
+
+A pattern such as `case const reader as *strings.Reader` uses the same
+type check as `as?`. The binding is available in the guard and arm expression.
+Use `const _ as Type` to check the type and discard the value. Type
+patterns also work inside other patterns and support checked class downcasts.
+
+```ts
+import go io from "io"
+import go strings from "strings"
+
+function remaining(input: io.Reader): int {
+  return match (input) {
+    case const reader as *strings.Reader if (reader != nil) => reader.Len()
+    case nil => 0
+    default => -1
+  }
+}
+```
+
+`case nil` matches a nil Go interface. A Go interface holding a typed nil
+pointer still has a dynamic type, so it can match a raw Go pointer pattern.
+The guard above checks that the pointer can be used before calling `Len`.
+Use `case null` for a nullable source value, and a fallback arm to cover
+other values.
 
 ## Channel `select`
 

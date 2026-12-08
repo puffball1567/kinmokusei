@@ -58,6 +58,7 @@ func (c *Checker) initializerChecker() *Checker {
 		nativeTypeMethodSets:    c.nativeTypeMethodSets,
 
 		nativeInterfaceDeclarations:   c.nativeInterfaceDeclarations,
+		anonymousInterfaceMembers:     c.anonymousInterfaceMembers,
 		nativeInterfaceAliases:        c.nativeInterfaceAliases,
 		nativeInterfaceBounds:         c.nativeInterfaceBounds,
 		nativeRawConstraintArguments:  c.nativeRawConstraintArguments,

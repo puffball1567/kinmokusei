@@ -126,12 +126,43 @@ func (p *Parser) parseMatchPattern() *ast.MatchPattern {
 	pattern := &ast.MatchPattern{Span: start.Span}
 	switch start.Kind {
 	case token.Identifier:
+		p.advance()
 		if start.Lexeme == "_" {
-			p.advance()
 			return pattern
 		}
-		p.report(start, "expected a literal, '_', or a 'const' binding in match pattern")
-		return nil
+		if (start.Lexeme == "ok" || start.Lexeme == "fail") && p.match(token.LeftParen) {
+			pattern.Kind = ast.MatchResultOK
+			if start.Lexeme == "fail" {
+				pattern.Kind = ast.MatchResultFail
+			}
+			if !p.at(token.RightParen) {
+				pattern.Payload = p.parseMatchPattern()
+				if pattern.Payload == nil {
+					return nil
+				}
+			}
+			end, ok := p.expect(token.RightParen, "expected ')' after Result pattern")
+			if !ok {
+				return nil
+			}
+			pattern.Span = start.Span.Merge(end.Span)
+			return pattern
+		}
+		if !p.match(token.Dot) {
+			p.report(start, "expected a literal, 'Enum.Member', Result pattern, '_', or a 'const' binding in match pattern")
+			return nil
+		}
+		name := p.peek()
+		if !token.IsIdentifierName(name.Kind) {
+			p.report(name, "expected enum member name after '.' in match pattern")
+			return nil
+		}
+		p.advance()
+		pattern.Kind = ast.MatchLiteral
+		pattern.Literal = &ast.MemberExpr{
+			Object: &ast.IdentifierExpr{Name: start.Lexeme, Span: start.Span},
+			Name:   name.Lexeme, NameSpan: name.Span, Span: start.Span.Merge(name.Span),
+		}
 	case token.Const:
 		p.advance()
 		name, ok := p.expect(token.Identifier, "expected binding name after 'const' in match pattern")
@@ -142,6 +173,15 @@ func (p *Parser) parseMatchPattern() *ast.MatchPattern {
 		pattern.Binding = ast.Binding{Name: name.Lexeme, Span: name.Span}
 		if p.match(token.Bang) {
 			pattern.Kind = ast.MatchNonNullBinding
+		} else if p.match(token.As) {
+			target, ok := p.parseType()
+			if !ok {
+				return nil
+			}
+			pattern.Kind = ast.MatchTypeBinding
+			pattern.Assertion = &ast.GoTypeAssertionExpr{
+				Type: target, Checked: true, CheckedResultHandled: true, Span: start.Span.Merge(target.Span),
+			}
 		}
 	case token.LeftBrace:
 		p.advance()
@@ -169,22 +209,8 @@ func (p *Parser) parseMatchPattern() *ast.MatchPattern {
 			return nil
 		}
 	case token.LeftBracket:
-		p.advance()
-		pattern.Kind = ast.MatchSequence
-		for !p.at(token.RightBracket) && !p.at(token.EOF) {
-			element := p.parseMatchPattern()
-			if element == nil {
-				return nil
-			}
-			pattern.Elements = append(pattern.Elements, *element)
-			if !p.match(token.Comma) {
-				break
-			}
-		}
-		if _, ok := p.expect(token.RightBracket, "expected ']' after sequence pattern"); !ok {
-			return nil
-		}
-	case token.String, token.ByteString, token.Regex, token.Integer, token.Float, token.True, token.False, token.Null:
+		return p.parseMatchSequence()
+	case token.String, token.ByteString, token.Regex, token.Integer, token.Float, token.True, token.False, token.Null, token.Nil:
 		pattern.Kind = ast.MatchLiteral
 		pattern.Literal = p.parsePrimary()
 	case token.Minus:
@@ -201,5 +227,55 @@ func (p *Parser) parseMatchPattern() *ast.MatchPattern {
 		return nil
 	}
 	pattern.Span = start.Span.Merge(p.previous().Span)
+	return pattern
+}
+
+func (p *Parser) parseMatchSequence() *ast.MatchPattern {
+	start := p.advance()
+	pattern := &ast.MatchPattern{Kind: ast.MatchSequence}
+	seenRest := false
+	for !p.at(token.RightBracket) && !p.at(token.EOF) {
+		rest := p.match(token.Ellipsis)
+		spread := p.previous()
+		if rest {
+			if seenRest {
+				p.report(spread, "sequence pattern accepts only one rest pattern")
+				return nil
+			}
+			if !p.at(token.Const) && !(p.at(token.Identifier) && p.peek().Lexeme == "_") {
+				p.report(p.peek(), "expected 'const' binding or '_' after '...' in sequence pattern")
+				return nil
+			}
+		}
+		element := p.parseMatchPattern()
+		if element == nil {
+			return nil
+		}
+		if rest {
+			if element.Kind == ast.MatchNonNullBinding {
+				p.report(p.previous(), "a rest binding cannot use '!'")
+				return nil
+			}
+			if element.Kind == ast.MatchTypeBinding {
+				p.report(spread, "a rest binding cannot use 'as'")
+				return nil
+			}
+			if element.Kind == ast.MatchWildcard {
+				element.Binding = ast.Binding{Name: "_", Span: element.Span}
+			}
+			element.Kind = ast.MatchSequenceRest
+			element.Span = spread.Span.Merge(element.Span)
+			seenRest = true
+		}
+		pattern.Elements = append(pattern.Elements, *element)
+		if !p.match(token.Comma) {
+			break
+		}
+	}
+	end, ok := p.expect(token.RightBracket, "expected ']' after sequence pattern")
+	if !ok {
+		return nil
+	}
+	pattern.Span = start.Span.Merge(end.Span)
 	return pattern
 }

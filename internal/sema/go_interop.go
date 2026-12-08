@@ -101,7 +101,7 @@ func (c *Checker) lookupGoTypePackage(ref ast.TypeRef) *goPackageSymbol {
 }
 
 func (c *Checker) checkGoMember(expression *ast.MemberExpr, imported *goPackageSymbol) Type {
-	delete(c.goCallContracts, expression)
+	delete(c.callArgumentBorrows, expression)
 	expression.Go = true
 	if imported == nil || imported.packageInfo == nil {
 		return Type{Kind: Invalid, Name: "<invalid>"}
@@ -170,6 +170,9 @@ func (c *Checker) checkGoValueMember(expression *ast.MemberExpr, receiver Type) 
 					return Type{Kind: Invalid, Name: "<invalid>"}
 				}
 				if method.GoDeclaration != nil {
+					if !c.validateInheritedGoText(method.Type, expression.NameSpan) {
+						return Type{Kind: Invalid, Name: "<invalid>"}
+					}
 					c.recordGoReference(expression.NameSpan, method.GoDeclaration)
 				} else if receiver.GoType != nil {
 					object, _, _ := gotypes.LookupFieldOrMethod(receiver.GoType, true, nil, expression.Name)

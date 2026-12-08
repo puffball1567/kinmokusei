@@ -535,8 +535,8 @@ func collectBlockDeclarations(block *ast.BlockStmt, result *[]declarationInfo) {
 			collectBlockDeclarations(statement, result)
 		case *ast.IfStmt:
 			collectBlockDeclarations(statement.Then, result)
-			if branch, ok := statement.Else.(*ast.BlockStmt); ok {
-				collectBlockDeclarations(branch, result)
+			if statement.Else != nil {
+				collectBlockDeclarations(&ast.BlockStmt{Statements: []ast.Statement{statement.Else}}, result)
 			}
 		case *ast.TryStmt:
 			collectBlockDeclarations(statement.Body, result)
@@ -598,12 +598,12 @@ func collectBlockDeclarations(block *ast.BlockStmt, result *[]declarationInfo) {
 		case *ast.TypeSwitchStmt:
 			for i := range statement.Cases {
 				clause := &statement.Cases[i]
-				if !clause.Nil && !clause.Default && clause.Name != "_" {
+				if clause.HasBinding() {
 					prefix := "const "
 					if !clause.Constant {
 						prefix = "let "
 					}
-					detail := prefix + clause.Name + " as " + formatTypeRef(clause.Type)
+					detail := prefix + clause.Name + " as " + formatTypeRef(clause.BindingType())
 					*result = append(*result, declarationInfo{Name: clause.Name, Detail: detail, Kind: 13, Span: clause.Span, Selection: clause.NameSpan})
 				}
 				collectBlockDeclarations(clause.Body, result)

@@ -11,18 +11,20 @@ import (
 // An unrestricted operand contributes methods but no finite type-set terms.
 // An empty restricted set is distinct from an unrestricted method interface.
 type constraintOperand struct {
-	terms         []*gotypes.Term
-	shapes        []Type
-	methods       []*gotypes.Func
-	sourceMethods map[string]methodSymbol
-	rawMethods    []*gotypes.Func
-	comparable    bool // explicit comparable embedding, not implied by numeric terms
-	restricted    bool
-	valid         bool
+	terms               []*gotypes.Term
+	shapes              []Type
+	methods             []*gotypes.Func
+	sourceMethods       map[string]methodSymbol
+	rawMethods          []*gotypes.Func
+	comparable          bool // explicit comparable embedding, not implied by numeric terms
+	comparableStorage   []gotypes.Type
+	untrackedComparable bool
+	restricted          bool
+	valid               bool
 }
 
-func (c *Checker) resolveConstraintOperand(term ast.TypeSetTerm) constraintOperand {
-	if operand, handled := c.sourceConstraintOperand(term); handled {
+func (c *Checker) resolveConstraintOperand(term ast.TypeSetTerm, storageBoundReady func(*gotypes.TypeParam) bool) constraintOperand {
+	if operand, handled := c.sourceConstraintOperand(term, storageBoundReady); handled {
 		return operand
 	}
 	if ref := term.Type; ref.Name == "comparable" && ref.Qualifier == "" && !ref.Nullable && !ref.IsArray() && !ref.IsPointer() && !ref.IsFunction() && !ref.IsObject() && !ref.IsGoStruct() && len(ref.GenericArguments) == 0 {
@@ -61,7 +63,11 @@ func (c *Checker) resolveConstraintOperand(term ast.TypeSetTerm) constraintOpera
 						return constraintOperand{}
 					}
 				}
-				return c.importedConstraintOperand(goType, arguments, term.Span)
+				operand := c.importedConstraintOperand(goType, arguments, term.Span)
+				if operand.comparable && len(term.Type.GenericArguments) != 0 {
+					operand.comparableStorage = importedConstraintStorage(goType)
+				}
+				return operand
 			}
 		}
 	}

@@ -122,7 +122,10 @@ func (c *Checker) checkSelectReceive(clause *ast.SelectCase, value Type) {
 
 func (c *Checker) checkTypeSwitch(stmt *ast.TypeSwitchStmt) {
 	value := c.singleValue(c.checkExpression(stmt.Value), stmt.Value.GetSpan())
-	contract := underlyingGoInterface(value.GoType)
+	var contract *gotypes.Interface
+	if value.Kind != TypeParameter {
+		contract = underlyingGoInterface(value.GoType)
+	}
 	if value.Kind != Invalid && contract == nil {
 		c.report(stmt.Value.GetSpan(), fmt.Sprintf("type switch requires a Go interface value, got %s", value.String()))
 	}
@@ -138,40 +141,31 @@ func (c *Checker) checkTypeSwitch(stmt *ast.TypeSwitchStmt) {
 		clause := &stmt.Cases[index]
 		c.restoreNullableFlow(entryFlow)
 		c.pushScope()
-		switch {
-		case clause.Default:
+		if clause.Default {
 			if defaultSeen {
 				c.report(clause.Span, "type switch may contain at most one default case")
 			}
 			defaultSeen = true
-		case clause.Nil:
-			if nilSeen {
-				c.report(clause.Span, "type switch may contain at most one nil case")
-			}
-			nilSeen = true
-		default:
-			caseType := c.resolveType(clause.Type)
-			if c.containsVerifiedText(caseType, nil) {
-				c.report(clause.Type.Span, "Go type switch cannot establish a UTF-8 string contract; match bstring/raw storage and validate it explicitly")
-			}
-			goCaseType, ok := goTypeOf(caseType)
-			if !ok {
-				c.report(clause.Type.Span, fmt.Sprintf("type switch case type %s cannot be represented as a Go type", caseType.String()))
-			} else {
-				for _, previous := range caseTypes {
-					if gotypes.Identical(previous, goCaseType) {
-						c.report(clause.Type.Span, fmt.Sprintf("duplicate type switch case %s", caseType.String()))
-						break
-					}
+		}
+		bindingType := value
+		for _, label := range clause.Labels {
+			if label.Nil {
+				if nilSeen {
+					c.report(label.Span, "type switch may contain at most one nil case")
 				}
-				caseTypes = append(caseTypes, goCaseType)
-				if contract != nil && !gotypes.AssertableTo(contract, goCaseType) && !c.nativeStructSatisfiesGoInterface(value, caseType) {
-					c.report(clause.Type.Span, fmt.Sprintf("Go interface %s cannot contain type switch case %s", value.String(), caseType.String()))
-				}
+				nilSeen = true
+				continue
 			}
-			if clause.Name != "_" {
-				c.declareTypeSwitchLocal(clause.Name, caseType, clause.Constant, clause, clause.NameSpan)
+			caseType := c.checkTypeSwitchLabel(label, value, contract, &caseTypes)
+			if len(clause.Labels) == 1 {
+				bindingType = caseType
 			}
+		}
+		if clause.HasBinding() {
+			if len(clause.Labels) != 1 || clause.Labels[0].Nil {
+				clause.SubjectType = typeRefFromType(bindingType, clause.NameSpan)
+			}
+			c.declareTypeSwitchLocal(clause.Name, bindingType, clause.Constant, clause, clause.NameSpan)
 		}
 		c.breakableDepth++
 		c.checkBlock(clause.Body, false)
@@ -188,4 +182,30 @@ func (c *Checker) checkTypeSwitch(stmt *ast.TypeSwitchStmt) {
 	c.breakFlowContexts = c.breakFlowContexts[:len(c.breakFlowContexts)-1]
 	continuing = append(continuing, flow.breaks...)
 	c.restoreNullableFlow(c.mergeNullableFlow(entryFlow, continuing...))
+}
+
+func (c *Checker) checkTypeSwitchLabel(label ast.TypeSwitchLabel, value Type, contract *gotypes.Interface, seen *[]gotypes.Type) Type {
+	caseType := c.resolveType(label.Type)
+	if caseType.Kind == Invalid {
+		return caseType
+	}
+	if c.containsVerifiedText(caseType, nil) {
+		c.report(label.Span, "Go type switch cannot establish a UTF-8 string contract; match bstring/raw storage and validate it explicitly")
+	}
+	goCaseType, ok := goTypeOf(caseType)
+	if !ok {
+		c.report(label.Span, fmt.Sprintf("type switch case type %s cannot be represented as a Go type", caseType.String()))
+		return caseType
+	}
+	for _, previous := range *seen {
+		if gotypes.Identical(previous, goCaseType) {
+			c.report(label.Span, fmt.Sprintf("duplicate type switch case %s", caseType.String()))
+			return caseType
+		}
+	}
+	*seen = append(*seen, goCaseType)
+	if contract != nil && !gotypes.AssertableTo(contract, goCaseType) && !c.nativeStructSatisfiesGoInterface(value, caseType) {
+		c.report(label.Span, fmt.Sprintf("Go interface %s cannot contain type switch case %s", value.String(), caseType.String()))
+	}
+	return caseType
 }

@@ -53,11 +53,55 @@ explicit receiver, including inherited and virtual methods, generic class
 applications, aliases, visibility and invocation checks. Methods with their
 own type parameters remain follow-up work.
 
-v0.5 marks completion of the audited Go language compatibility work. Close or
-explicitly classify each Go contract, test accepted behavior against independent
-Go programs, and document deliberate source-language differences. Neither the
-111 existing runtime contract groups nor statement coverage alone establishes
-that milestone. OOP work continues alongside Go compatibility.
+v0.5 marks completion of the [audited Go language compatibility work](#go-compatibility-areas).
+Close or explicitly classify each Go contract, test accepted behavior against
+independent Go programs, and document deliberate source-language differences.
+The 111 runtime contract groups measure the already implemented surface.
+OOP work continues alongside Go compatibility.
+
+## Go compatibility areas
+
+The ten numbered areas form the v0.5 implementation audit. The status applies
+to the scope described in each row.
+
+- **Verified** means the implemented scope has focused evidence and the row
+  has no open implementation item.
+- **Partial** means the row has an implemented subset and specific
+  unimplemented or unresolved cases.
+- **Audit pending** means the main forms are implemented and remaining
+  combinations still need review.
+
+Update the matching row when a change expands support. Record the accepted
+subset and link its tests, then keep any remaining combinations listed.
+Classify intentional source-language differences and language extensions
+explicitly before closing a row for v0.5.
+
+| # | Work area | Status | Implemented | Remaining work and boundaries | Evidence |
+|---|---|---|---|---|---|
+| 1 | Named results and bare returns | Verified | v0.4.13 supports zero-safe named results in functions, methods and block arrows, with bare returns, defer and try/finally. | Named results follow the source zero-value safety rules. | [Named results](../internal/compiler/named_results_test.go) |
+| 2 | Struct embedding and member promotion | Verified | v0.4.13 supports embedding source structs and distinct types, Go structs and named runtime interfaces, and eligible pointers. Development builds add imported named non-struct types such as `time.Duration`, pointer aliases and named source interfaces. Embedding a source interface declares conformance when the promoted method set still matches. | Source interface fields require initialization. Source property selectors use the embedded field or an interface-typed receiver. | [Source structs](../internal/compiler/struct_embedding_test.go), [Imported Go types](../internal/compiler/imported_struct_embedding_test.go), [Go interfaces](../internal/compiler/go_interface_embedding_test.go), [Source interfaces](../internal/compiler/source_interface_embedding_test.go) |
+| 3 | Instantiated generic function values | Partial | Full explicit type arguments since v0.4.7. Since v0.4.12, contextual inference and partial argument lists work for source and Go functions, including callbacks, assignments, returns and typed aggregates. | **Unimplemented** — inferred function values that need an unnameable Go type. **Source rule** — require an explicit type when a callback cycle supplies insufficient inference information. Generic method values are tracked in #4. | [Function values and private-type diagnostics](../internal/compiler/contextual_function_values_test.go), [Inference diagnostics](../internal/sema/contextual_function_values_test.go) |
+| 4 | Generic receiver method expressions | Partial | Explicitly instantiated receiver types and aliases work for source structs, interfaces and defined types, and imported Go types. v0.4.13 adds class expressions, including inherited and virtual methods. | **Unimplemented language extension** — method values and expressions for methods with their own type parameters. | [Go receivers](../internal/compiler/go_method_expressions_test.go), [Source receivers](../internal/compiler/native_method_expressions_test.go), [Class receivers](../internal/compiler/class_method_expressions_test.go) |
+| 5 | Enum method expressions | Verified | Since v0.4.7, value, pointer and alias method sets support explicit receivers and callbacks, with enum constant precedence, nil behavior and linked visibility. | Enum constants retain their source namespace. | [Enum receiver comparisons](../internal/compiler/native_method_expressions_test.go) |
+| 6 | Named source interface constraints | Verified | Direct bounds since v0.4.7. v0.4.13 also composes named source interfaces with type sets, `comparable` and compatible Go method interfaces, preserving source method/property contracts and dependent inference. | Substitution-dependent intersections are tracked in #8. | [Source interface composition](../internal/compiler/source_constraint_composition_test.go) |
+| 7 | Struct constraint terms | Partial | Exact named terms, generic instances and aliases, forward references, collection terms, dependent inference and generic method bounds are supported. Recursive bounds now resolve when pointer or channel indirection lets one bound finish before dependent array or struct comparison. | **Audit pending** — self-referential value bounds with a scalar alternative and no independently resolvable bound. Go 1.23 can accept a local use and fail while importing the same declaration from another package. | [Struct constraints](../internal/compiler/struct_constraints_test.go), [Recursive comparable bounds](../internal/compiler/recursive_comparable_bounds_test.go), [Storage diagnostics](../internal/sema/struct_constraints_test.go) |
+| 8 | Dependent constraint intersections | Partial | Source declarations retain operand terms until arguments determine their overlap. The checker excludes impossible matches using structural identity, repeated parameters, and disjoint type terms from source or Go bounds. Structural mismatches such as differing array lengths can exclude candidates even when a bound has unresolved arguments. Bounds on parameters that must share one type are checked together under the same substitution. Explicit `comparable` bounds exclude candidates that require non-comparable types, including after a candidate match fixes a field type. Newly matched parameters are checked against fixed and dependent type sets and explicit comparable bounds, including concrete matches that share a dependent argument and previously separate bounds linked by a tentative match. Generic source and imported Go `comparable` operands respect declaration order, including dependencies on terms removed by outer intersections. Surviving terms retain source text, nullable and callback contracts. | **Unimplemented** — overlap still dependent on free parameters. See [Go export order](#generated-go-dependency-order-bug) for bounds that compare parameters stored by value. | [Intersection behavior](../internal/compiler/constraint_intersection_test.go), [Comparable bounds](../internal/compiler/recursive_comparable_bounds_test.go), [Imported constraint composition](../internal/compiler/imported_constraint_test.go) |
+| 9 | Anonymous interface composition | Verified | Anonymous interfaces support structural matching and constraints, with other anonymous interfaces, Go method interfaces and named source interfaces as bases. Named source embedders retain specialized method, property and Result contracts. Named source interfaces can extend anonymous bases. | Inline accessor declarations in anonymous interfaces remain a language extension. | [Anonymous interface emission](../internal/compiler/anonymous_interface_source_test.go), [Anonymous interface constraints](../internal/sema/anonymous_interface_constraints_test.go), [Named source bases](../internal/compiler/anonymous_source_bases_test.go) |
+| 10 | Constant contexts, inference and multiple results | Audit pending | Constant and shift contexts preserve target types. Value and type switches support scoped initializers. Value switches can omit the subject, and type cases can group types and `nil`. Go-style value switches allow repeated `nil` cases, nil comparisons on slices, maps and Go callbacks, and Go equality with assignability in either direction. Sole-call forwarding works for covered built-ins, including collection constructors. A single callable type-parameter signature supports variadics, multiple results, Result, defer and Task. | Audit remaining combinations of contextual typing and built-ins. Record deliberate differences in the [Go-facing gaps](#confirmed-go-facing-gaps). | [Shift contexts](../internal/compiler/shift_context_test.go), [Go switches](../internal/compiler/switch_constants_test.go), [Switch initializers](../internal/compiler/switch_initializers_test.go), [Grouped type cases](../internal/compiler/type_switch_test.go), [Multiple results](../internal/compiler/collection_multiple_results_test.go), [Constrained callback calls](../internal/compiler/constrained_callback_calls_test.go) |
+
+### Generated Go dependency-order bug
+
+When `Pair<E>` combines `comparable` with an array term such as `~[2]E`,
+Go can panic while importing a public declaration with type parameters ordered
+as `<T extends Pair<E>, E extends comparable>`. Kinmokusei reports this
+ordering at the source bound on public functions and types, including private
+functions reachable from exported bodies.
+
+Declare the element parameter first, as in
+`<E extends comparable, T extends Pair<E>>`. External Go callers can use
+inference or pass explicit type arguments in that declaration order.
+Forward references through bounds that require no such comparison are supported.
+See the [external Go caller test](../internal/compiler/imported_constraint_test.go).
 
 ## Recent patch work and remaining areas
 
@@ -255,26 +299,6 @@ Independent Go coverage, single-evaluation and fixed-array effect checks are in
 success-proof joins and navigation. These complete the scoped #117 work; the
 documented raw Go behavior and concrete-type requirements remain intentional.
 
-### Go compatibility areas
-
-v0.4.13 expands the tested subsets across these areas. Each entry records a
-separate compatibility boundary. Accepted subsets need diagnostics for
-unsupported cases, independent runtime comparison where applicable, editor
-support and user documentation.
-
-| # | Work area | Current boundary |
-|---|---|---|
-| 1 | Named results and bare returns | v0.4.13 builds support named results with valid zero values in functions, methods, and block arrows, including bare returns, defer, and try/finally |
-| 2 | Source struct embedding and promoted members | v0.4.13 builds support named source and imported Go structs, source distinct value types, their pointers, and named Go runtime interfaces as embedded fields. This includes generic instances and aliases, promoted selectors and method sets, editor support, and structural assignment to Go interfaces. Go generic calls use native method signatures for interface arguments and method constraints while preserving concrete type arguments. Embedding named source interfaces remains |
-| 3 | Instantiated generic function values | Released in v0.4.7 for full explicit lists; v0.4.12 adds destination-type inference and leading partial lists for source/Go functions, including higher-order callbacks, assignments, returns, typed aggregates, invocation checks for concrete non-null contracts, independent Go comparison and editor support; unresolved callback cycles, private inferred Go type arguments and generic instance method values remain unsupported |
-| 4 | Direct generic receiver instantiation in method expressions | Released in v0.4.7 for full `<T>`/`[T]` applications of native structs/interfaces/defined types and imported Go types. v0.4.13 builds add class instance expressions, including inherited and virtual methods, aliases, invocation boundaries and editor support. Method-local generics remain |
-| 5 | Native enum method expressions | Released in v0.4.7: value/pointer/alias method sets, enum constant precedence, callbacks, nil behavior, linked visibility, editor support and independent Go comparison |
-| 6 | Native source interface constraints | Direct bounds are released in v0.4.7; v0.4.13 builds also compose named source interfaces with type sets, comparable and compatible Go method interfaces, preserving source contracts, dependent inference, generic owner checks, properties and editor support |
-| 7 | Source struct constraint terms | Implemented in v0.4.13: exact named terms, generic instances, aliases, forward references, collection terms, dependent inference and generic method bounds; recursive comparable value bounds remain conservative |
-| 8 | Recursive/dependent constraint composition | v0.4.13 builds also exclude provably disjoint function and record terms, including nested signatures and field shapes. Intersections with substitution-dependent overlap and recursive comparable value bounds remain conservative |
-| 9 | Anonymous interface scope | Method-only anonymous bounds and runtime structural matching are released in v0.4.7. v0.4.13 builds add constraint composition, embedding of Go method interfaces and other anonymous interfaces, and named interfaces extending anonymous bases. Anonymous properties and embedding named source interfaces in anonymous interfaces remain |
-| 10 | Constant, inference and multiple-result combinations | v0.4.13 builds allow direct calls through a type parameter with a single function signature and source contract, including variadics, multiple results, Result handling, defer and Task. Continue testing remaining combinations |
-
 ## Approved implementation queue
 
 Decorator language support is now requested in addition to this queue. See
@@ -351,7 +375,7 @@ feature work without mixing unrelated changes into its implementation.
 | 6 | Additional export forms, including re-exports and aliases | Implemented: named re-exports and export aliases |
 | 7 | Constraint intersections and interface composition | Source/imported Go type sets, Go method interfaces, and comparable requirements compose; v0.4.13 builds also preserve named/anonymous source interface contracts through composition |
 | 8 | Remaining constant contexts | Scalar reference chains, constant `min`/`max`, constant-string `len`, and fixed-array/array-pointer `len`/`cap` preserve values and types; bounds and size checks consume these constants; further contexts remain |
-| 9 | Source anonymous-interface syntax | `interface { name(parameters): result; }` lowers to a Go anonymous interface. v0.4.13 builds allow embedded Go and anonymous method interfaces in value types and bounds |
+| 9 | Source anonymous-interface syntax | `interface { name(parameters): result; }` lowers to a Go anonymous interface. Value types and bounds support [embedded source and Go interfaces](#go-compatibility-areas). |
 | 10 | Source-declared multiple results | Implemented for `(T, U)` signatures, explicit returns, forwarding, contextual callbacks, arrow result inference, try/catch/finally and sole-argument expansion including generic source/Go functions, instance methods, Task launches, append/copy/delete/min/max/complex, and permitted unsafe Add/Slice/String. v0.4.13 builds add named results with valid zero values and accept paired slice lengths and capacities in `make` and `makeSlice`. Audit remaining builtin argument forms |
 | 11 | Abstract classes and methods | Implemented: explicit abstract contracts, concrete overrides, generic DI and multi-level dispatch; construction boundary documented below |
 | 12 | Getter/setter properties | Instance/static accessors and interface contracts implemented, including independent visibility, generic inheritance, virtual/abstract/final instance overrides, DI, ordered updates and editor support |
@@ -526,10 +550,11 @@ relative to v0.3.0:
   `Result<T>` and `Result<void>` are supported in stored function signatures,
   callback parameters, returned closures, fields, collections, and channels.
   Native aliases and defined/generic function types retain the return effect.
-  Arrows need an explicit Result annotation or matching function context, plus
-  a block body with explicit returns. Raw Result values remain non-storable;
-  calls require `?`, explicit split binding, forwarding return, or intentional
-  discard with `_`. Unused named local Result error bindings are diagnosed;
+  Arrows need an explicit Result annotation or matching function context.
+  Expression bodies follow the same checks as explicit returns, including
+  exhaustive matches returning a Result. Result calls require `?`, explicit
+  split binding, matching, forwarding return, or intentional discard with `_`.
+  Unused named local Result error bindings are diagnosed;
   this is not per-write, alias, or path-sensitive recovery analysis. Explicit
   function annotations can expose ABI-compatible Go callbacks as Result without
   a runtime wrapper; ordinary Go multiple-result expressions remain unchanged.
@@ -677,9 +702,33 @@ Value-switch constant checks now default untyped subjects, preserve interface
 dynamic-type identity, and check duplicate scalar expressions after contextual
 rounding. Imported/re-exported constants and runtime-versus-constant bindings
 are covered by `switch_constants_test.go`; `switch_go_parity_test.go` checks
-the duplicate rules directly against Go's type checker. Repeated boolean and
-complex cases follow Go's first-match behavior. The existing duplicate
-`nil`/`null` case restriction remains a source-language difference.
+the duplicate rules directly against Go's type checker. Repeated boolean,
+complex and Go-style `nil` cases follow Go's first-match behavior. Go-style
+value switches accept slices, maps and Go callbacks with only `nil` cases or
+`default`. Repeated `null` cases and repeated colon-form `nil` cases are
+source-language errors.
+
+Go-style value cases use Go equality with assignability in either direction.
+`switch_constants_test.go` compares concrete and constrained generic subjects
+with Go interface cases, and bidirectional channel subjects with receive-only
+cases. The same source-level storage checks apply to either assignment direction.
+
+Value switches accept `switch { ... }` as `switch (true)` with either clause
+style. `value_switch_flow_test.go` compares boolean dispatch, case evaluation
+order and fallthrough against Go. Switches on a constant boolean subject use
+the same nullable and presence narrowing as `if`. Both value and type switches
+accept initializers whose bindings are scoped to the switch.
+`switch_initializers_test.go` covers evaluation order, scoping, labeled control
+flow, checked bindings, Result propagation, and source mapping.
+
+`if` and `else if` accept the same initializer forms. A binding is visible to
+its condition and attached branches. `if_initializers_test.go` compares the
+evaluation order, shadowing, checked map bindings, and Result propagation with Go.
+
+Type switch cases can group types and `nil`. The binding keeps the subject's
+interface type whenever the case has multiple alternatives or matches `nil`
+alone. `type_switch_test.go` compares dispatch, typed nil handling, and mutable
+group bindings against Go. Duplicate and impossible labels are checked individually.
 
 ## OOP gaps and design decisions
 
@@ -687,8 +736,7 @@ complex cases follow Go's first-match behavior. The existing duplicate
 |---|---|---|
 | Receiver-dependent field initializers | Module-scope defaults and reads of earlier initialized or accessible inherited fields through `this.field` are implemented; later local fields, `super`, constructor parameters and receiver capture remain unavailable | Extend only with explicit initialization-order and receiver-escape rules; use the constructor for other dependencies |
 | Go interface inheritance boundary | Exported runtime contracts are supported; private methods, type-set-only bases, and unsupported interop signatures are rejected | Expand anonymous interface interop independently; preserve package identity and unsafe policy |
-| Go 1.23 comparable-bound import order | Forward comparable-dependent bounds are semantically checked, but Go 1.23 vet can panic while importing their export data | Write comparable element parameters before dependent bounds when targeting Go 1.23 tooling |
-| Recursive comparable source bounds | Array/struct comparability that depends on a still-resolving parameter is diagnosed rather than allowed to deadlock Go type resolution; recursive pointer and method contracts remain supported | Break the dependency with an independently constrained element parameter; broader cyclic value-bound solving remains unsupported |
+| Recursive comparable source bounds | Pointer and channel comparability can resolve independently and unlock dependent array and struct bounds. Cycles that still require unfinished value comparability receive a source diagnostic. | Audit safe emission for cyclic value bounds, including unions with a scalar alternative. Preserve invalid recursive storage diagnostics. |
 | Source struct constraint terms | Implemented in v0.4.13: native storage completes before dependent constraints, including generic instances, aliases, forward references, arrays/slices and method bounds; source nullable/text contracts survive inference and record matching | Named terms are exact, not structural wildcards; `~NamedStruct` and cyclic value storage are rejected. Field selection on a type parameter remains unavailable; expose behavior through method contracts |
 | Abstract classes/methods | Explicit abstract method declarations and concrete implementation checks are implemented; abstract classes cannot be constructed directly | Interface requirements must be declared explicitly; direct constructor access to abstract methods is rejected, while indirect access to an unimplemented construction-phase slot panics; method-level generics remain nonvirtual |
 | Getter/setter properties | Instance/static properties and interface contracts support independent visibility, exact paired types, generic/diamond interface inheritance, DI, virtual/abstract/final and partial instance overrides, phase-local construction dispatch, single-evaluation updates, nullable-flow invalidation and public Go accessor APIs; differential coverage in `class_properties_test.go`, `virtual_properties_test.go`, `interface_properties_test.go` and `static_properties_test.go` | Static accessors cannot capture class type parameters or be overridden; adding a missing accessor to an inherited class property is rejected; no property storage, implicit Result/Task handling or stable getter narrowing |

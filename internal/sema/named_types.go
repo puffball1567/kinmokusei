@@ -180,18 +180,28 @@ func (c *Checker) completeNativeConstraint(symbol *interfaceSymbol) {
 	c.completeNativeTypeParameterBounds(decl.TypeParameters, symbol.typeParamScope, nil, true)
 	c.pushTypeParameterScope(symbol.typeParamScope)
 	defer c.popTypeParameterScope()
+	storageParameters := map[*gotypes.TypeParam]bool{}
+	storageBoundReady := func(parameter *gotypes.TypeParam) bool {
+		// Go installs all declaration bounds before reading its interface body.
+		if symbol.typeParamScope[parameter.Obj().Name()].GoType != parameter || c.deferredParameterBounds[parameter] {
+			return false
+		}
+		storageParameters[parameter] = true
+		return true
+	}
 	var terms []*gotypes.Term
 	var methods []*gotypes.Func
 	var operands []constraintOperand
 	hasSourceMethods := false
 	restricted := false
+	deferred := false
 	valid := true
 	if !decl.Intersection && len(decl.Terms) > 100 {
 		c.report(decl.Span, "constraint declarations cannot contain more than 100 terms because the Go toolchain cannot compile larger unions")
 		valid = false
 	}
 	for _, term := range decl.Terms {
-		operand := c.resolveConstraintOperand(term)
+		operand := c.resolveConstraintOperand(term, storageBoundReady)
 		if !operand.valid {
 			valid = false
 			continue
@@ -211,10 +221,20 @@ func (c *Checker) completeNativeConstraint(symbol *interfaceSymbol) {
 			continue
 		}
 		candidates, shapes := operand.terms, operand.shapes
+		if len(candidates) == 0 {
+			c.report(term.Span, "constraint intersection has no common types")
+			valid = false
+			continue
+		}
+		if deferred {
+			continue
+		}
 		if decl.Intersection && restricted {
 			var problem string
 			terms, symbol.constraintTermTypes, problem = c.intersectConstraintTerms(terms, symbol.constraintTermTypes, candidates, shapes)
-			if problem != "" {
+			if problem == unresolvedConstraintIntersection && len(symbol.typeParameters) != 0 {
+				deferred = true
+			} else if problem != "" {
 				c.report(term.Span, problem)
 				valid = false
 			}
@@ -233,10 +253,21 @@ func (c *Checker) completeNativeConstraint(symbol *interfaceSymbol) {
 			symbol.constraintTermTypes = append(symbol.constraintTermTypes, shapes[i])
 		}
 	}
-	if symbol.constraintComparable {
-		terms, symbol.constraintTermTypes = comparableConstraintTerms(terms, symbol.constraintTermTypes)
+	if valid && len(storageParameters) != 0 {
+		// An unconstrained parameter could gain comparability at a later
+		// instantiation, changing the type set we are about to normalize.
+		for _, parameter := range decl.TypeParameters {
+			if identity, ok := symbol.typeParamScope[parameter.Name].GoType.(*gotypes.TypeParam); ok &&
+				storageParameters[identity] && !gotypes.Comparable(identity) {
+				c.report(parameter.NameSpan, fmt.Sprintf("comparable constraint operand requires a comparable bound for %s", parameter.Name))
+				valid = false
+			}
+		}
 	}
-	if valid && restricted && len(terms) == 0 {
+	if symbol.constraintComparable && !deferred {
+		terms, symbol.constraintTermTypes = comparableConstraintTerms(terms, symbol.constraintTermTypes, constraintTypeHasParameters)
+	}
+	if valid && restricted && !deferred && len(terms) == 0 {
 		c.report(decl.Span, "constraint intersection has no common types")
 		valid = false
 	}
@@ -245,7 +276,22 @@ func (c *Checker) completeNativeConstraint(symbol *interfaceSymbol) {
 		valid = false
 	}
 	var embedded []gotypes.Type
-	if valid && restricted {
+	if valid && deferred {
+		// Preserve the Go embeddings and the corresponding source shapes so
+		// references can resolve the overlap after substituting arguments.
+		symbol.constraintTermTypes = nil
+		for _, operand := range operands {
+			if operand.restricted {
+				if len(operand.terms) > 100 {
+					c.report(decl.Span, "expanded constraint declarations cannot contain more than 100 terms because the Go toolchain cannot compile larger unions")
+					valid = false
+					break
+				}
+				embedded = append(embedded, gotypes.NewUnion(operand.terms))
+				symbol.constraintTermGroups = append(symbol.constraintTermGroups, operand.shapes)
+			}
+		}
+	} else if valid && restricted {
 		embedded = []gotypes.Type{gotypes.NewUnion(terms)}
 	}
 	if valid && symbol.constraintComparable {
@@ -260,13 +306,21 @@ func (c *Checker) completeNativeConstraint(symbol *interfaceSymbol) {
 		}
 	}
 	if !valid {
+		embedded = nil
 		methods = nil
+		symbol.constraintTermGroups = nil
 		symbol.constraintSourceMethods = nil
 	}
 	constraint := gotypes.NewInterfaceType(methods, embedded)
 	constraint.Complete()
 	symbol.goNamed.SetUnderlying(constraint)
 	symbol.constraintValid = valid
+	if valid && symbol.constraintComparable {
+		symbol.constraintComparableParameters, symbol.constraintUntrackedComparable = comparableOperandParameters(operands)
+	}
+	if valid && len(storageParameters) != 0 {
+		symbol.constraintStorageParameters = storageParameters
+	}
 }
 
 func typeSetTermsOverlap(left, right *gotypes.Term) bool {

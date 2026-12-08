@@ -40,10 +40,13 @@ func (s *Server) completion(id json.RawMessage, raw json.RawMessage) error {
 	}
 	var items []completionItem
 	if member {
+		// Recovery removes the selector, so its original cursor can be past
+		// the end of a match arm or expression-bodied arrow in the checked AST.
+		receiverOffset := memberReceiverEnd(doc.Path, doc.Text, dot, qualifier)
 		if members, ok := nativeMethodExpressionSetAt(result.Program, doc.Path, doc.Text, dot); ok {
 			items = nativeMethodExpressionCompletions(members, prefix)
 			if members.IncludeClassStatics {
-				if receiver, found := completionReceiverAt(result.Program, doc.Path, offset, qualifier); found && receiver.static {
+				if receiver, found := completionReceiverAt(result.Program, doc.Path, receiverOffset, qualifier); found && receiver.static {
 					items = append(items, sourceMemberCompletions(result.Program, receiver, prefix)...)
 					sortCompletionItems(items)
 				}
@@ -55,7 +58,7 @@ func (s *Server) completion(id json.RawMessage, raw json.RawMessage) error {
 		} else if isGoPackageQualifier(result.Program, doc.Path, qualifier) {
 			items = goMemberCompletions(result, doc.Path, qualifier, prefix)
 		} else {
-			receiver, ok := completionReceiverAt(result.Program, doc.Path, offset, qualifier)
+			receiver, ok := completionReceiverAt(result.Program, doc.Path, receiverOffset, qualifier)
 			if !ok {
 				receiver, ok = assertedCompletionReceiverAt(result.Program, doc.Path, doc.Text, dot)
 			}
@@ -391,11 +394,7 @@ func addVisibleBlock(block *ast.BlockStmt, path string, offset int, add func(com
 		case *ast.BlockStmt:
 			addVisibleBlock(statement, path, offset, add)
 		case *ast.IfStmt:
-			if spanContains(statement.Then.Span, path, offset) {
-				addVisibleBlock(statement.Then, path, offset, add)
-			} else if branch, ok := statement.Else.(*ast.BlockStmt); ok && spanContains(branch.Span, path, offset) {
-				addVisibleBlock(branch, path, offset, add)
-			}
+			addVisibleBlock(ifBranchBlockAt(statement, path, offset), path, offset, add)
 		case *ast.TryStmt:
 			if spanContains(statement.Body.Span, path, offset) {
 				addVisibleBlock(statement.Body, path, offset, add)
@@ -467,8 +466,8 @@ func addVisibleBlock(block *ast.BlockStmt, path string, offset int, add func(com
 				if !spanContains(clause.Body.Span, path, offset) {
 					continue
 				}
-				if !clause.Nil && !clause.Default && clause.Name != "_" {
-					add(variableCompletion(clause.Name, clause.Type, clause.Constant))
+				if clause.HasBinding() {
+					add(variableCompletion(clause.Name, clause.BindingType(), clause.Constant))
 				}
 				addVisibleBlock(clause.Body, path, offset, add)
 			}
@@ -521,6 +520,19 @@ func variableCompletion(name string, ref ast.TypeRef, constant bool) completionI
 
 func spanContains(span source.Span, path string, offset int) bool {
 	return samePath(span.Path, path) && span.Start.Offset <= offset && offset <= span.End.Offset
+}
+
+func ifBranchBlockAt(statement *ast.IfStmt, path string, offset int) *ast.BlockStmt {
+	for statement != nil {
+		if spanContains(statement.Then.Span, path, offset) {
+			return statement.Then
+		}
+		if branch, ok := statement.Else.(*ast.BlockStmt); ok && spanContains(branch.Span, path, offset) {
+			return branch
+		}
+		statement, _ = statement.Else.(*ast.IfStmt)
+	}
+	return nil
 }
 
 func completionContext(text string, offset int) (qualifier, prefix string, member bool) {

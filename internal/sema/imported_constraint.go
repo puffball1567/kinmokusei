@@ -7,6 +7,43 @@ import (
 	"github.com/puffball1567/kinmokusei/internal/source"
 )
 
+// Use the instantiated Go graph before type-set normalization. Embedded
+// comparable constraints can inspect a term that an outer embedding removes.
+// Walk the embeddings themselves so that nested arguments are already
+// substituted and method parameter types do not become storage dependencies.
+func importedConstraintStorage(bound gotypes.Type) []gotypes.Type {
+	var terms []gotypes.Type
+	seen := map[gotypes.Type]bool{}
+	var visit func(gotypes.Type)
+	visit = func(value gotypes.Type) {
+		value = gotypes.Unalias(value)
+		if seen[value] {
+			return
+		}
+		seen[value] = true
+		switch shape := value.(type) {
+		case *gotypes.Named:
+			if contract, ok := shape.Underlying().(*gotypes.Interface); ok {
+				visit(contract)
+				return
+			}
+		case *gotypes.Interface:
+			for i := 0; i < shape.NumEmbeddeds(); i++ {
+				visit(shape.EmbeddedType(i))
+			}
+			return
+		case *gotypes.Union:
+			for i := 0; i < shape.Len(); i++ {
+				visit(shape.Term(i).Type())
+			}
+			return
+		}
+		terms = append(terms, value)
+	}
+	visit(bound)
+	return terms
+}
+
 // Normalize imported embeddings before composing them with source terms. An
 // interface embeds intersections; only a Go Union contributes alternatives.
 // Work on generic origins so source arguments can replace parameter shapes
@@ -68,7 +105,7 @@ func (c *Checker) normalizeImportedConstraint(value gotypes.Type, bindings nativ
 			}
 		}
 		if result.comparable {
-			result.terms, result.shapes = comparableConstraintTerms(result.terms, result.shapes)
+			result.terms, result.shapes = comparableConstraintTerms(result.terms, result.shapes, constraintTypeHasParameters)
 		}
 		return result, ""
 	case *gotypes.Union:
@@ -121,15 +158,15 @@ func (c *Checker) normalizeImportedConstraint(value gotypes.Type, bindings nativ
 }
 
 // Implements (not Satisfies) tests strict comparability without Go's exception
-// allowing an interface value to satisfy a comparable type parameter. Keep
-// parameter-dependent terms until substitution can decide their membership.
-func comparableConstraintTerms(terms []*gotypes.Term, shapes []Type) ([]*gotypes.Term, []Type) {
+// allowing an interface value to satisfy a comparable type parameter.
+// The optional predicate retains terms whose comparability is still unresolved.
+func comparableConstraintTerms(terms []*gotypes.Term, shapes []Type, unresolved func(gotypes.Type) bool) ([]*gotypes.Term, []Type) {
 	var kept []*gotypes.Term
 	var keptShapes []Type
 	comparable := underlyingGoInterface(gotypes.Universe.Lookup("comparable").Type())
 	for i, term := range terms {
 		contract := gotypes.NewInterfaceType(nil, []gotypes.Type{gotypes.NewUnion([]*gotypes.Term{term})}).Complete()
-		if constraintTypeHasParameters(term.Type()) || gotypes.Implements(contract, comparable) {
+		if unresolved != nil && unresolved(term.Type()) || gotypes.Implements(contract, comparable) {
 			kept, keptShapes = append(kept, term), append(keptShapes, shapes[i])
 		}
 	}

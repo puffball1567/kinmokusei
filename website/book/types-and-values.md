@@ -383,6 +383,28 @@ members by their Go spelling, such as `Len`. Writing `*bytes.Buffer` embeds a
 pointer and promotes pointer-receiver methods into the outer value's method
 set. Embedded generic Go structs take explicit type arguments.
 
+### Embedding other named Go types
+
+Named Go types such as `time.Duration` can also supply promoted methods.
+
+```ts
+import go time from "time"
+
+struct Interval {
+  time.Duration
+}
+
+function describe(value: time.Duration): bstring {
+  const interval = Interval { Duration: value }
+  return interval.String()
+}
+```
+
+The same rules apply to defined Go collection and function types. For example,
+embedding an instantiated named slice type promotes its methods, and an
+embedded named function remains callable through its field. An alias of
+`*T` uses the alias as the field name and promotes pointer-receiver methods.
+
 ### Embedding a Go interface
 
 A named Go interface can serve as a delegate. A struct that embeds
@@ -416,6 +438,32 @@ The declared `write` method takes precedence for Go calls on `&counter`.
 A nil embedded interface follows Go's runtime behavior and panics when a
 promoted method dispatches through it. The field type must be a named Go
 interface usable as a runtime value.
+
+### Embedding a Kinmokusei interface
+
+Embed a named interface to delegate its methods to an initialized field.
+The struct's promoted methods retain the interface's source types, including
+generic type arguments and `Result` signatures.
+
+```ts
+interface Reader<T> {
+  function read(): T
+}
+
+struct Forward<T> {
+  Reader<T>
+}
+
+function relay(delegate: Reader<string>): Reader<string> {
+  const wrapper = Forward<string> { Reader: delegate }
+  return wrapper
+}
+```
+
+The wrapper can serve as the embedded interface or one of its base interfaces
+when its effective method set matches. An explicit method on the wrapper can
+take precedence over the delegate. Access a property through its interface
+field, such as `wrapper.Reader.value` when `Reader` declares `value`.
 
 ### Embedding a distinct type
 
@@ -462,10 +510,10 @@ A Kinmokusei class names its interface contracts with `implements`. Imported Go 
 
 ### Anonymous interface embeddings
 
-An anonymous interface can embed an exported Go method interface or another
-anonymous interface. Embedded methods are available on values and in generic
-bounds. Go methods keep their spelling and types, including `bstring` for a Go
-`string` result.
+An anonymous interface can embed a named Kinmokusei interface, an exported
+Go method interface, or another anonymous interface. Embedded methods are
+available on values and in generic bounds. Go methods keep their spelling
+and types, including `bstring` for a Go `string` result.
 
 ```ts
 import go io from "io"
@@ -487,6 +535,24 @@ function read(input: BufferedInput, buffer: byte[]): (int, error) {
 A named interface can extend an anonymous type inline or by using an alias,
 including a generic alias. Classes implementing the named interface must
 provide its inherited methods.
+
+Named Kinmokusei bases retain their specialized method and property types.
+For example, the `label` getter in this anonymous interface returns a verified
+`string`.
+
+```ts
+interface Labeled<T> {
+  get label(): T
+}
+
+alias LabelView = interface {
+  Labeled<string>
+}
+
+function labelOf(view: LabelView): string {
+  return view.label
+}
+```
 
 Overlapping embedded methods can share a Go method name when their spelling
 and source signatures agree. A conflicting result type, nullable contract, or
@@ -520,6 +586,20 @@ enum Priority: uint8 {
 
 An enum is a nominal integer type. The first implicit member is zero; later implicit members increment the previous value. Initializers must be integer constant expressions representable by the underlying type. Convert explicitly between enum and integer.
 
+### Enum methods
+
+Declare an enum method at the top level in the same module as the enum, using
+`this: Status` as the first parameter. Call it on a value with
+`status.active()`, or use `Status.active` as a method expression that takes
+the receiver explicitly. A method with `this: *Status` can update an
+addressable enum variable, as `finish` does below.
+
+<<< ../snippets/enum-methods.km{ts}
+
+Run the example with `keika run enum-methods.km`.
+
+<<< ../snippets/enum-methods.stdout{text}
+
 ## Defined types and aliases
 
 ```ts
@@ -551,9 +631,11 @@ Function values are not comparable. A variadic signature is distinct from a func
 ## Nullable types
 
 ```ts
+import { console } from "kinmokusei/console";
+
 let user: User | null = null;
 if (user === null) { return; }
-console(user.name);
+console.log(user.name);
 ```
 
 Only nil-backed types—classes, pointers, slices, maps, functions, channels and

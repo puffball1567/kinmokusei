@@ -1,15 +1,70 @@
 ---
 title: Standard modules
-description: Public API reference for compiler-managed Kinmokusei HTTP and checked input modules.
+description: Public API reference for compiler-managed Kinmokusei console, HTTP, and checked input modules.
 ---
 
 # Standard modules
 
 `kinmokusei/*` is reserved for compiler-managed source modules. The implemented
-modules are the exact paths `kinmokusei/http` (since v0.2.0) and
-`kinmokusei/input` (since v0.4.10). Unknown,
+modules are the exact paths `kinmokusei/console`, `kinmokusei/http` (since
+v0.2.0), and `kinmokusei/input` (since v0.4.10). Unknown,
 differently cased, traversal-like, or otherwise noncanonical reserved paths are
 rejected.
+
+## `kinmokusei/console` API
+
+<<< ../snippets/console.km{ts}
+
+Run the example with `keika run console.km` to see this output.
+
+<<< ../snippets/console.stdout{text}
+
+`console.log` writes to standard output. `console.warn` and `console.error`
+write to standard error. All three use the same formatting and add a newline.
+For example, `console.warn("retry %d", 2)` writes `retry 2` to standard error.
+
+When the first argument is text and at least one more argument is present,
+these methods interpret the following placeholders.
+
+| Placeholder | Output |
+| --- | --- |
+| `%s` | Default text representation of a value |
+| `%d` | Number, including conversion of numeric text and booleans |
+| `%i` | Signed decimal integer prefix |
+| `%f` | Floating-point number prefix |
+| `%j` | Compact JSON using the value's JSON field names and tags |
+| `%O` | Inspect a value to depth 2 |
+| `%o` | Inspect a value to depth 4 |
+| `%c` | Consumes a style argument with no output |
+| `%%` | A single percent sign without consuming an argument |
+
+A missing argument leaves its placeholder in the text. Unrecognized
+placeholders stay literal. Extra values are appended with spaces. When
+numeric conversion fails, the method prints `NaN`. Numbers and collections
+use Kinmokusei's native value representations.
+
+`%j` follows the [JSON snapshot rules](./built-ins#json-snapshots). A detected
+cycle produces `[Circular]`. Other encoding failures, such as attempting to
+serialize a function, produce `[Unserializable]`.
+
+`%O` and `%o` quote strings and show array elements, exported Go struct field
+names, and map entries. Map entries are sorted by their rendered text.
+A reference back to a value being inspected appears as `[Circular]`. At the
+depth limit, nested values appear as labels such as `[Array]` or `[Object]`.
+The root is at depth zero, and following a pointer uses one level. A typed
+nil value such as a nil pointer or slice appears as `null`.
+
+`println` prints its arguments separated by spaces and adds a newline.
+`print` prints without a trailing newline and inserts a space between adjacent
+non-string values. Both treat percent sequences as literal text. All five
+entry points take zero or more arguments, return `void`, and discard write errors.
+
+Direct calls can read verified-text collections and records for formatting.
+`console.log("labels", labels)` shows the `string[]` as one argument.
+`console.log(values...)` expands the elements of an `interface{}[]` as separate
+arguments. Imports with aliases and re-exports retain the direct-call behavior.
+A stored function, such as `const log = console.log`, uses the ordinary
+`interface{}` argument checks.
 
 ## `kinmokusei/input` API
 

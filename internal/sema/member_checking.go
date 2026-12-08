@@ -77,6 +77,7 @@ func (c *Checker) checkMemberAccess(expr *ast.MemberExpr, write bool) Type {
 			expr.ResolvedName = enumMemberGoName(identifier.Name, member.Name)
 			expr.Static = true
 			expr.Constant = true
+			c.checkGeneratedNameShadowing(generatedIdentifier(expr.ResolvedName), "enum member", expr.Span)
 			return c.resolveNativeType(c.nativeTypes[identifier.Name])
 		}
 		_, typeParameter := c.lookupTypeParameter(identifier.Name)
@@ -129,6 +130,9 @@ func (c *Checker) checkMemberAccess(expr *ast.MemberExpr, write bool) Type {
 			c.recordGlobalDependency(staticMemberDependency(owner, method.goName))
 			if method.typeInfo.Generic && c.directCallCallee != expr {
 				c.report(expr.Span, "generic methods must be called directly; Go cannot represent an uninstantiated generic method value")
+			}
+			if method.borrowsArguments && c.directCallCallee == expr {
+				c.recordEmbeddedCallBorrow(expr, method.typeInfo)
 			}
 			return method.typeInfo
 		}
@@ -321,6 +325,13 @@ func (c *Checker) checkMemberAccess(expr *ast.MemberExpr, write bool) Type {
 	}
 	if object.Kind == GoTypeName {
 		return c.checkGoMethodExpression(expr, object)
+	}
+	if isSourceAnonymousInterface(object) {
+		for _, method := range object.GoMethods {
+			if method.Name == "get "+expr.Name || method.Name == "set "+expr.Name {
+				return c.checkSourceConstraintMember(expr, object, write)
+			}
+		}
 	}
 	if object.Kind == GoInterface || object.GoType != nil && object.Kind != GoTypeName {
 		return c.checkGoValueMember(expr, object)

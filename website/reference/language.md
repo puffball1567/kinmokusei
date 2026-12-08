@@ -168,6 +168,10 @@ unsupported. Generic named types require explicit complete instantiation.
 
 Enum initializers are integer constant expressions. Implicit members start at zero or increment the previous value; range is checked against the declared integer underlying type.
 
+Declare an [enum method](../book/types-and-values#enum-methods) at the top
+level in the enum's module with `this: EnumName` or `this: *EnumName` as its
+first parameter.
+
 ## Struct methods
 
 ```ts
@@ -278,6 +282,11 @@ defer call();
 
 Conditions are parenthesized and must be `boolean`. `if`, `while`, `for`, `switch`, `select`, and `try` own braced bodies; a label instead prefixes one following statement as `name: statement`.
 
+An `if` or `else if` may start with a declaration or simple statement followed
+by an explicit `;` and a boolean condition, as in `if (const count = len(items); count > 0)`.
+The initializer runs before the condition. Its bindings are scoped to that
+conditional, including its attached `else if` and `else` branches.
+
 `defer call();` evaluates the callee and arguments immediately and invokes the
 saved call when the enclosing function exits. Calls run in reverse registration
 order, including those registered inside `try`, `catch`, `finally` or loops.
@@ -297,6 +306,15 @@ switch (value) {
 Reaching the end of a case body exits the switch. Use a final `fallthrough;`
 in a non-final case to enter the next body.
 
+Go equality permits assignment in either direction between the subject and the
+case type. For example, a `*bytes.Reader` subject can match an `io.Reader` case
+that holds the same pointer. Kinmokusei's source type checks still apply.
+
+`case nil` can repeat, even within a grouped case. The first matching clause
+is selected. A slice, map, raw Go callback, or type parameter whose constraint
+permits `nil` for every type can be the subject when every case compares it
+with `nil`.
+
 ### TS-style switch
 
 ```ts
@@ -308,11 +326,25 @@ switch (value) {
 
 Reaching the end of a case body enters the next body. `break` exits the
 switch. The colon also selects this behavior in `case item: { handle(); }`.
+Repeated `case nil` labels are rejected in this form.
 
 ### Shared value switch rules
 
 Use the same form for all clauses in a switch. Each body has its own local
 scope. Value switch cases accept comma-separated expressions.
+
+Put an initializer before the subject with an explicit `;` separator, as in
+`switch (const size = len(items); size)`. An initializer can be a `let` or
+`const` declaration (including destructuring) or a simple statement such as
+an assignment, increment, channel operation, or call. It runs once before
+evaluating the subject.
+Bindings declared there are visible through the cases of that switch. The
+subject may be omitted as in `switch (const size = len(items);)`.
+
+Omit the subject and its parentheses as `switch { ... }` to compare each case
+expression with `true`. Braced and colon clauses keep their respective
+fallthrough rules. A case such as `case user !== null` can narrow `user` in
+its body when every path into the body establishes that `user` is present.
 
 An untyped subject defaults before its cases are checked (`int` for integer
 constants, `float` for floating-point constants). Constant cases include scalar
@@ -320,8 +352,8 @@ expressions and imported/re-exported constants. Duplicate integer, floating-poin
 and string cases follow Go's constant-case rules, including rounding to a concrete
 subject type. For interface subjects, equal values with different dynamic types
 (such as `int(1)` and `int64(1)`) remain distinct. Boolean/complex cases and runtime
-expressions can repeat; the first match wins. Duplicate `nil`/`null` cases remain
-rejected by Kinmokusei.
+expressions can repeat; the first match wins. Duplicate `case null` labels
+are rejected in both forms.
 
 <<< ../snippets/switch-constants.km{ts}
 
@@ -338,6 +370,14 @@ switch (reader) {
 ```
 
 A type switch requires a Go interface subject. Each typed binding is scoped to its case and may be `const`, `let`, or `_`. Duplicate/impossible types, duplicate `nil`/`default`, and mixing typed/value cases are rejected.
+
+Separate alternatives with commas, as in
+`case const matched as *strings.Reader, *bytes.Buffer, nil { ... }`.
+A single type narrows the binding to that type. A group, or a named `nil`
+case, gives the binding the subject's interface type.
+
+Type switches also accept scoped initializers, as in
+`switch (const reader = open(); reader)`.
 
 ### Labels and jumps
 

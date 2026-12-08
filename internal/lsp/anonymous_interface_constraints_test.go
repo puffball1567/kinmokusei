@@ -90,3 +90,32 @@ function sizeOf(v: Document): int { return v.size(); }
 		t.Fatalf("inherited completion=%v", items)
 	}
 }
+
+func TestAnonymousSourceBaseEditor(t *testing.T) {
+	t.Parallel()
+	input := `alias View = interface { Reader<string>; }
+interface Reader<T> { function read(fallback: T): T; get value(): T; }
+function use(v: View): string { return v.read(v.value); }
+`
+	path := filepath.Join(t.TempDir(), "entry.km")
+	uri := fileURI(path)
+	call := positionOf(input, "read(v.", 0)
+	messages := serveMessages(t, openDocument(uri, input),
+		requestAt("textDocument/definition", 2, uri, call, ""),
+		requestAt("textDocument/definition", 3, uri, positionOf(input, "value);", 0), ""),
+	)
+	for _, id := range []float64{2, 3} {
+		definition, ok := messages[id]["result"].(map[string]any)
+		if !ok || definition["uri"] != uri || definition["range"].(map[string]any)["start"].(map[string]any)["line"] != float64(1) {
+			t.Fatalf("definition=%v", messages[id])
+		}
+	}
+	items := completionLabels(completionItemsAt(t, path, input, call.Line, call.Character))
+	if items["read"] == nil || items["value"] == nil || items["value"]["detail"] != "value: string" {
+		t.Fatalf("completion=%v", items)
+	}
+	label, _, _ := signatureResult(t, signatureHelpAt(t, path, input, positionOf(input, "v.value", 0)))
+	if label != "v.read(fallback: string): string" {
+		t.Fatalf("signature=%q", label)
+	}
+}

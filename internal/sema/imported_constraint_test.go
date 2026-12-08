@@ -29,9 +29,20 @@ type Slice[E any] interface{~[]E}
 type Sequence[E any] interface{~[]E|~[2]E|~*[3]E}
 type Text interface{~string|~[]byte}
 type Pair[E any] interface{~[2]E}
+type Triple[E any] interface{~[3]E}
+type TwoOrThree[E any] interface{~[2]E|~[3]E}
+type ThreeOrFour[E any] interface{~[3]E|~[4]E}
+type TwoOrFour[E any] interface{~[2]E|~[4]E}
+type Two interface{Pair[int]}
 type IntSlice[E any] interface{~[]E;~[]int}
 type Lookup[K comparable,V any] interface{~map[K]V}
 type Checked interface{comparable}
+type ReferenceShape[A,B any] interface{~struct{Value A;Ref *B}}
+type CallbackShape[A,B any] interface{~func(A) B}
+type CheckedChoice[E any] interface{ comparable; ~[2]E | ~*E }
+type NarrowChoice[E any] interface{ CheckedChoice[E]; ~*E }
+type CheckedPointer[E any] interface{ comparable; ~*E }
+type SharedPointer[E,F any] interface{ comparable; ~*E; ~*F }
 type CheckedAlias = Checked
 type Mixed interface{~int|~[]int}
 type Filtered interface{Checked;Mixed}
@@ -74,8 +85,23 @@ type Any = any
 		{"native element identity", `class Leaf{public value:int=1;} constraint A<E>=c.Slice<E>; function read<S extends A<Leaf>>(xs:S):int{for(const x of xs){return x.value;}return 0;} function use(xs:Leaf[]):int{return read(xs);}`, ""},
 		{"comparable source", `constraint Key=comparable; constraint Both=Key&Key; function equal<T extends Both>(a:T,b:T):boolean{return a===b;} function use():boolean{return equal(1,1);}`, ""},
 		{"comparable imported", `constraint Key=c.CheckedAlias; constraint Both=Key&c.Checked; function equal<T extends Both>(a:T,b:T):boolean{return a===b;}`, ""},
+		{"dependent imported comparable operand with concrete arguments", `constraint Both<E,F>=c.CheckedChoice<E>&~*F; function same<P extends Both<int,int>>(a:P,b:P):boolean{return a===b;}`, ""},
+		{"dependent imported comparable operand with earlier bound", `constraint Both<E,F>=c.CheckedChoice<E>&~*F; function same<E extends comparable,P extends Both<E,E>>(a:P,b:P):boolean{return a===b;}`, ""},
+		{"dependent imported comparable operand with later bound", `constraint Both<E,F>=c.CheckedChoice<E>&~*F; function keep<P extends Both<E,E>,E extends comparable>(p:P):P{return p;}`, "bound is unavailable for value storage"},
+		{"dependent imported comparable requirement survives Go and source narrowing", `constraint Narrow<E>=c.NarrowChoice<E>&~*E; constraint Both<E,F>=Narrow<E>&~*F; function keep<P extends Both<E,E>,E extends comparable>(p:P):P{return p;}`, "bound is unavailable for value storage"},
+		{"dependent imported comparable operand with indirection", `constraint Both<E,F>=c.CheckedPointer<E>&~*F; function same<P extends Both<E,E>,E>(a:P,b:P):boolean{return a===b;}`, ""},
+		{"imported dependent operand with shared arguments and indirection", `constraint Both<E,F>=c.SharedPointer<E,E>&~*F; function same<P extends Both<E,E>,E>(a:P,b:P):boolean{return a===b;}`, ""},
 		{"comparable rejects slice", `constraint Key=c.Checked; constraint Same=Key; function keep<T extends Same>(a:T):T{return a;} function bad(xs:int[]):int[]{return keep(xs);}`, "does not satisfy"},
 		{"comparable exception", `constraint Key=c.Checked; function keep<T extends Key>(a:T):T{return a;} function use(x:c.Any):c.Any{return keep<c.Any>(x);}`, ""},
+		{"imported comparable bound excludes slice element", `constraint X<E extends c.CheckedAlias>=c.Slice<E>&~int[][];`, "no common types"},
+		{"imported bounds force a noncomparable field after matching", `constraint X<T,U,E extends c.ReferenceShape<T,T>,F extends c.ReferenceShape<U,int[]>,H extends c.Checked>=~{A:E,B:F}&~{A:H,B:H};`, "no common types"},
+		{"a nested substitution checks its imported scalar bound", `constraint X<T extends c.Integer,E extends c.ReferenceShape<T,T>,F extends c.ReferenceShape<bstring,bstring>>=c.Slice<E>&c.Slice<F>;`, "no common types"},
+		{"a nested substitution checks its imported dependent bound", `constraint X<T,A extends c.Pair<T>,E extends c.ReferenceShape<T,A>,F extends c.ReferenceShape<int,[2]bstring>>=c.Slice<E>&c.Slice<F>;`, "no common types"},
+		{"imported nested bounds require a common match across three alternatives", `constraint Shape<A,B,C>=~{A:A,B:B,C:C};constraint X<T,A extends c.TwoOrThree<T>,B extends c.ThreeOrFour<T>,C extends c.TwoOrFour<T>,D,E extends Shape<A,B,C>,F extends Shape<D,D,D>>=c.Slice<E>&c.Slice<F>;`, "no common types"},
+		{"imported nested field bounds must agree on the shared element", `constraint X<T,A extends c.Pair<T>,B extends c.Pair<T>,E extends c.ReferenceShape<A,B>,F extends c.ReferenceShape<[2]int,[2]bstring>>=c.Slice<E>&c.Slice<F>;`, "no common types"},
+		{"an imported dependent bound can resolve a linked field", `constraint X<T,A extends c.Pair<T>,B extends c.Pair<bstring>,E extends c.ReferenceShape<A,B>,F extends c.ReferenceShape<[2][2]int,T>>=c.Slice<E>&c.Slice<F>;`, "no common types"},
+		{"an imported callback bound can merge distinct linked fields", `constraint Shape<A,B,C>=~{A:A,B:B,C:C};constraint X<T,U,V,A extends c.CallbackShape<T,U>,B extends c.Integer,C extends c.Text,E extends Shape<A,B,C>,F extends Shape<(value:V)=>V,T,U>>=c.Slice<E>&c.Slice<F>;`, "no common types"},
+		{"Go interface remains a possible match for comparable", `constraint X<E>=c.Slice<E>&~c.Any[]; function keep<E extends c.Checked,S extends X<E>>(x:S):S{return x;}`, "type-set overlap still depends on unresolved type arguments"},
 		{"filter imported", `constraint A=c.Filtered; function double<T extends A>(x:T):T{return x*2;}`, ""},
 		{"filter source", `constraint A=c.Checked&c.Mixed; function double<T extends A>(x:T):T{return x*2;}`, ""},
 		{"empty comparable", `constraint A=c.Empty;`, "no common types"},
@@ -96,7 +122,14 @@ type Any = any
 		{"generic method", `constraint A<E>=c.GenericMethod<E>; function read<T extends A<E>,E>(x:T):E{return x.Get();}`, ""},
 		{"method nullable rejected", `class Leaf{} constraint A<E>=c.GenericMethod<E>; function bad<T extends A<Leaf|null>>(x:T):void{}`, "must preserve source type information"},
 		{"hidden identity", `constraint A=c.Hidden; function keep<T extends A>(x:T):T{return x;} function bad():int{return keep(1);}`, "does not satisfy"},
-		{"parameter dependent intersection", `constraint A<E>=c.Slice<E>&~int[];`, "unmatched parameter-dependent terms"},
+		{"parameter dependent intersection", `constraint A<E>=c.Slice<E>&~int[]; function first<S extends A<int>>(xs:S):int{return xs[0];}`, ""},
+		{"parameter dependent intersection with shared element", `constraint A<E,F>=c.Slice<E>&~F[]; function first<E,S extends A<E,E>>(xs:S):E{return xs[0];} function use(xs:int[]):int{return first(xs);}`, ""},
+		{"imported intersection cannot match a slice to its own element", `constraint A<E>=c.Slice<E>&~E[][];`, "no common types"},
+		{"imported scalar bound excludes a different element", `constraint A<E extends c.Integer>=c.Slice<E>&~bstring[];`, "no common types"},
+		{"imported fixed bound with a concrete generic embedding", `alias Triple=[3]int; constraint A<E extends c.Two>=c.Slice<E>&~Triple[];`, "no common types"},
+		{"imported generic bound with concrete arguments", `constraint A<E extends c.Pair<int>,F extends c.Pair<bstring>>=c.Slice<E>&c.Slice<F>;`, "no common types"},
+		{"imported symbolic bounds with different array lengths", `constraint A<T,U,E extends c.Pair<T>,F extends c.Triple<U>>=c.Slice<E>&c.Slice<F>;`, "no common types"},
+		{"imported union with an unrestricted branch remains unrestricted", `constraint A<E,F>=c.Slice<E>&c.Slice<F>; function keep<E extends c.AnyUnion,F extends c.Text,T extends A<E,F>>(x:T):T{return x;}`, "type-set overlap still depends on unresolved type arguments"},
 		{"tilde imported", `constraint A=~c.Integer;`, "must name concrete types"},
 		{"tilde comparable", `constraint A=~comparable;`, "must name concrete types"},
 	} {

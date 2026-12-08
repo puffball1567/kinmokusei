@@ -67,7 +67,7 @@ func (c *Checker) validateLabels(body *ast.BlockStmt) {
 		if !ok {
 			return
 		}
-		labeled.LoopBranchLabel = ""
+		labeled.InnerBranchLabel = ""
 		if previous, duplicate := labels[labeled.Label]; duplicate {
 			c.report(labeled.LabelSpan, fmt.Sprintf("duplicate label %q; first declared at %d:%d", labeled.Label, previous.LabelSpan.Start.Line, previous.LabelSpan.Start.Column))
 			return
@@ -164,15 +164,16 @@ func (c *Checker) validateLabels(body *ast.BlockStmt) {
 			if c.resolvedBranchTargets == nil {
 				c.resolvedBranchTargets = map[*ast.BranchStmt]ast.Statement{}
 			}
-			c.resolvedBranchTargets[statement] = target.Statement
+			branchTarget := ast.LabeledBranchTarget(target.Statement)
+			c.resolvedBranchTargets[statement] = branchTarget
 			used[statement.Label] = true
 			if statement.Kind == ast.GotoBranch {
-				if _, loop := target.Statement.(*ast.ForStmt); loop && target.LoopBranchLabel == "" {
-					name := fmt.Sprintf("__kinmokusei_loop_label_%d", target.LabelSpan.Start.Offset)
+				if _, loop := branchTarget.(*ast.ForStmt); (loop || branchTarget != target.Statement) && target.InnerBranchLabel == "" {
+					name := fmt.Sprintf("__kinmokusei_branch_label_%d", target.LabelSpan.Start.Offset)
 					for claimedLabels[name] {
 						name += "_"
 					}
-					target.LoopBranchLabel = name
+					target.InnerBranchLabel = name
 					claimedLabels[name] = true
 				}
 				gotoLocation := branchLocations[statement]
@@ -227,9 +228,9 @@ func (c *Checker) validateLabels(body *ast.BlockStmt) {
 				c.report(statement.LabelSpan, fmt.Sprintf("label %q does not enclose this branch", statement.Label))
 				return
 			}
-			if statement.Kind == ast.ContinueBranch && !isContinueLabelTarget(target.Statement) {
+			if statement.Kind == ast.ContinueBranch && !isContinueLabelTarget(branchTarget) {
 				c.report(statement.LabelSpan, fmt.Sprintf("continue label %q must target a loop", statement.Label))
-			} else if statement.Kind == ast.BreakBranch && !isBreakLabelTarget(target.Statement) {
+			} else if statement.Kind == ast.BreakBranch && !isBreakLabelTarget(branchTarget) {
 				c.report(statement.LabelSpan, fmt.Sprintf("break label %q must target a loop, switch, or select", statement.Label))
 			}
 		case *ast.LabeledStmt:
