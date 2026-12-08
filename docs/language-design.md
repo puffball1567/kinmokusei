@@ -1096,9 +1096,11 @@ let [nextValue, nextPresent] = lookup["next"];
   never widens element types: generic identity and nested source nullability
   must match. Individual appended class values may upcast to a base class,
   preserving virtual dispatch and identity. A byte-slice destination also
-  accepts string-constrained source parameters (`...` for append). Nil slices,
-  overlapping storage, slice growth, and operand evaluation follow Go; adding
-  elements does not silently update the caller's original slice descriptor.
+  accepts string-constrained source parameters (`...` for append), including
+  bounds such as `~bstring | ~byte[]`. The operation transfers bytes from
+  either alternative. Nil slices, overlapping storage, slice growth, and
+  operand evaluation follow Go. The returned slice carries the new length
+  after an append.
 - `delete`: removes a map key; missing keys and nil maps are no-ops.
   Type parameters are accepted when all type-set members are maps with the
   same key type; value types may differ. Keys retain source class identity and

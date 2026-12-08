@@ -110,7 +110,7 @@ func (c *Checker) checkCollectionAppend(expr *ast.CallExpr) Type {
 		}
 		if len(expr.Arguments) >= 2 {
 			source := c.singleValue(c.checkExpression(expr.Arguments[1]), expr.Arguments[1].GetSpan())
-			if !(source.IsString() && isBuiltinByte(element)) {
+			if !isBuiltinByte(element) || !isByteTransferSource(source) {
 				sourceElement, sourceOK := c.sliceElementType(source, expr.Arguments[1].GetSpan())
 				if !sourceOK {
 					if source.Kind != Invalid {
@@ -147,7 +147,7 @@ func (c *Checker) checkCollectionCopy(expr *ast.CallExpr) Type {
 		}
 		return builtins["int"]
 	}
-	if values[1].IsString() && isBuiltinByte(destinationElement) {
+	if isBuiltinByte(destinationElement) && isByteTransferSource(values[1]) {
 		return builtins["int"]
 	}
 	sourceElement, sourceOK := c.sliceElementType(values[1], spans[1])
@@ -159,6 +159,16 @@ func (c *Checker) checkCollectionCopy(expr *ast.CallExpr) Type {
 		c.report(spans[1], fmt.Sprintf("copy source element %s does not match destination element %s", sourceElement.String(), destinationElement.String()))
 	}
 	return builtins["int"]
+}
+
+func isByteTransferSource(value Type) bool {
+	if value.IsString() {
+		return true
+	}
+	// With a byte-slice destination, Go uses the same string/byte-slice
+	// source rule for copy and spread append. Both read only the bytes.
+	return value.Kind == TypeParameter && value.GoType != nil &&
+		genericCollectionOperation("copy", gotypes.NewSlice(gotypes.Typ[gotypes.Uint8]), value.GoType)
 }
 
 func (c *Checker) checkCollectionDelete(expr *ast.CallExpr) Type {

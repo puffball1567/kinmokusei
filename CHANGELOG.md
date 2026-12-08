@@ -11,6 +11,9 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Copy or spread-append a generic source constrained to strings or byte
+  slices into a byte slice. Named destination slices retain their type.
+
 - Use `viewArray<P>(values)` with a target constrained to fixed-array
   pointers. The view preserves the target type and shares the slice's slots.
 
