@@ -652,8 +652,11 @@ source nullable/class keys, imported constraints and generic class methods.
 `generic_collection_mutation_test.go` compares generated behavior against Go in
 the existing collection/OOP contract groups. `append`/`copy` now also accept
 direct slice-constrained type parameters, including dependent elements and
-generic class methods; `generic_slice_builtins_test.go` covers Go behavior and
-source OOP invariance. Operations requiring a common element shape reject
+generic class methods. For a byte-slice destination, `copy` and spread
+`append` also accept source type sets combining strings and byte slices.
+`generic_slice_builtins_test.go` covers named slices, source and imported
+bounds, raw bytes, overlap, operand evaluation and source OOP invariance.
+Operations requiring a common element shape reject
 conflicting source nullability; `delete` likewise rejects conflicting source key
 qualifiers. `copyArray`/`viewArray` also accept slice-constrained parameters with
 common elements, including OOP elements and generic methods. `copyArray` also
