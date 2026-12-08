@@ -54,10 +54,7 @@ func LockDependencies(root string, offline bool) (Lock, error) {
 	if err != nil {
 		return Lock{}, err
 	}
-	goManifest, err := packages.GoManifest()
-	if err != nil {
-		return Lock{}, err
-	}
+	goManifest := packages.GoManifest()
 	stateDirectory := filepath.Join(manifest.Root, product.StateDirectoryName)
 	if err = os.MkdirAll(stateDirectory, 0o755); err != nil {
 		return Lock{}, fmt.Errorf("cannot create dependency state directory: %w", err)

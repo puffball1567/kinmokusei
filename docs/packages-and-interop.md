@@ -63,7 +63,12 @@ Rules:
 - Omitted GOOS/GOARCH use the compiler host, not ambient process overrides. Cross-target `auto` CGO becomes disabled.
 - `[go.interop].unsafe` is `deny` by default and may be explicitly `allow` project-wide.
 - Go dependencies use complete versions, including complete pseudo-versions. Source `[dependencies]` use complete tags matching their library manifests.
-- Go replacements are project-relative local paths inside the project root and must correspond to Go dependencies. Source `[replace]` overrides may point to sibling checkouts, including overrides of transitive source dependencies; dependency-owned replacement paths are not inherited.
+- Go replacements are project-relative local paths inside the project root and
+  must correspond to Go dependencies. Source `[replace]` overrides may point
+  to sibling checkouts, including overrides of transitive source dependencies.
+  When a library is used as a dependency, only the consuming project's
+  replacement tables are used. The library's versioned Go requirements still
+  join the dependency graph.
 - The lock records manifest hash, Go version, resolved target/tags/CGO, module graph/checksums, project-relative replacements, generated `go.mod`/`go.sum` hashes, and license file hashes. It contains no machine-specific absolute paths.
 - Dependency locking parses the project's `.km` files, collects explicit
   `import go` paths, and lets the selected Go toolchain materialize the required

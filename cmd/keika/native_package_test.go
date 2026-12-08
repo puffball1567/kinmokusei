@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -14,8 +15,8 @@ import (
 )
 
 // A Kinmokusei source package and its cgo helper are distinct versioned Go
-// modules. Consumers should need only the source dependency, not copied C
-// files, a Go replacement, or an explicit helper dependency.
+// modules. The consumer resolves the helper's published version even when the
+// source package uses a local helper while being developed.
 func TestDistributedNativePackageWorkflow(t *testing.T) {
 	cc := os.Getenv("CC")
 	if cc == "" {
@@ -68,6 +69,8 @@ license = "MIT"
 cgo = "enabled"
 [go.dependencies]
 "binding.test/raylibkm/native" = "v0.1.0"
+[go.replacements]
+"binding.test/raylibkm/native" = "./native"
 `,
 		"index.km": `import go ffi from "binding.test/raylibkm/native/ffi"; export function Answer(): int32 { return ffi.Answer(); }`,
 		"LICENSE":  "MIT fixture\n",
@@ -140,7 +143,7 @@ cgo = "enabled"
 	}
 	lockedNative := false
 	for _, module := range lock.Modules {
-		if module.Path == nativeModule && module.Version == "v0.1.0" && module.Sum != "" {
+		if module.Path == nativeModule && module.Version == "v0.1.0" && module.Sum != "" && module.ReplacePath == "" {
 			lockedNative = true
 		}
 	}
@@ -185,6 +188,40 @@ cgo = "enabled"
 	if err != nil || string(lockBefore) != string(lockAfter) {
 		t.Fatal("failed cgo lock changed lock", err)
 	}
+
+	t.Run("consumer replacement", func(t *testing.T) {
+		if err := os.WriteFile("kinmokusei.toml", manifestBefore, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Join(app, "override", "ffi"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for path, contents := range map[string]string{
+			"override/go.mod":     "module " + nativeModule + "\n\ngo 1.23\n",
+			"override/ffi/ffi.go": "package ffi\nfunc Answer() int32 { return 73 }\n",
+		} {
+			if err := os.WriteFile(filepath.Join(app, filepath.FromSlash(path)), []byte(contents), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		status, out, stderr := captureRun(t, "deps", "add", "--offline", "--replace", "./override", nativeModule+"@v0.1.0")
+		if status != 0 || out != "" || stderr != "" {
+			t.Fatalf("deps add consumer replacement: status=%d out=%q err=%q", status, out, stderr)
+		}
+		overrideLock, err := project.ReadLock(app)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.ContainsFunc(overrideLock.Modules, func(module project.LockedModule) bool {
+			return module.Path == nativeModule && module.Version == "v0.1.0" && module.ReplacePath == "override"
+		}) {
+			t.Fatalf("consumer replacement missing from lock: %#v", overrideLock.Modules)
+		}
+		status, out, stderr = captureRun(t, "run")
+		if status != 0 || strings.TrimSpace(out) != "73" || stderr != "" {
+			t.Fatalf("run consumer replacement: status=%d out=%q err=%q", status, out, stderr)
+		}
+	})
 }
 
 func writeNativeProxyModule(t *testing.T, proxy, module, version string, files map[string]string) {
