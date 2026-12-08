@@ -10,7 +10,7 @@ import (
 // Reconstructing elements from Go storage alone loses class identity and
 // nullable qualifiers, notably after indexing or slicing a viewArray result.
 func (c *Checker) fixedArrayElementType(array *gotypes.Array, owner Type, span source.Span) Type {
-	shape := c.constraintArgumentShape(owner)
+	shape := baseOfNullable(c.constraintArgumentShape(baseOfNullable(owner)))
 	if shape.Kind == GoPointer && shape.Element != nil {
 		shape = *shape.Element
 	}
@@ -23,10 +23,9 @@ func (c *Checker) fixedArrayElementType(array *gotypes.Array, owner Type, span s
 	return c.collectionElementType(array.Elem(), owner, span)
 }
 
-// A copy target may contain arrays of different lengths, but every alternative
-// must preserve the same source element contract. Go checks the actual
-// conversion against the complete bound; no element conversion is introduced.
-func (c *Checker) parameterArrayElement(parameter *gotypes.TypeParam, span source.Span) (Type, bool) {
+// A target bound may contain arrays (or array pointers for views) of different
+// lengths. Every alternative must preserve the same source element contract.
+func (c *Checker) parameterArrayElement(parameter *gotypes.TypeParam, view bool, span source.Span) (Type, bool) {
 	terms := c.collectionTerms(parameter)
 	var element Type
 	for i, term := range terms {
@@ -34,8 +33,8 @@ func (c *Checker) parameterArrayElement(parameter *gotypes.TypeParam, span sourc
 		if !ok {
 			return Type{}, false
 		}
-		array, ok := gotypes.Unalias(storage).Underlying().(*gotypes.Array)
-		if !ok {
+		array := fixedArrayStorage(storage, view)
+		if array == nil {
 			return Type{}, false
 		}
 		next := c.fixedArrayElementType(array, term, span)
@@ -45,4 +44,17 @@ func (c *Checker) parameterArrayElement(parameter *gotypes.TypeParam, span sourc
 		element = next
 	}
 	return element, len(terms) != 0
+}
+
+func fixedArrayStorage(storage gotypes.Type, pointer bool) *gotypes.Array {
+	shape := gotypes.Unalias(storage).Underlying()
+	if pointer {
+		view, ok := shape.(*gotypes.Pointer)
+		if !ok {
+			return nil
+		}
+		shape = gotypes.Unalias(view.Elem()).Underlying()
+	}
+	array, _ := shape.(*gotypes.Array)
+	return array
 }

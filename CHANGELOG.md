@@ -11,6 +11,9 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Use `viewArray<P>(values)` with a target constrained to fixed-array
+  pointers. The view preserves the target type and shares the slice's slots.
+
 ## [0.4.14] - 2026-12-08
 
 - Restore missing or modified generated Go dependency files with

@@ -26,7 +26,7 @@ var implementedGoCompatibilityContracts = []string{
 	"compiler built-in name shadowing",
 	"fixed arrays, constant-expression type lengths, literals, map keys, copy, comparison, and imported arrays",
 	"two/three-index slicing, aliasing, strings, named collections, evaluation order, and panic",
-	"slice-to-array copy/view conversion, aliasing, zero length, and panic",
+	"slice-to-array copy/view conversion, explicit and constrained array-pointer targets, aliasing, zero length, and panic",
 	"slice, array, map, string, channel, and pointer-to-array range",
 	"bitwise operations, shifts, named types, signed behavior, and dynamic panic",
 	"compound assignment, increment/decrement, target evaluation, named types, and division panic",

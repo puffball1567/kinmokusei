@@ -267,11 +267,17 @@ element type parameter or using a named array type:
 
 Since v0.4.3, `copyArray` additionally accepts array-constrained target
 parameters, with matching element types and nullable qualifiers across all
-members. Lengths may differ. `viewArray` still needs a concrete array shape.
+members. Lengths may differ.
 The length of a type-parameter result is not a Go constant: evaluating
 `len(copyArray[A](values))` still performs the conversion and may panic.
 
 <<< ../snippets/generic-array-target.km{ts}
+
+**Unreleased.** `viewArray<P>(values)` also accepts a type parameter bounded
+by pointers to fixed arrays. Use pointer terms such as `~*[2]E` in the bound.
+Writes through the returned pointer also change the slice.
+
+<<< ../snippets/generic-array-view-target.km{ts}
 
 The copy is shallow: class references and nested slices/maps retain their shared
 objects, although replacing a copied array slot does not replace the source

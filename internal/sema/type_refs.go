@@ -182,7 +182,7 @@ func (c *Checker) markResolvedTypeRefs(program *ast.Program) {
 				visitExpression(argument)
 			}
 			visitType(expression.ConversionType)
-			if expression.ConversionType != nil && expression.ConversionType.TypeParameter {
+			if expression.Conversion && expression.ConversionType != nil && expression.ConversionType.TypeParameter {
 				if name, ok := expression.Callee.(*ast.IdentifierExpr); ok {
 					name.ResolvedDeclaration = expression.ConversionType.ResolvedDeclaration
 				}
