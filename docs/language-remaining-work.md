@@ -659,13 +659,14 @@ qualifiers. `copyArray`/`viewArray` also accept slice-constrained parameters wit
 common elements, including OOP elements and generic methods. `copyArray` also
 accepts array-constrained target parameters with common element contracts,
 including differing lengths, imported bounds and generic class methods.
-`viewArray` still requires a concrete fixed-array target shape (`[2]E` or a named
-instantiation), not a bare array-constrained parameter.
-`generic_array_target_test.go` covers parameter targets and runtime length
-evaluation; `generic_array_conversion_test.go` covers shallow
-copy versus shared slots, nil/zero length, short-source panics, evaluation, and
-preserved class/interface/nullability contracts after indexing and reslicing.
-This is not a claim of complete generic collection support.
+`viewArray` also accepts explicit pointer targets and type parameters whose
+sets consist of pointers to fixed arrays with one element contract. The
+pointer bound can use different lengths and preserves the target type.
+`generic_array_target_test.go` covers both generic target forms, shared
+storage, nil and runtime length checks. `generic_array_conversion_test.go`
+covers shallow copy versus shared slots, nil/zero length, short-source panics,
+evaluation, and preserved class/interface/nullability contracts after indexing
+and reslicing.
 
 In v0.4.1, common-underlying-shape type parameters also support direct
 indexing and slicing, including writes, checked map lookup, source OOP/nullable

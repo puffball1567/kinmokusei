@@ -165,12 +165,12 @@ func generateUncheckedExpression(expr kinmokuseiAST.Expression) (goast.Expr, err
 			}, Body: body}}, nil
 		}
 		if expr.Builtin == kinmokuseiAST.CopyArrayCall || expr.Builtin == kinmokuseiAST.ViewArrayCall {
-			if len(expr.TypeArguments) != 1 || len(expr.Arguments) != 1 {
+			if expr.ConversionType == nil || len(expr.Arguments) != 1 {
 				return nil, fmt.Errorf("slice-to-array lowering received an invalid call shape")
 			}
-			target := goType(expr.TypeArguments[0])
-			if expr.Builtin == kinmokuseiAST.ViewArrayCall {
-				target = &goast.ParenExpr{X: &goast.StarExpr{X: target}}
+			target := goType(*expr.ConversionType)
+			if _, pointer := target.(*goast.StarExpr); pointer {
+				target = &goast.ParenExpr{X: target}
 			}
 			argument, err := generateExpression(expr.Arguments[0])
 			if err != nil {

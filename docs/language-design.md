@@ -991,11 +991,13 @@ function pairView<E, S extends Slice<E>>(values: S): *[2]E {
 }
 ```
 
-The target must have a concrete fixed-array shape, such as `[2]E` or a named
-instantiation of it, not a bare array-constrained type parameter. Element types
-are invariant, including class identity and nested nullable qualifiers; these
-operations neither convert elements nor perform class upcasts. Indexing and
-reslicing preserve those source element contracts. Ordinary operands execute
+For a type parameter, `copyArray<A>` requires an array bound and
+`viewArray<P>` requires a bound whose members are pointers to fixed arrays.
+The bound may include different lengths. Concrete pointer targets are also
+accepted by `viewArray`, while the array spelling still derives its pointer
+type. Element types are invariant, including class identity and nested
+nullable qualifiers. Indexing and reslicing preserve those source element
+contracts. Ordinary operands execute
 once; constant `len`/`cap` of a conversion retains Go's unevaluated-operand rules.
 
 ## Operators
