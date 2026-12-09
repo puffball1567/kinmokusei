@@ -127,9 +127,11 @@ var implementedGoCompatibilityContracts = []string{
 	"native struct values and pointers in Go generic calls with method constraints, concrete identity, dependent type inference, type terms, comparable, and package-private promoted methods",
 	"embedded native distinct types with nominal field identity, aliases, value and pointer methods, generic receiver contracts, underlying struct fields, and nested promotion",
 	"checked regular expressions and match expressions with capture groups, replacement, single evaluation, arm guards, record and sequence destructuring, shallow rest copies, checked type patterns, literal, slice length, record and array product, nullable, enum coverage in direct and nested patterns, Result coverage and returns, and linked bindings",
+	"typed zero-value allocation with distinct pointers, aliasing, fixed arrays, native and imported struct fields, nullable and raw Go references, linked types, and constrained generic functions and methods",
 }
 
 var differentialGoCompatibilityScenarios = map[string][]string{
+	"new-value.test":                      {implementedGoCompatibilityContracts[111]},
 	"regex-match.test":                    {implementedGoCompatibilityContracts[110]},
 	"enum-match.test":                     {implementedGoCompatibilityContracts[72], implementedGoCompatibilityContracts[110]},
 	"result-match.test":                   {implementedGoCompatibilityContracts[16], implementedGoCompatibilityContracts[110]},

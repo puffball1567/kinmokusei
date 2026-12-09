@@ -1065,6 +1065,7 @@ const (
 	MakeSliceCall
 	MakeMapCall
 	MakeCall
+	NewValueCall
 	CopyArrayCall
 	ViewArrayCall
 	UnsafeSizeofCall

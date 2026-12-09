@@ -158,6 +158,19 @@ Named Go ordered types, compatible untyped constants, NaN, signed zero, and left
 
 ## Allocation
 
+Development builds support `new<T>()` and `new[T]()`. Both return a pointer
+to a new zero value of type `T`, using Go's `new(T)`.
+
+```ts
+const count = new<int>();
+*count = 42;
+```
+
+A source type must allow its zero value. This check covers fields of records,
+fixed-array elements, and every alternative of a generic bound. Nullable
+source types and raw Go references can start with a nil value. Use
+`new Class(...)` to run a class constructor.
+
 Since v0.4.4, `make[T](...)` allocates a complete collection type, preserving
 named types and generic type parameters:
 

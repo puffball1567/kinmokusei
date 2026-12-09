@@ -353,6 +353,7 @@ func builtinSignature(name string) (ast.CallableSignature, bool) {
 		"imag":           {ParameterNames: []string{"value"}, ParameterTypes: []string{"complex"}, Result: "float"},
 		"makeSlice":      {ParameterNames: []string{"length", "capacity?"}, ParameterTypes: []string{"int", "int"}, Result: "T[]"},
 		"make":           {ParameterNames: []string{"size?", "capacity?"}, ParameterTypes: []string{"int", "int"}, Result: "T"},
+		"new":            {Result: "*T"},
 		"makeMap":        {ParameterNames: []string{"capacity?"}, ParameterTypes: []string{"int"}, Result: "Map<K, V>"},
 		"copyArray":      {ParameterNames: []string{"source"}, ParameterTypes: []string{"T[]"}, Result: "[N]T"},
 		"viewArray":      {ParameterNames: []string{"source"}, ParameterTypes: []string{"T[]"}, Result: "*[N]T"},
@@ -603,7 +604,7 @@ angleArgumentsSkipped:
 	if item.Kind == token.RightParen {
 		return callContext{DisplayName: "<expression>", CalleeOffset: item.Span.Start.Offset, OpenOffset: openOffset}, true
 	}
-	if item.Kind != token.Identifier && item.Kind != token.This {
+	if item.Kind != token.Identifier && item.Kind != token.This && item.Kind != token.New {
 		return callContext{}, false
 	}
 	if index > 0 && tokens[index-1].Kind == token.New {
