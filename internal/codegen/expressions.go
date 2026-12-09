@@ -266,12 +266,23 @@ func generateUncheckedExpression(expr kinmokuseiAST.Expression) (goast.Expr, err
 		}
 		var callee goast.Expr
 		var genericReceiver goast.Expr
+		var loweredMethodExpression bool
 		if expr.ConversionType != nil {
 			callee = goType(*expr.ConversionType)
 		} else if member, ok := expr.Callee.(*kinmokuseiAST.MemberExpr); ok && member.GenericMethod {
-			callee = goast.NewIdent(goName(member.ResolvedName))
 			var err error
-			genericReceiver, err = generateGenericMethodReceiver(member)
+			if member.MethodExpressionReceiver != nil {
+				if member.MethodExpressionSignature == nil {
+					return nil, fmt.Errorf("generic method expression has no resolved signature")
+				}
+				signature := *member.MethodExpressionSignature
+				value := genericMethodExpression(member, signature, expr.ResolvedTypeArguments, nativeContractExpressions(expr.NativeContractArguments))
+				callee, err = generateFunctionValueBoundary(signature, member.MethodExpressionBoundary, expr.Span, value)
+				loweredMethodExpression = true
+			} else {
+				callee = goast.NewIdent(goName(member.ResolvedName))
+				genericReceiver, err = generateGenericMethodReceiver(member)
+			}
 			if err != nil {
 				return nil, err
 			}
@@ -290,14 +301,17 @@ func generateUncheckedExpression(expr kinmokuseiAST.Expression) (goast.Expr, err
 				name.Name = nativeImplementationName(name.Name)
 			}
 		}
-		if expr.ConversionType == nil {
+		if expr.ConversionType == nil && !loweredMethodExpression {
 			typeArguments := expr.TypeArguments
 			if len(expr.ResolvedTypeArguments) != 0 {
 				typeArguments = expr.ResolvedTypeArguments
 			}
 			callee = indexedGoType(callee, typeArguments)
 		}
-		args := nativeContractExpressions(expr.NativeContractArguments)
+		var args []goast.Expr
+		if !loweredMethodExpression {
+			args = nativeContractExpressions(expr.NativeContractArguments)
+		}
 		if genericReceiver != nil {
 			if member, ok := expr.Callee.(*kinmokuseiAST.MemberExpr); ok {
 				args = append(args, nativeContractExpressions(member.ReceiverContractArguments)...)

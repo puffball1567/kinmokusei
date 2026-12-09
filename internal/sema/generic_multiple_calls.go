@@ -67,5 +67,6 @@ func (c *Checker) checkNativeGenericMultipleCall(call *ast.CallExpr, name string
 	for i, argument := range arguments {
 		call.ResolvedTypeArguments[i] = typeRefFromType(argument, call.Span)
 	}
+	c.prepareGenericMethodExpressionCall(call, instantiated, arguments)
 	return result
 }

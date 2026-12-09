@@ -14,4 +14,6 @@ function main(): void {
   const addText = counter.add<string>;
   const addInt: (step: int, result: int) => int = counter.add;
   console.log(addText(2, "first"), addInt(3, 7), counter.total);
+  const addTo = (*Counter).add<int>;
+  console.log(addTo(&counter, 1, 8), counter.total);
 }

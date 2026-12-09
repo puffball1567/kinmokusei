@@ -88,6 +88,37 @@ export function CapturedLength(input: *Plain): int {
   const stored = &width;
   return *stored;
 }
+
+export function Expressions(): int[] {
+  let counter = Counter<int>{value: 3};
+  const read = Counter<int>.read<int>;
+  const set: (receiver: *Counter<int>, value: int, marker: int) => int = (*Counter<int>).set;
+  const p = &counter;
+  const marker = set(p, 7, 11);
+  const [current, returned] = read(counter, 13);
+  const wrapped = Envelope{Counter: p};
+  const changed = Envelope.set<int>(wrapped, 19, 17);
+  const [finalValue, finalMarker] = Counter<int>.read(counter, 23);
+  return [marker, current, returned, changed, finalValue, finalMarker];
+}
+
+export function InheritedExpression(): int {
+  const read: (receiver: Child, ignored: int) => int = Child.read;
+  return read(new Child(7), 0) + Child.read<int>(new Child(11), 0);
+}
+
+export function ExpressionFromPointer(): (receiver: *Plain, value: int) => int {
+  return (*Plain).read<int>;
+}
+
+export function ExpandedExpression(values: int[]): Result<int> {
+  return Base<int>.first(new Base<int>(0), values...);
+}
+
+export function ForwardExpression(): (int, int) {
+  const arguments = (): (Counter<int>, int) => { return Counter<int>{value: 7}, 9; };
+  return Counter<int>.read(arguments());
+}
 `,
 	}
 	for name, source := range sources {
@@ -154,6 +185,27 @@ func CapturedLength(input *Plain) int {
 	read := FromPointer(input)
 	return len([1]func(int) int{read})
 }
+
+func Expressions() []int {
+	current := counter{value: 3}
+	read, set := counter.read, (*counter).set
+	p := &current
+	marker := set(p, 7, 11)
+	readValue, returned := read(current, 13)
+	changed := envelope.set(envelope{p}, 19, 17)
+	finalValue, finalMarker := counter.read(current, 23)
+	return []int{marker, readValue, returned, changed, finalValue, finalMarker}
+}
+func InheritedExpression() int {
+	read := (*child).read
+	return read(&child{base{value: 7}}, 0) + (*child).read(&child{base{value: 11}}, 0)
+}
+func ExpressionFromPointer() func(*Plain, int) int { return (*Plain).read }
+func ExpandedExpression(values []int) (int, error) { return (*base).first(&base{}, values...) }
+func ForwardExpression() (int, int) {
+	makeArguments := func() (counter, int) { return counter{value: 7}, 9 }
+	return counter.read(makeArguments())
+}
 `
 	const comparison = `package boundmethods_test
 
@@ -212,6 +264,37 @@ func TestResultsAndBoundaries(t *testing.T) {
 	}
 	if got, want := panics(func() { gotCallback(nil) }), panics(func() { wantCallback(nil) }); !got || got != want {
 		t.Fatal("non-null contract must be checked on invocation")
+	}
+}
+
+func TestMethodExpressions(t *testing.T) {
+	if got, want := g.Expressions(), r.Expressions(); !slices.Equal(got, want) {
+		t.Fatalf("receiver choice and mutation = %v, want %v", got, want)
+	}
+	if got, want := g.InheritedExpression(), r.InheritedExpression(); got != want {
+		t.Fatalf("inherited expression = %d, want %d", got, want)
+	}
+	plain, reference := &g.Plain{Value: 4}, &r.Plain{Value: 4}
+	read, wantRead := g.ExpressionFromPointer(), r.ExpressionFromPointer()
+	plain.Value, reference.Value = 9, 9
+	if got, want := read(plain, 0), wantRead(reference, 0); got != want {
+		t.Fatalf("pointer projection = %d, want %d", got, want)
+	}
+	if got, want := panics(func(){ read(nil, 0) }), panics(func(){ wantRead(nil, 0) }); !got || got != want {
+		t.Fatal("nil pointer should panic at invocation")
+	}
+	for _, values := range [][]int{nil, {7}, {12, 13}} {
+		got, gotErr := g.ExpandedExpression(values)
+		want, wantErr := r.ExpandedExpression(values)
+		if got != want || (gotErr == nil) != (wantErr == nil) ||
+			(gotErr != nil && wantErr != nil && gotErr.Error() != wantErr.Error()) {
+			t.Fatalf("spread call = %d, %v, want %d, %v", got, gotErr, want, wantErr)
+		}
+	}
+	gotValue, gotMarker := g.ForwardExpression()
+	wantValue, wantMarker := r.ForwardExpression()
+	if gotValue != wantValue || gotMarker != wantMarker {
+		t.Fatalf("forwarded arguments = (%d, %d), want (%d, %d)", gotValue, gotMarker, wantValue, wantMarker)
 	}
 }
 `

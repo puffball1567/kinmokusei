@@ -910,9 +910,11 @@ once. A struct value receiver is copied, while a pointer receiver or class
 keeps its reference. Inherited methods and qualified `super` select the same
 implementation as a direct call.
 
-Generic methods are nonvirtual and cannot fulfill interface method
-requirements. Explicit-receiver expressions for method-local type parameters
-remain an open extension.
+The type-qualified form `Box<string>.choose<int>` takes a `Box<string>` as its
+first argument. Use a pointer type such as `(*Counter).add<int>` to select a
+pointer method. Type arguments for the method can also come from a function
+annotation or the arguments of a direct call. Generic methods are nonvirtual
+and cannot fulfill interface method requirements.
 
 External methods bind generic receiver parameters explicitly, for example
 `function get<U>(this: Box<U>): U`; those parameters belong to the receiver and

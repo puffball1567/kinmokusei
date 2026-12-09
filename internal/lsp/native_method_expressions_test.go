@@ -20,6 +20,7 @@ func TestNativeMethodExpressionSignatures(t *testing.T) {
 		{`struct Box<T>{public function read(n:T):T{return n;}}function f(v:Box<int>):int{return Box<int>.read(v, |`, "Box<int>"},
 		{`struct Box<T>{public function read(n:T):T{return n;}}function f(v:*Box<int>):int{return (*Box[int]).read(v, |`, "*Box<int>"},
 		{`class Box<T>{public function read(n:T):T{return n;}}function f(v:Box<int>):int{return Box<int>.read(v, |`, "Box<int>"},
+		{`struct S{public function read<T>(n:T):T{return n;}}function f(v:S):int{return S.read<int>(v, |1);}`, "S"},
 	} {
 		t.Run(test.input, func(t *testing.T) {
 			input := strings.Replace(test.input, "|", "", 1)
@@ -44,7 +45,7 @@ func TestNativeMethodExpressionCompletions(t *testing.T) {
 		{`enum S{A,B}public function read(this:S):int{return int(this);}function f():void{const S={other:1};const read=S.|;}`, "Other", "read"},
 		{`struct S{public function read():int{return 1;}}alias A=S;const read=A.re|ad;`, "read", ""},
 		{`interface I{function read():int;get value():int;}const read=I.|;`, "read", "get value"},
-		{`struct S{public function read():int{return 1;}public function echo<T>(v:T):T{return v;}}const read=S.|;`, "read", "echo"},
+		{`struct S{public x:int;public function echo<T>(v:T):T{return v;}}const read=S.|;`, "echo", "x"},
 		{`struct S{public function read():int{return 1;}}function f():void{const S={other:1};const value=S.|;}`, "Other", "read"},
 		{`struct Box<T>{public item:T;public function read():T{return this.item;}public pointer function set(v:T):void{this.item=v;}}const read=Box<int>.|;`, "read", "set"},
 		{`struct Box<T>{public item:T;public function read():T{return this.item;}public pointer function set(v:T):void{this.item=v;}}const read=(*Box[int]).|;`, "set", "item"},

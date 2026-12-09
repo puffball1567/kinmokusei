@@ -11,7 +11,7 @@ func (c *Checker) nativeStructMethodSet(value Type) (map[string]methodSymbol, na
 	if base.Kind != Struct || c.structs[base.Name] == nil {
 		return nil, nil, false
 	}
-	methods, bindings := c.effectiveStructMethods(base, pointer)
+	methods, bindings := c.effectiveStructMethods(base, pointer, false)
 	return methods, bindings, pointer
 }
 

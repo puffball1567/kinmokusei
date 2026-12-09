@@ -1239,7 +1239,7 @@ type IndexExpr struct {
 func (*IndexExpr) expression()            {}
 func (e *IndexExpr) GetSpan() source.Span { return e.Span }
 
-func (e *IndexExpr) BoundGenericMethod() *MemberExpr {
+func (e *IndexExpr) InstantiatedGenericMethod() *MemberExpr {
 	if member, ok := e.Object.(*MemberExpr); e.Instantiated && ok && member.GenericMethod {
 		return member
 	}

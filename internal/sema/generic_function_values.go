@@ -94,6 +94,10 @@ func (c *Checker) checkGenericFunctionValue(expr *ast.IndexExpr, callable Type) 
 		}
 	}
 	expr.Instantiated = true
+	if member, ok := expr.Object.(*ast.MemberExpr); ok && member.GenericMethod && member.MethodExpressionReceiver != nil {
+		expr.ResolvedType, expr.FunctionBoundary = c.genericMethodExpressionSignature(member, instantiated, expr.Span)
+		return instantiated
+	}
 	expr.ResolvedType = typeRefFromType(instantiated, expr.Span)
 	expr.FunctionBoundary = c.functionValueBoundary(instantiated, expr.Span)
 	return instantiated

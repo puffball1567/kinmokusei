@@ -221,6 +221,9 @@ func (c *Checker) markResolvedTypeRefs(program *ast.Program) {
 			visitType(expression.MethodExpressionReceiver)
 			visitType(expression.MethodExpressionSignature)
 			visitFunctionBoundary(expression.MethodExpressionBoundary)
+			for i := range expression.GenericReceiverTypeArguments {
+				visitType(&expression.GenericReceiverTypeArguments[i])
+			}
 			visitExpression(expression.Object)
 		case *ast.IndexExpr:
 			visitExpression(expression.Object)

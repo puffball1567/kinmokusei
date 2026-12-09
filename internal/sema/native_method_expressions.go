@@ -95,7 +95,7 @@ func (c *Checker) nativeMethodExpressionSet(receiver Type) map[string]methodSymb
 		}
 	case Struct:
 		if symbol := c.structs[base.Name]; symbol != nil {
-			methods, bindings = c.effectiveStructMethods(base, pointer)
+			methods, bindings = c.effectiveStructMethods(base, pointer, true)
 		}
 	case Interface:
 		// A pointer to an interface has no interface method set.
@@ -104,15 +104,15 @@ func (c *Checker) nativeMethodExpressionSet(receiver Type) map[string]methodSymb
 		}
 	case GoNamed:
 		if c.nativeDefinedSymbol(base) != nil {
-			methods, bindings = c.effectiveStructMethods(base, pointer)
+			methods, bindings = c.effectiveStructMethods(base, pointer, true)
 		}
 	}
 	result := map[string]methodSymbol{}
 	for name, method := range methods {
-		if strings.Contains(name, " ") || method.static || method.pointerReceiver && !pointer || method.typeInfo.Generic {
+		if strings.Contains(name, " ") || method.static || method.pointerReceiver && !pointer {
 			continue
 		}
-		method.typeInfo = substituteNativeTypeParameters(method.typeInfo, bindings)
+		method.typeInfo = c.substituteNativeMethodOwnerTypeParameters(method.typeInfo, bindings)
 		method.typeInfo.Parameters = append([]Type{receiver}, method.typeInfo.Parameters...)
 		// The stored signature (if any) belongs to the bound method, not this
 		// explicit-receiver function. Reconstruct storage lazily when needed.
@@ -136,7 +136,7 @@ func (c *Checker) checkNativeMethodExpression(expr *ast.MemberExpr, receiver Typ
 	}
 	method, exists := c.nativeMethodExpressionSet(receiver)[expr.Name]
 	if !exists {
-		c.report(expr.NameSpan, fmt.Sprintf("native type %s has no non-generic method %q in its method set", receiver.String(), expr.Name))
+		c.report(expr.NameSpan, fmt.Sprintf("native type %s has no instance method %q in its method set", receiver.String(), expr.Name))
 		return invalid
 	}
 	if !c.nativeMethodExpressionVisible(receiver, method, expr.Span) {
@@ -149,6 +149,9 @@ func (c *Checker) checkNativeMethodExpression(expr *ast.MemberExpr, receiver Typ
 	}
 	expr.MethodExpressionReceiver = &ref
 	expr.ResolvedName, expr.ResolvedDeclaration = method.goName, method.declarationSpan
+	if method.typeInfo.Generic {
+		return c.checkNativeGenericMethodExpression(expr, receiver, method)
+	}
 	if method.goDeclaration != nil {
 		c.recordGoReference(expr.NameSpan, method.goDeclaration)
 		return method.typeInfo
@@ -191,6 +194,44 @@ func (c *Checker) checkNativeMethodExpression(expr *ast.MemberExpr, receiver Typ
 		c.recordGlobalDependency(nativeMethodDependency(method.declarationSpan))
 	}
 	return method.typeInfo
+}
+
+func (c *Checker) checkNativeGenericMethodExpression(expr *ast.MemberExpr, receiver Type, method methodSymbol) Type {
+	if c.directCallCallee != expr {
+		c.report(expr.Span, genericMethodValueRequiresInstantiation)
+	}
+	c.recordGlobalDependency(nativeMethodDependency(method.declarationSpan))
+	if receiver.Kind == Class {
+		markGenericClassReceiver(expr, receiver, method)
+		return method.typeInfo
+	}
+
+	selected := receiver
+	owner := receiver
+	if receiver.Kind == GoPointer && receiver.Element != nil {
+		owner = *receiver.Element
+	}
+	implementation := method
+	if embedded := method.embeddedMember; embedded != nil {
+		selected, owner = embedded.receiver, embedded.owner()
+		implementation = *embedded.method
+		expr.EmbeddedPath = embedded.path
+	}
+	expr.GenericMethod = true
+	expr.ResolvedName = staticMethodGoName(owner.Name, method.goName, method.visibility)
+	expr.GenericReceiverAddress = implementation.pointerReceiver && selected.Kind != GoPointer
+	expr.ReceiverContractDereference = !implementation.pointerReceiver && selected.Kind == GoPointer
+	recordReceiverContracts(expr, owner, selected, method.typeInfo, implementation)
+	return method.typeInfo
+}
+
+func (c *Checker) genericMethodExpressionSignature(member *ast.MemberExpr, callable Type, span source.Span) (ast.TypeRef, *ast.FunctionValueBoundary) {
+	callable.Parameters = append([]Type(nil), callable.Parameters...)
+	c.prepareGoTypeForEmission(&callable, span)
+	signature := typeRefFromType(callable, span)
+	signature.Parameters[0] = *member.MethodExpressionReceiver
+	c.checkMethodExpressionTypeShadowing(signature, span)
+	return signature, c.functionValueBoundary(callable, span)
 }
 
 // The boundary wrapper spells method types at the use site, outside their

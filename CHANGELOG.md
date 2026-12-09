@@ -11,6 +11,9 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Use generic methods as explicit-receiver functions. For example,
+  `(*Counter).add<int>` takes a counter pointer as its first argument.
+
 - Store generic instance methods as typed callbacks using explicit type
   arguments or a function-typed context. The receiver is captured once.
 
