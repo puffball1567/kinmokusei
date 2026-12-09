@@ -152,7 +152,9 @@ counter, so both callbacks update its total.
 
 <<< ../snippets/bound-generic-method-values.km{ts}
 
-This prints `first 7 5`.
+The stored callbacks print `first 7 5`. The type-qualified expression
+`(*Counter).add<int>` takes the counter pointer as its first argument.
+The final call prints `8 6`.
 
 ## Constraints
 

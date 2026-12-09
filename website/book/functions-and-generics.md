@@ -315,7 +315,9 @@ callers. Result failure zeros retain their error-controlled semantics.
 **Unreleased.** Generic instance method values such as `box.choose<int>`
 capture a receiver at binding time. A value receiver keeps a copy. A pointer
 receiver or class keeps its reference. Type arguments can also come from a
-function annotation. [Function-value examples](../guide/functions-and-generics#instantiated-function-values)
+function annotation. A type-qualified expression such as
+`Box<string>.choose<int>` receives the box as its first argument when called.
+[Function-value examples](../guide/functions-and-generics#instantiated-function-values)
 
 A value-returning body must end in a terminating statement, as required by Go.
 Remove unreachable statements after a final return. A switch or select that

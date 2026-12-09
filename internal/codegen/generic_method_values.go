@@ -3,37 +3,45 @@ package codegen
 import (
 	goast "go/ast"
 	"go/token"
+	"strconv"
 
 	"github.com/puffball1567/kinmokusei/internal/ast"
 )
 
 func generateGenericMethodReceiver(member *ast.MemberExpr) (goast.Expr, error) {
-	var receiver goast.Expr
 	if member.GenericReceiverSuperBase != "" {
-		receiver = &goast.UnaryExpr{
+		receiver := &goast.UnaryExpr{
 			Op: token.AND,
 			X:  &goast.SelectorExpr{X: goast.NewIdent("this"), Sel: goast.NewIdent(member.GenericReceiverSuperBase)},
 		}
-	} else {
-		value, err := generateExpression(member.Object)
-		if err != nil {
-			return nil, err
-		}
-		receiver = embeddedReceiver(value, member.EmbeddedPath)
-		if member.GenericReceiverAddress {
-			receiver = &goast.UnaryExpr{Op: token.AND, X: receiver}
-		}
-		if member.ReceiverContractDereference {
-			receiver = &goast.StarExpr{X: receiver}
-		}
+		return upcastGenericMethodReceiver(member, receiver), nil
 	}
+	receiver, err := generateExpression(member.Object)
+	if err != nil {
+		return nil, err
+	}
+	return projectGenericMethodReceiver(member, receiver), nil
+}
+
+func projectGenericMethodReceiver(member *ast.MemberExpr, receiver goast.Expr) goast.Expr {
+	receiver = embeddedReceiver(receiver, member.EmbeddedPath)
+	if member.GenericReceiverAddress {
+		receiver = &goast.UnaryExpr{Op: token.AND, X: receiver}
+	}
+	if member.ReceiverContractDereference {
+		receiver = &goast.StarExpr{X: receiver}
+	}
+	return upcastGenericMethodReceiver(member, receiver)
+}
+
+func upcastGenericMethodReceiver(member *ast.MemberExpr, receiver goast.Expr) goast.Expr {
 	if member.GenericReceiverUpcast != "" {
 		receiver = &goast.CallExpr{
 			Fun:  indexedGoType(goast.NewIdent(member.GenericReceiverUpcast), member.GenericReceiverTypeArguments),
 			Args: []goast.Expr{receiver},
 		}
 	}
-	return receiver, nil
+	return receiver
 }
 
 func generateInstantiatedValue(expr *ast.IndexExpr) (goast.Expr, error) {
@@ -43,7 +51,11 @@ func generateInstantiatedValue(expr *ast.IndexExpr) (goast.Expr, error) {
 	}
 	var value goast.Expr
 	proofs := nativeContractExpressions(expr.NativeContractArguments)
-	if member := expr.BoundGenericMethod(); member != nil {
+	if member := expr.InstantiatedGenericMethod(); member != nil {
+		if member.MethodExpressionReceiver != nil {
+			value := genericMethodExpression(member, expr.ResolvedType, typeArguments, proofs)
+			return generateFunctionValueBoundary(expr.ResolvedType, expr.FunctionBoundary, expr.Span, value)
+		}
 		receiver, err := generateGenericMethodReceiver(member)
 		if err != nil {
 			return nil, err
@@ -68,4 +80,28 @@ func generateInstantiatedValue(expr *ast.IndexExpr) (goast.Expr, error) {
 		}
 	}
 	return generateFunctionValueBoundary(expr.ResolvedType, expr.FunctionBoundary, expr.Span, value)
+}
+
+func genericMethodExpression(member *ast.MemberExpr, signature ast.TypeRef, typeArguments []ast.TypeRef, proofs []goast.Expr) goast.Expr {
+	functionType := goType(signature).(*goast.FuncType)
+	arguments := append(proofs, nativeContractExpressions(member.ReceiverContractArguments)...)
+	for index, field := range functionType.Params.List {
+		parameter := goast.NewIdent("__kinmokuseiArgument" + strconv.Itoa(index))
+		field.Names = []*goast.Ident{parameter}
+		var argument goast.Expr = parameter
+		if index == 0 {
+			argument = projectGenericMethodReceiver(member, parameter)
+		}
+		arguments = append(arguments, argument)
+	}
+	name := goast.NewIdent(nativeImplementationName(goName(member.ResolvedName)))
+	call := &goast.CallExpr{Fun: indexedGoType(name, typeArguments), Args: arguments}
+	if _, variadic := functionType.Params.List[len(functionType.Params.List)-1].Type.(*goast.Ellipsis); variadic {
+		call.Ellipsis = token.Pos(1)
+	}
+	var invoke goast.Stmt = &goast.ExprStmt{X: call}
+	if functionType.Results != nil && len(functionType.Results.List) > 0 {
+		invoke = &goast.ReturnStmt{Results: []goast.Expr{call}}
+	}
+	return &goast.FuncLit{Type: functionType, Body: &goast.BlockStmt{List: []goast.Stmt{invoke}}}
 }

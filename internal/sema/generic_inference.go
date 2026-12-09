@@ -109,6 +109,7 @@ func (c *Checker) checkNativeGenericCall(expr *ast.CallExpr, callableName string
 	}
 	result := substituteNativeTypeParameters(*callable.Result, bindings)
 	instantiated := Type{Kind: Function, Name: "function", Parameters: parameters, Variadic: callable.Variadic, Result: &result}
+	c.prepareGenericMethodExpressionCall(expr, instantiated, arguments)
 	c.recordCallSignature(expr, instantiated)
 	for index := range actualTypes {
 		parameterIndex := index
@@ -137,6 +138,24 @@ func (c *Checker) checkNativeGenericCall(expr *ast.CallExpr, callableName string
 		c.applyClassUpcast(&expr.Arguments[index], expected, actualTypes[index])
 	}
 	return result
+}
+
+func (c *Checker) prepareGenericMethodExpressionCall(call *ast.CallExpr, callable Type, arguments []Type) {
+	member, ok := call.Callee.(*ast.MemberExpr)
+	if !ok || !member.GenericMethod || member.MethodExpressionReceiver == nil {
+		return
+	}
+	signature, boundary := c.genericMethodExpressionSignature(member, callable, call.Span)
+	member.MethodExpressionSignature, member.MethodExpressionBoundary = &signature, boundary
+	call.ResolvedTypeArguments = make([]ast.TypeRef, len(arguments))
+	for i, argument := range arguments {
+		if i < len(call.TypeArguments) {
+			call.ResolvedTypeArguments[i] = call.TypeArguments[i]
+			continue
+		}
+		c.prepareGoTypeForEmission(&argument, call.Span)
+		call.ResolvedTypeArguments[i] = typeRefFromType(argument, call.Span)
+	}
 }
 
 func validNativeTypeArgument(value Type) bool {
