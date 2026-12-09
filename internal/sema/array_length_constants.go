@@ -60,7 +60,7 @@ func arrayLengthOperandUnevaluated(expression ast.Expression) bool {
 	case *ast.MemberExpr:
 		return !expr.Property && arrayLengthOperandUnevaluated(expr.Object)
 	case *ast.IndexExpr:
-		return arrayLengthOperandUnevaluated(expr.Object) && arrayLengthOperandUnevaluated(expr.Index)
+		return expr.BoundGenericMethod() == nil && arrayLengthOperandUnevaluated(expr.Object) && arrayLengthOperandUnevaluated(expr.Index)
 	case *ast.SliceExpr:
 		return !expr.InitializedOnly && !expr.UTF8 && arrayLengthOperandUnevaluated(expr.Object) && arrayLengthOperandUnevaluated(expr.Low) && arrayLengthOperandUnevaluated(expr.High) && arrayLengthOperandUnevaluated(expr.Max)
 	case *ast.GoTypeAssertionExpr:

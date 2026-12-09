@@ -390,7 +390,7 @@ func generateClass(class *kinmokuseiAST.ClassDecl) ([]goast.Decl, error) {
 				return nil, err
 			}
 			generated.Body.List = append(classContractLocals(class.Name, class.TypeParameters, "this"), generated.Body.List...)
-			declarations = append(declarations, nativeGenericDeclarations(generated, method.TypeParameters)...)
+			declarations = append(declarations, lowerNativeGenericDeclarations(generated, method.TypeParameters, true)...)
 			continue
 		}
 		generated := &goast.FuncDecl{Name: goast.NewIdent(goName(name)), Type: methodType, Body: body}

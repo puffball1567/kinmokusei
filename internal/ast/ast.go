@@ -1239,6 +1239,13 @@ type IndexExpr struct {
 func (*IndexExpr) expression()            {}
 func (e *IndexExpr) GetSpan() source.Span { return e.Span }
 
+func (e *IndexExpr) BoundGenericMethod() *MemberExpr {
+	if member, ok := e.Object.(*MemberExpr); e.Instantiated && ok && member.GenericMethod {
+		return member
+	}
+	return nil
+}
+
 // FunctionValueBoundary retains the concrete source contracts erased by a
 // generic function's Go signature. Checks run when the bound value is invoked.
 type FunctionValueBoundary struct {

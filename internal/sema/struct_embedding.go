@@ -68,8 +68,9 @@ func (c *Checker) checkSelectedStructMember(expr *ast.MemberExpr, receiver, base
 		expr.GenericMethod = true
 		expr.ResolvedName = staticMethodGoName(owner.Name, method.goName, method.visibility)
 		expr.GenericReceiverAddress = method.pointerReceiver && member.receiver.Kind != GoPointer
+		expr.ReceiverContractDereference = !method.pointerReceiver && member.receiver.Kind == GoPointer
 		if c.directCallCallee != expr {
-			c.report(expr.Span, "generic methods must be called directly; Go cannot represent an uninstantiated generic method value")
+			c.report(expr.Span, genericMethodValueRequiresInstantiation)
 		}
 	}
 	callable := c.substituteNativeMethodOwnerTypeParameters(method.typeInfo, member.bindings)

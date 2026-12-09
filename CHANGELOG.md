@@ -11,6 +11,9 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Store generic instance methods as typed callbacks using explicit type
+  arguments or a function-typed context. The receiver is captured once.
+
 - Ignore the local Go replacements declared by a Kinmokusei dependency.
   Consumers resolve its versioned Go dependencies and can supply their own
   local replacements.
