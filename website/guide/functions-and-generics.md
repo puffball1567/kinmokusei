@@ -143,7 +143,18 @@ context are rejected.
 
 Ordinary `values[index]` remains indexing when `values` is a collection, even if
 it shadows a generic function. Constraints are checked when the function is
-instantiated. Generic instance methods remain direct-call-only.
+instantiated.
+
+**Since v0.4.15.** A generic instance method can be stored as a callable after
+its type arguments are fixed. Give the arguments directly or let a function
+annotation supply them. A pointer receiver in the example shares the original
+counter, so both callbacks update its total.
+
+<<< ../snippets/bound-generic-method-values.km{ts}
+
+The stored callbacks print `first 7 5`. The type-qualified expression
+`(*Counter).add<int>` takes the counter pointer as its first argument.
+The final call prints `8 6`.
 
 ## Constraints
 

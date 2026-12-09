@@ -42,7 +42,7 @@ func (c *Checker) nativeConstraintMethods(argument Type) (map[string]methodSymbo
 		}
 	case Struct:
 		if symbol := c.structs[argument.Name]; symbol != nil {
-			methods, bindings := c.effectiveStructMethods(argument, pointer)
+			methods, bindings := c.effectiveStructMethods(argument, pointer, false)
 			return methods, bindings, pointer, true
 		}
 	case Interface:
@@ -54,7 +54,7 @@ func (c *Checker) nativeConstraintMethods(argument Type) (map[string]methodSymbo
 		}
 	case GoNamed:
 		if c.nativeDefinedSymbol(argument) != nil {
-			methods, bindings := c.effectiveStructMethods(argument, pointer)
+			methods, bindings := c.effectiveStructMethods(argument, pointer, false)
 			return methods, bindings, pointer, true
 		}
 	}

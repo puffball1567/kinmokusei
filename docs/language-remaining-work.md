@@ -81,7 +81,7 @@ explicitly before closing a row for v0.5.
 | 1 | Named results and bare returns | Verified | v0.4.13 supports zero-safe named results in functions, methods and block arrows, with bare returns, defer and try/finally. | Named results follow the source zero-value safety rules. | [Named results](../internal/compiler/named_results_test.go) |
 | 2 | Struct embedding and member promotion | Verified | v0.4.13 supports embedding source structs and distinct types, Go structs and named runtime interfaces, and eligible pointers. Development builds add imported named non-struct types such as `time.Duration`, pointer aliases and named source interfaces. Embedding a source interface declares conformance when the promoted method set still matches. | Source interface fields require initialization. Source property selectors use the embedded field or an interface-typed receiver. | [Source structs](../internal/compiler/struct_embedding_test.go), [Imported Go types](../internal/compiler/imported_struct_embedding_test.go), [Go interfaces](../internal/compiler/go_interface_embedding_test.go), [Source interfaces](../internal/compiler/source_interface_embedding_test.go) |
 | 3 | Instantiated generic function values | Partial | Full explicit type arguments since v0.4.7. Since v0.4.12, contextual inference and partial argument lists work for source and Go functions, including callbacks, assignments, returns and typed aggregates. | **Unimplemented** — inferred function values that need an unnameable Go type. **Source rule** — require an explicit type when a callback cycle supplies insufficient inference information. Generic method values are tracked in #4. | [Function values and private-type diagnostics](../internal/compiler/contextual_function_values_test.go), [Inference diagnostics](../internal/sema/contextual_function_values_test.go) |
-| 4 | Generic receiver method expressions | Partial | Explicitly instantiated receiver types and aliases work for source structs, interfaces and defined types, and imported Go types. v0.4.13 adds class expressions, including inherited and virtual methods. | **Unimplemented language extension** — method values and expressions for methods with their own type parameters. | [Go receivers](../internal/compiler/go_method_expressions_test.go), [Source receivers](../internal/compiler/native_method_expressions_test.go), [Class receivers](../internal/compiler/class_method_expressions_test.go) |
+| 4 | Generic receiver method expressions | Verified | Explicitly instantiated receiver types and aliases work for source structs, interfaces and defined types, and imported Go types. v0.4.13 adds class expressions, including inherited and virtual methods. Native methods with their own type parameters support bound and explicit-receiver forms. Method types can be supplied explicitly or inferred from a function annotation or direct call. | The receiver's type arguments are explicit. Method visibility and value or pointer method sets apply. | [Bound generic methods](../internal/compiler/bound_generic_methods_test.go), [Go receivers](../internal/compiler/go_method_expressions_test.go), [Source receivers](../internal/compiler/native_method_expressions_test.go), [Class receivers](../internal/compiler/class_method_expressions_test.go) |
 | 5 | Enum method expressions | Verified | Since v0.4.7, value, pointer and alias method sets support explicit receivers and callbacks, with enum constant precedence, nil behavior and linked visibility. | Enum constants retain their source namespace. | [Enum receiver comparisons](../internal/compiler/native_method_expressions_test.go) |
 | 6 | Named source interface constraints | Verified | Direct bounds since v0.4.7. v0.4.13 also composes named source interfaces with type sets, `comparable` and compatible Go method interfaces, preserving source method/property contracts and dependent inference. | Substitution-dependent intersections are tracked in #8. | [Source interface composition](../internal/compiler/source_constraint_composition_test.go) |
 | 7 | Struct constraint terms | Partial | Exact named terms, generic instances and aliases, forward references, collection terms, dependent inference and generic method bounds are supported. Recursive bounds now resolve when pointer or channel indirection lets one bound finish before dependent array or struct comparison. | **Audit pending** — self-referential value bounds with a scalar alternative and no independently resolvable bound. Go 1.23 can accept a local use and fail while importing the same declaration from another package. | [Struct constraints](../internal/compiler/struct_constraints_test.go), [Recursive comparable bounds](../internal/compiler/recursive_comparable_bounds_test.go), [Storage diagnostics](../internal/sema/struct_constraints_test.go) |
@@ -652,20 +652,24 @@ source nullable/class keys, imported constraints and generic class methods.
 `generic_collection_mutation_test.go` compares generated behavior against Go in
 the existing collection/OOP contract groups. `append`/`copy` now also accept
 direct slice-constrained type parameters, including dependent elements and
-generic class methods; `generic_slice_builtins_test.go` covers Go behavior and
-source OOP invariance. Operations requiring a common element shape reject
+generic class methods. For a byte-slice destination, `copy` and spread
+`append` also accept source type sets combining strings and byte slices.
+`generic_slice_builtins_test.go` covers named slices, source and imported
+bounds, raw bytes, overlap, operand evaluation and source OOP invariance.
+Operations requiring a common element shape reject
 conflicting source nullability; `delete` likewise rejects conflicting source key
 qualifiers. `copyArray`/`viewArray` also accept slice-constrained parameters with
 common elements, including OOP elements and generic methods. `copyArray` also
 accepts array-constrained target parameters with common element contracts,
 including differing lengths, imported bounds and generic class methods.
-`viewArray` still requires a concrete fixed-array target shape (`[2]E` or a named
-instantiation), not a bare array-constrained parameter.
-`generic_array_target_test.go` covers parameter targets and runtime length
-evaluation; `generic_array_conversion_test.go` covers shallow
-copy versus shared slots, nil/zero length, short-source panics, evaluation, and
-preserved class/interface/nullability contracts after indexing and reslicing.
-This is not a claim of complete generic collection support.
+`viewArray` also accepts explicit pointer targets and type parameters whose
+sets consist of pointers to fixed arrays with one element contract. The
+pointer bound can use different lengths and preserves the target type.
+`generic_array_target_test.go` covers both generic target forms, shared
+storage, nil and runtime length checks. `generic_array_conversion_test.go`
+covers shallow copy versus shared slots, nil/zero length, short-source panics,
+evaluation, and preserved class/interface/nullability contracts after indexing
+and reslicing.
 
 In v0.4.1, common-underlying-shape type parameters also support direct
 indexing and slicing, including writes, checked map lookup, source OOP/nullable

@@ -68,8 +68,9 @@ func (c *Checker) checkSelectedStructMember(expr *ast.MemberExpr, receiver, base
 		expr.GenericMethod = true
 		expr.ResolvedName = staticMethodGoName(owner.Name, method.goName, method.visibility)
 		expr.GenericReceiverAddress = method.pointerReceiver && member.receiver.Kind != GoPointer
+		expr.ReceiverContractDereference = !method.pointerReceiver && member.receiver.Kind == GoPointer
 		if c.directCallCallee != expr {
-			c.report(expr.Span, "generic methods must be called directly; Go cannot represent an uninstantiated generic method value")
+			c.report(expr.Span, genericMethodValueRequiresInstantiation)
 		}
 	}
 	callable := c.substituteNativeMethodOwnerTypeParameters(method.typeInfo, member.bindings)
@@ -271,7 +272,7 @@ func sameStructMemberPath(member, emitted embeddedStructMember) bool {
 	return member.method != nil && emitted.method != nil || member.field != nil && emitted.field != nil
 }
 
-func (c *Checker) effectiveStructMethods(base Type, pointer bool) (map[string]methodSymbol, nativeTypeBindings) {
+func (c *Checker) effectiveStructMethods(base Type, pointer, includeGeneric bool) (map[string]methodSymbol, nativeTypeBindings) {
 	if structure := c.structs[base.Name]; base.Kind == Struct && structure != nil && len(structure.embedded) == 0 {
 		return structure.methods, nativeStructBindings(structure, base)
 	}
@@ -292,18 +293,18 @@ func (c *Checker) effectiveStructMethods(base Type, pointer bool) (map[string]me
 			}
 			continue
 		}
-		if member.method == nil || member.method.typeInfo.Generic || member.method.pointerReceiver && !pointer && !member.throughPointer {
+		if member.method == nil || member.method.typeInfo.Generic && !includeGeneric || member.method.pointerReceiver && !pointer && !member.throughPointer {
 			continue
 		}
 		method := *member.method
 		if len(member.path) != 0 {
-			if !sameStructMemberPath(member, emitted[generatedIdentifier(method.goName)]) {
+			if !method.typeInfo.Generic && !sameStructMemberPath(member, emitted[generatedIdentifier(method.goName)]) {
 				continue
 			}
 			method.embeddedMember = &member
 			method.pointerReceiver = method.pointerReceiver && !member.throughPointer
 		}
-		method.typeInfo = substituteNativeTypeParameters(method.typeInfo, member.bindings)
+		method.typeInfo = c.substituteNativeMethodOwnerTypeParameters(method.typeInfo, member.bindings)
 		methods[name] = method
 	}
 	return methods, nil

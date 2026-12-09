@@ -129,7 +129,7 @@ func (c *Checker) checkMemberAccess(expr *ast.MemberExpr, write bool) Type {
 			c.checkStaticMemberShadowing(expr.ResolvedName, expr.Span)
 			c.recordGlobalDependency(staticMemberDependency(owner, method.goName))
 			if method.typeInfo.Generic && c.directCallCallee != expr {
-				c.report(expr.Span, "generic methods must be called directly; Go cannot represent an uninstantiated generic method value")
+				c.report(expr.Span, genericMethodValueRequiresInstantiation)
 			}
 			if method.borrowsArguments && c.directCallCallee == expr {
 				c.recordEmbeddedCallBorrow(expr, method.typeInfo)
@@ -223,16 +223,9 @@ func (c *Checker) checkMemberAccess(expr *ast.MemberExpr, write bool) Type {
 				c.recordGlobalDependency(nativeMethodDependency(method.declarationSpan))
 			}
 			if len(method.typeInfo.TypeParameters) != 0 {
-				expr.GenericMethod = true
-				expr.ResolvedName = staticMethodGoName(method.declaringClass, method.goName, method.visibility)
-				if method.declaringClass != object.Name {
-					expr.GenericReceiverUpcast = "__kinmokuseiUpcast" + object.Name + "To" + method.declaringClass
-					for _, argument := range object.TypeArguments {
-						expr.GenericReceiverTypeArguments = append(expr.GenericReceiverTypeArguments, typeRefFromType(argument, expr.Object.GetSpan()))
-					}
-				}
+				markGenericClassReceiver(expr, object, method)
 				if c.directCallCallee != expr {
-					c.report(expr.Span, "generic methods must be called directly; Go cannot represent an uninstantiated generic method value")
+					c.report(expr.Span, genericMethodValueRequiresInstantiation)
 				}
 			}
 			return c.substituteNativeMethodOwnerTypeParameters(method.typeInfo, nativeClassBindings(class, object))
@@ -340,6 +333,19 @@ func (c *Checker) checkMemberAccess(expr *ast.MemberExpr, write bool) Type {
 	return Type{Kind: Invalid, Name: "<invalid>"}
 }
 
+func markGenericClassReceiver(expr *ast.MemberExpr, receiver Type, method methodSymbol) {
+	expr.GenericMethod = true
+	expr.ResolvedName = staticMethodGoName(method.declaringClass, method.goName, method.visibility)
+	expr.GenericReceiverUpcast = ""
+	expr.GenericReceiverTypeArguments = nil
+	if method.declaringClass != receiver.Name {
+		expr.GenericReceiverUpcast = "__kinmokuseiUpcast" + receiver.Name + "To" + method.declaringClass
+		for _, argument := range receiver.TypeArguments {
+			expr.GenericReceiverTypeArguments = append(expr.GenericReceiverTypeArguments, typeRefFromType(argument, expr.Object.GetSpan()))
+		}
+	}
+}
+
 func (c *Checker) checkSuperMember(expr *ast.MemberExpr) Type {
 	if c.inFieldInitializer {
 		c.report(expr.Span, "class field initializers cannot reference this or super; use the constructor")
@@ -386,7 +392,7 @@ func (c *Checker) checkSuperMember(expr *ast.MemberExpr) Type {
 			}
 		}
 		if c.directCallCallee != expr {
-			c.report(expr.Span, "generic methods must be called directly; Go cannot represent an uninstantiated generic method value")
+			c.report(expr.Span, genericMethodValueRequiresInstantiation)
 		}
 	}
 	return c.substituteNativeMethodOwnerTypeParameters(method.typeInfo, nativeClassBindings(base, class.baseType))

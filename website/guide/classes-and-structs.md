@@ -188,8 +188,12 @@ function readText(box: Box<string>): string {
 `Box[string].read` and `(*Box<string>).read` are also valid. All receiver type
 arguments must be explicit and satisfy their constraints; a type parameter from
 the enclosing generic function can be used. Concrete aliases such as
-`alias IntBox = Box<int>;` still work. Uninstantiated receivers and methods with
-their own type parameters are not supported in this form.
+`alias IntBox = Box<int>;` still work.
+
+**Since v0.4.15.** A method can declare its own type parameters. For example,
+`const choose = Box<string>.choose<int>;` gives a function that accepts the
+box first. Method arguments can also be inferred in a direct call such as
+`Box<string>.choose(box, 1)`.
 
 ::: info Available since v0.4.13
 Class instance methods also support explicit-receiver expressions.

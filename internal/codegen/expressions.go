@@ -165,12 +165,12 @@ func generateUncheckedExpression(expr kinmokuseiAST.Expression) (goast.Expr, err
 			}, Body: body}}, nil
 		}
 		if expr.Builtin == kinmokuseiAST.CopyArrayCall || expr.Builtin == kinmokuseiAST.ViewArrayCall {
-			if len(expr.TypeArguments) != 1 || len(expr.Arguments) != 1 {
+			if expr.ConversionType == nil || len(expr.Arguments) != 1 {
 				return nil, fmt.Errorf("slice-to-array lowering received an invalid call shape")
 			}
-			target := goType(expr.TypeArguments[0])
-			if expr.Builtin == kinmokuseiAST.ViewArrayCall {
-				target = &goast.ParenExpr{X: &goast.StarExpr{X: target}}
+			target := goType(*expr.ConversionType)
+			if _, pointer := target.(*goast.StarExpr); pointer {
+				target = &goast.ParenExpr{X: target}
 			}
 			argument, err := generateExpression(expr.Arguments[0])
 			if err != nil {
@@ -266,31 +266,25 @@ func generateUncheckedExpression(expr kinmokuseiAST.Expression) (goast.Expr, err
 		}
 		var callee goast.Expr
 		var genericReceiver goast.Expr
+		var loweredMethodExpression bool
 		if expr.ConversionType != nil {
 			callee = goType(*expr.ConversionType)
 		} else if member, ok := expr.Callee.(*kinmokuseiAST.MemberExpr); ok && member.GenericMethod {
-			callee = goast.NewIdent(goName(member.ResolvedName))
-			if member.GenericReceiverSuperBase != "" {
-				genericReceiver = &goast.UnaryExpr{Op: token.AND, X: &goast.SelectorExpr{X: goast.NewIdent("this"), Sel: goast.NewIdent(member.GenericReceiverSuperBase)}}
+			var err error
+			if member.MethodExpressionReceiver != nil {
+				if member.MethodExpressionSignature == nil {
+					return nil, fmt.Errorf("generic method expression has no resolved signature")
+				}
+				signature := *member.MethodExpressionSignature
+				value := genericMethodExpression(member, signature, expr.ResolvedTypeArguments, nativeContractExpressions(expr.NativeContractArguments))
+				callee, err = generateFunctionValueBoundary(signature, member.MethodExpressionBoundary, expr.Span, value)
+				loweredMethodExpression = true
 			} else {
-				var err error
-				genericReceiver, err = generateExpression(member.Object)
-				if err != nil {
-					return nil, err
-				}
-				genericReceiver = embeddedReceiver(genericReceiver, member.EmbeddedPath)
-				if member.GenericReceiverAddress {
-					genericReceiver = &goast.UnaryExpr{Op: token.AND, X: genericReceiver}
-				}
-				if member.ReceiverContractDereference {
-					genericReceiver = &goast.StarExpr{X: genericReceiver}
-				}
+				callee = goast.NewIdent(goName(member.ResolvedName))
+				genericReceiver, err = generateGenericMethodReceiver(member)
 			}
-			if member.GenericReceiverUpcast != "" {
-				genericReceiver = &goast.CallExpr{
-					Fun:  indexedGoType(goast.NewIdent(member.GenericReceiverUpcast), member.GenericReceiverTypeArguments),
-					Args: []goast.Expr{genericReceiver},
-				}
+			if err != nil {
+				return nil, err
 			}
 		} else {
 			var err error
@@ -307,14 +301,17 @@ func generateUncheckedExpression(expr kinmokuseiAST.Expression) (goast.Expr, err
 				name.Name = nativeImplementationName(name.Name)
 			}
 		}
-		if expr.ConversionType == nil {
+		if expr.ConversionType == nil && !loweredMethodExpression {
 			typeArguments := expr.TypeArguments
 			if len(expr.ResolvedTypeArguments) != 0 {
 				typeArguments = expr.ResolvedTypeArguments
 			}
 			callee = indexedGoType(callee, typeArguments)
 		}
-		args := nativeContractExpressions(expr.NativeContractArguments)
+		var args []goast.Expr
+		if !loweredMethodExpression {
+			args = nativeContractExpressions(expr.NativeContractArguments)
+		}
 		if genericReceiver != nil {
 			if member, ok := expr.Callee.(*kinmokuseiAST.MemberExpr); ok {
 				args = append(args, nativeContractExpressions(member.ReceiverContractArguments)...)
@@ -495,23 +492,12 @@ func generateUncheckedExpression(expr kinmokuseiAST.Expression) (goast.Expr, err
 		}
 		return &goast.SelectorExpr{X: object, Sel: goast.NewIdent(goName(name))}, nil
 	case *kinmokuseiAST.IndexExpr:
+		if expr.Instantiated {
+			return generateInstantiatedValue(expr)
+		}
 		object, err := generateExpression(expr.Object)
 		if err != nil {
 			return nil, err
-		}
-		if expr.Instantiated {
-			arguments := expr.TypeArguments
-			if len(expr.ResolvedTypeArguments) != 0 {
-				arguments = expr.ResolvedTypeArguments
-			}
-			if len(expr.NativeContractArguments) != 0 {
-				if name, ok := object.(*goast.Ident); ok {
-					name.Name = nativeBindingName(name.Name)
-				}
-				bound := &goast.CallExpr{Fun: indexedGoType(object, arguments), Args: nativeContractExpressions(expr.NativeContractArguments)}
-				return generateFunctionValueBoundary(expr.ResolvedType, expr.FunctionBoundary, expr.Span, bound)
-			}
-			return generateFunctionValueBoundary(expr.ResolvedType, expr.FunctionBoundary, expr.Span, indexedGoType(object, arguments))
 		}
 		index, err := generateExpression(expr.Index)
 		if err != nil {

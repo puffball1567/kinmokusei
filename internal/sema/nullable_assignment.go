@@ -29,6 +29,8 @@ func (c *Checker) assignmentProvesNonNull(value Type, expression ast.Expression)
 		return expression.Operator == "??" && expression.CoalesceNonNull
 	case *ast.ArrowExpr, *ast.ArrayLiteralExpr, *ast.ObjectLiteralExpr, *ast.GoCompositeLiteralExpr, *ast.NewExpr:
 		return true
+	case *ast.IndexExpr:
+		return expression.InstantiatedGenericMethod() != nil
 	case *ast.UnaryExpr:
 		if expression.ImplicitNonNull && expression.AssertionType.NonNullKinds != 0 {
 			return false

@@ -106,7 +106,7 @@ func generateDeclaration(decl kinmokuseiAST.Declaration) ([]goast.Decl, error) {
 					return nil, err
 				}
 				proofs := append(append([]kinmokuseiAST.TypeParameter(nil), method.TypeParameters...), method.ReceiverContractParameters...)
-				declarations = append(declarations, nativeGenericDeclarations(generated, proofs)...)
+				declarations = append(declarations, lowerNativeGenericDeclarations(generated, proofs, true)...)
 				continue
 			}
 			generated, err := generateNativeStructMethod(method, "this", receiver)

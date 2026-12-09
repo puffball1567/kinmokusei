@@ -152,8 +152,10 @@ In a library, `[target].goos`/`goarch` constrain the consumer to the written
 target; omitted values impose no corresponding source-package requirement.
 `cgo = "enabled"` requires CGO, and every declared tag must be active. These
 requirements are validated, not merged into or enabled on the consumer's target.
-Dependency-owned local replacements are not inherited; the consumer supplies
-any local overrides itself.
+Only the consuming project supplies local overrides. Since v0.4.15,
+the library's `[go.replacements]` entries are ignored during dependency
+resolution, and its `[go.dependencies]` still contribute version requirements.
+Building the library as the root project uses its own replacements.
 
 ## `[imports]`
 

@@ -903,9 +903,18 @@ Method type parameters retain their declaration identity when an inherited
 method and a child class reuse the same name. Instantiating a receiver does not
 instantiate the method's independent parameters. Likewise, method inference
 cannot bind a type parameter belonging to the enclosing caller or receiver.
-Generic methods cannot be `virtual`, `override`, or `final`, and an
-uninstantiated generic method cannot be captured as a method value because Go
-has no corresponding value. Interface methods likewise remain non-generic.
+Bind a method as a callback with `const choose = box.choose<int>` or supply a
+function annotation such as `const choose: (value: int) => int = box.choose`.
+The method's constraints apply at binding. The callback captures the receiver
+once. A struct value receiver is copied, while a pointer receiver or class
+keeps its reference. Inherited methods and qualified `super` select the same
+implementation as a direct call.
+
+The type-qualified form `Box<string>.choose<int>` takes a `Box<string>` as its
+first argument. Use a pointer type such as `(*Counter).add<int>` to select a
+pointer method. Type arguments for the method can also come from a function
+annotation or the arguments of a direct call. Generic methods are nonvirtual
+and cannot fulfill interface method requirements.
 
 External methods bind generic receiver parameters explicitly, for example
 `function get<U>(this: Box<U>): U`; those parameters belong to the receiver and
@@ -991,11 +1000,13 @@ function pairView<E, S extends Slice<E>>(values: S): *[2]E {
 }
 ```
 
-The target must have a concrete fixed-array shape, such as `[2]E` or a named
-instantiation of it, not a bare array-constrained type parameter. Element types
-are invariant, including class identity and nested nullable qualifiers; these
-operations neither convert elements nor perform class upcasts. Indexing and
-reslicing preserve those source element contracts. Ordinary operands execute
+For a type parameter, `copyArray<A>` requires an array bound and
+`viewArray<P>` requires a bound whose members are pointers to fixed arrays.
+The bound may include different lengths. Concrete pointer targets are also
+accepted by `viewArray`, while the array spelling still derives its pointer
+type. Element types are invariant, including class identity and nested
+nullable qualifiers. Indexing and reslicing preserve those source element
+contracts. Ordinary operands execute
 once; constant `len`/`cap` of a conversion retains Go's unevaluated-operand rules.
 
 ## Operators
@@ -1094,9 +1105,11 @@ let [nextValue, nextPresent] = lookup["next"];
   never widens element types: generic identity and nested source nullability
   must match. Individual appended class values may upcast to a base class,
   preserving virtual dispatch and identity. A byte-slice destination also
-  accepts string-constrained source parameters (`...` for append). Nil slices,
-  overlapping storage, slice growth, and operand evaluation follow Go; adding
-  elements does not silently update the caller's original slice descriptor.
+  accepts string-constrained source parameters (`...` for append), including
+  bounds such as `~bstring | ~byte[]`. The operation transfers bytes from
+  either alternative. Nil slices, overlapping storage, slice growth, and
+  operand evaluation follow Go. The returned slice carries the new length
+  after an append.
 - `delete`: removes a map key; missing keys and nil maps are no-ops.
   Type parameters are accepted when all type-set members are maps with the
   same key type; value types may differ. Keys retain source class identity and

@@ -11,6 +11,24 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+## [0.4.15] - 2026-12-09
+
+- Use generic methods as explicit-receiver functions. For example,
+  `(*Counter).add<int>` takes a counter pointer as its first argument.
+
+- Store generic instance methods as typed callbacks using explicit type
+  arguments or a function-typed context. The receiver is captured once.
+
+- Ignore the local Go replacements declared by a Kinmokusei dependency.
+  Consumers resolve its versioned Go dependencies and can supply their own
+  local replacements.
+
+- Copy or spread-append a generic source constrained to strings or byte
+  slices into a byte slice. Named destination slices retain their type.
+
+- Use `viewArray<P>(values)` with a target constrained to fixed-array
+  pointers. The view preserves the target type and shares the slice's slots.
+
 ## [0.4.14] - 2026-12-08
 
 - Restore missing or modified generated Go dependency files with
@@ -1604,7 +1622,8 @@ changes source/public APIs and requires the migration described below.
 - Release archives built with Go 1.27 and checked against supported Go 1.23,
   Go 1.26, and Go 1.27 toolchains.
 
-[Unreleased]: https://github.com/puffball1567/kinmokusei/compare/v0.4.14...HEAD
+[Unreleased]: https://github.com/puffball1567/kinmokusei/compare/v0.4.15...HEAD
+[0.4.15]: https://github.com/puffball1567/kinmokusei/compare/v0.4.14...v0.4.15
 [0.4.14]: https://github.com/puffball1567/kinmokusei/compare/v0.4.13...v0.4.14
 [0.4.13]: https://github.com/puffball1567/kinmokusei/compare/v0.4.12...v0.4.13
 [0.4.12]: https://github.com/puffball1567/kinmokusei/compare/v0.4.11...v0.4.12

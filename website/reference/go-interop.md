@@ -39,7 +39,8 @@ source import aliases never rewrite Go package paths.
 | Raw `error` | Implemented | Explicit split or postfix `?` bridge |
 | Generic named types | Implemented | Explicit instantiation and identity |
 | Generic functions/methods | Implemented | Inferred, partial, or full explicit arguments |
-| Instantiated generic function values | Implemented since v0.4.7 | Full explicit arguments, including named Go imports; v0.4.12 also infers omitted/trailing arguments from function-type contexts and other call arguments; generic instance method values remain unsupported |
+| Instantiated generic function values | Implemented since v0.4.7 | Full explicit arguments, including named Go imports. v0.4.12 also infers omitted or trailing arguments from function-type contexts and other call arguments. |
+| Generic instance method values and expressions | Implemented since v0.4.15 | Explicit arguments or a function-typed context produce a Go callable with a concrete signature. Type-qualified expressions take the receiver as their first argument. |
 | Constraints | Implemented when reachable/representable | Checked using Go type information |
 | `unsafe.Pointer` in public shape | Requires policy | `[go.interop].unsafe = "allow"` |
 

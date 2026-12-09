@@ -110,7 +110,7 @@ func (c *Checker) checkCollectionAppend(expr *ast.CallExpr) Type {
 		}
 		if len(expr.Arguments) >= 2 {
 			source := c.singleValue(c.checkExpression(expr.Arguments[1]), expr.Arguments[1].GetSpan())
-			if !(source.IsString() && isBuiltinByte(element)) {
+			if !isBuiltinByte(element) || !isByteTransferSource(source) {
 				sourceElement, sourceOK := c.sliceElementType(source, expr.Arguments[1].GetSpan())
 				if !sourceOK {
 					if source.Kind != Invalid {
@@ -147,7 +147,7 @@ func (c *Checker) checkCollectionCopy(expr *ast.CallExpr) Type {
 		}
 		return builtins["int"]
 	}
-	if values[1].IsString() && isBuiltinByte(destinationElement) {
+	if isBuiltinByte(destinationElement) && isByteTransferSource(values[1]) {
 		return builtins["int"]
 	}
 	sourceElement, sourceOK := c.sliceElementType(values[1], spans[1])
@@ -159,6 +159,16 @@ func (c *Checker) checkCollectionCopy(expr *ast.CallExpr) Type {
 		c.report(spans[1], fmt.Sprintf("copy source element %s does not match destination element %s", sourceElement.String(), destinationElement.String()))
 	}
 	return builtins["int"]
+}
+
+func isByteTransferSource(value Type) bool {
+	if value.IsString() {
+		return true
+	}
+	// With a byte-slice destination, Go uses the same string/byte-slice
+	// source rule for copy and spread append. Both read only the bytes.
+	return value.Kind == TypeParameter && value.GoType != nil &&
+		genericCollectionOperation("copy", gotypes.NewSlice(gotypes.Typ[gotypes.Uint8]), value.GoType)
 }
 
 func (c *Checker) checkCollectionDelete(expr *ast.CallExpr) Type {
@@ -270,16 +280,23 @@ func (c *Checker) checkMakeMap(expr *ast.CallExpr) Type {
 
 func (c *Checker) checkSliceToArray(expr *ast.CallExpr, view bool) Type {
 	name := "copyArray"
+	targetDescription := "a fixed array type"
 	expr.Builtin = ast.CopyArrayCall
+	expr.ConversionType = nil
 	if view {
 		name = "viewArray"
+		targetDescription += " or a pointer to a fixed array"
 		expr.Builtin = ast.ViewArrayCall
 	}
 	if expr.Expanded {
 		c.report(expr.Span, fmt.Sprintf("%s does not accept spread arguments", name))
 	}
 	if len(expr.TypeArguments) != 1 {
-		c.report(expr.Span, fmt.Sprintf("%s expects one fixed array type argument, got %d", name, len(expr.TypeArguments)))
+		if view {
+			c.report(expr.Span, fmt.Sprintf("%s expects one array or array pointer type argument, got %d", name, len(expr.TypeArguments)))
+		} else {
+			c.report(expr.Span, fmt.Sprintf("%s expects one fixed array type argument, got %d", name, len(expr.TypeArguments)))
+		}
 		for _, argument := range expr.Arguments {
 			c.checkExpression(argument)
 		}
@@ -287,20 +304,29 @@ func (c *Checker) checkSliceToArray(expr *ast.CallExpr, view bool) Type {
 	}
 	target := c.resolveType(expr.TypeArguments[0])
 	targetGo, targetOK := goTypeOf(target)
+	result := target
+	conversionRef := expr.TypeArguments[0]
+	span := conversionRef.Span
 	var targetElement Type
 	if targetOK {
-		if parameter, ok := gotypes.Unalias(targetGo).(*gotypes.TypeParam); !view && target.Kind == TypeParameter && ok {
-			targetElement, targetOK = c.parameterArrayElement(parameter, expr.TypeArguments[0].Span)
-		} else {
-			var array *gotypes.Array
-			array, targetOK = gotypes.Unalias(targetGo).Underlying().(*gotypes.Array)
-			if targetOK {
-				targetElement = c.fixedArrayElementType(array, target, expr.TypeArguments[0].Span)
+		if parameter, ok := gotypes.Unalias(targetGo).(*gotypes.TypeParam); target.Kind == TypeParameter && ok {
+			targetElement, targetOK = c.parameterArrayElement(parameter, view, span)
+		} else if array := fixedArrayStorage(targetGo, false); array != nil {
+			targetElement = c.fixedArrayElementType(array, target, span)
+			if view {
+				targetGo = gotypes.NewPointer(targetGo)
+				result = Type{Kind: GoPointer, Name: "*" + target.String(), Element: &target, GoType: targetGo, GoQualifier: target.GoQualifier}
+				arrayRef := conversionRef
+				conversionRef = ast.TypeRef{Pointee: &arrayRef, Span: span}
 			}
+		} else if array := fixedArrayStorage(targetGo, view); view && array != nil {
+			targetElement = c.fixedArrayElementType(array, target, span)
+		} else {
+			targetOK = false
 		}
 	}
 	if target.Kind != Invalid && !targetOK {
-		c.report(expr.TypeArguments[0].Span, fmt.Sprintf("%s target must be a fixed array type, got %s", name, target.String()))
+		c.report(span, fmt.Sprintf("%s target must be %s, got %s", name, targetDescription, target.String()))
 	}
 	if len(expr.Arguments) != 1 {
 		c.report(expr.Span, fmt.Sprintf("%s expects one slice argument, got %d", name, len(expr.Arguments)))
@@ -317,23 +343,15 @@ func (c *Checker) checkSliceToArray(expr *ast.CallExpr, view bool) Type {
 		sourceElement, sourceOK := c.sliceElementType(source, expr.Arguments[0].GetSpan())
 		if !sourceOK || !storageOK {
 			c.report(expr.Arguments[0].GetSpan(), fmt.Sprintf("%s requires a slice source, got %s", name, source.String()))
-		} else if targetOK {
-			conversionTarget := targetGo
-			if view {
-				conversionTarget = gotypes.NewPointer(targetGo)
-			}
-			if !gotypes.ConvertibleTo(sourceGo, conversionTarget) || !c.identicalCollectionElement(targetElement, sourceElement) {
-				c.report(expr.Arguments[0].GetSpan(), fmt.Sprintf("cannot convert slice %s to %s target %s", source.String(), name, target.String()))
-			}
+		} else if targetOK && (!gotypes.ConvertibleTo(sourceGo, targetGo) || !c.identicalCollectionElement(targetElement, sourceElement)) {
+			c.report(expr.Arguments[0].GetSpan(), fmt.Sprintf("cannot convert slice %s to %s target %s", source.String(), name, target.String()))
 		}
 	}
 	if !targetOK || target.Kind == Invalid {
 		return Type{Kind: Invalid, Name: "<invalid>"}
 	}
-	if !view {
-		return target
-	}
-	return Type{Kind: GoPointer, Name: "*" + target.String(), Element: &target, GoType: gotypes.NewPointer(targetGo), GoQualifier: target.GoQualifier}
+	expr.ConversionType = &conversionRef
+	return result
 }
 
 func (c *Checker) checkBuiltinCallShape(expr *ast.CallExpr, name string, minimum, maximum, typeArguments int) {

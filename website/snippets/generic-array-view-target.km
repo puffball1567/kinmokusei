@@ -1,0 +1,16 @@
+import { console } from "kinmokusei/console"
+
+constraint ArrayPointer<E> = ~*[2]E | ~*[3]E
+
+function view<E, P extends ArrayPointer<E>>(values: E[]): P {
+  return viewArray<P>(values)
+}
+
+type PairView = distinct *[2]int
+
+function main(): void {
+  const values = [1, 2, 3]
+  const pair = view<int, PairView>(values);
+  (*pair)[0] = 9
+  console.log(values[0], (*pair)[0], values[2])
+}
