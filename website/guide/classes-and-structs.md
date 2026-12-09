@@ -190,7 +190,7 @@ arguments must be explicit and satisfy their constraints; a type parameter from
 the enclosing generic function can be used. Concrete aliases such as
 `alias IntBox = Box<int>;` still work.
 
-**Unreleased.** A method can declare its own type parameters. For example,
+**Since v0.4.15.** A method can declare its own type parameters. For example,
 `const choose = Box<string>.choose<int>;` gives a function that accepts the
 box first. Method arguments can also be inferred in a direct call such as
 `Box<string>.choose(box, 1)`.

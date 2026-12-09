@@ -273,7 +273,7 @@ The length of a type-parameter result is not a Go constant: evaluating
 
 <<< ../snippets/generic-array-target.km{ts}
 
-**Unreleased.** `viewArray<P>(values)` also accepts a type parameter bounded
+**Since v0.4.15.** `viewArray<P>(values)` also accepts a type parameter bounded
 by pointers to fixed arrays. Use pointer terms such as `~*[2]E` in the bound.
 Writes through the returned pointer also change the slice.
 
