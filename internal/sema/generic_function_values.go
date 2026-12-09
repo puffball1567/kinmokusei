@@ -7,6 +7,8 @@ import (
 	"github.com/puffball1567/kinmokusei/internal/ast"
 )
 
+const genericMethodValueRequiresInstantiation = "generic method value requires type arguments or an expected function type"
+
 // Checking an instantiation operand shares call binding precedence, without
 // treating a bare generic function as a runtime value or invoking its body.
 func (c *Checker) genericValueOperand(expression ast.Expression) Type {
@@ -36,10 +38,6 @@ func (c *Checker) checkGenericFunctionValue(expr *ast.IndexExpr, callable Type) 
 	}
 	if callable.Kind != Function || !callable.Generic || callable.Result == nil {
 		c.report(expr.Span, "explicit function instantiation requires a generic function")
-		return invalid
-	}
-	if member, ok := expr.Object.(*ast.MemberExpr); ok && member.GenericMethod {
-		c.report(expr.Span, "instantiated generic method values are not yet supported; call the method directly")
 		return invalid
 	}
 	refs := expr.TypeArguments

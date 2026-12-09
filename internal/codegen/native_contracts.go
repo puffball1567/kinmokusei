@@ -79,6 +79,10 @@ func contractParameters(parameters []ast.TypeParameter) []*goast.Field {
 // Keep the public Go signature. Native source calls use an implementation with
 // explicit proof arguments. Go callers do not silently acquire a source proof.
 func nativeGenericDeclarations(function *goast.FuncDecl, parameters []ast.TypeParameter) []goast.Decl {
+	return lowerNativeGenericDeclarations(function, parameters, false)
+}
+
+func lowerNativeGenericDeclarations(function *goast.FuncDecl, parameters []ast.TypeParameter, bindReceiver bool) []goast.Decl {
 	if len(parameters) == 0 {
 		return []goast.Decl{function}
 	}
@@ -151,8 +155,13 @@ func nativeGenericDeclarations(function *goast.FuncDecl, parameters []ast.TypePa
 	wrapper := &goast.FuncDecl{Name: goast.NewIdent(name), Type: &forwardType, Body: delegate(false)}
 	boundType := forwardType
 	boundType.TypeParams = nil
+	binderParameters := contractParameters(parameters)
+	if bindReceiver {
+		binderParameters = append(binderParameters, forwardType.Params.List[0])
+		boundType.Params = &goast.FieldList{List: forwardType.Params.List[1:]}
+	}
 	binder := &goast.FuncDecl{Name: goast.NewIdent(nativeBindingName(name)), Type: &goast.FuncType{
-		TypeParams: originalType.TypeParams, Params: &goast.FieldList{List: contractParameters(parameters)}, Results: &goast.FieldList{List: []*goast.Field{{Type: &boundType}}},
+		TypeParams: originalType.TypeParams, Params: &goast.FieldList{List: binderParameters}, Results: &goast.FieldList{List: []*goast.Field{{Type: &boundType}}},
 	}, Body: &goast.BlockStmt{List: []goast.Stmt{&goast.ReturnStmt{Results: []goast.Expr{&goast.FuncLit{Type: &boundType, Body: delegate(true)}}}}}}
 	return []goast.Decl{function, wrapper, binder}
 }

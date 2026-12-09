@@ -394,6 +394,7 @@ var differentialGoCompatibilityScenarios = map[string][]string{
 	"sourcetypeset.test":                  {implementedGoCompatibilityContracts[82]},
 	"sourcetypeset-linked.test":           {implementedGoCompatibilityContracts[82]},
 	"genericmethod.test":                  {implementedGoCompatibilityContracts[83]},
+	"bound-generic-methods.test":          {implementedGoCompatibilityContracts[83]},
 	"genericmethod-linked.test":           {implementedGoCompatibilityContracts[83]},
 	"genericmethod-scopes.test":           {implementedGoCompatibilityContracts[83]},
 	"native-generic-inference.test":       {implementedGoCompatibilityContracts[59], implementedGoCompatibilityContracts[83]},

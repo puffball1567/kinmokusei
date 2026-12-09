@@ -903,9 +903,16 @@ Method type parameters retain their declaration identity when an inherited
 method and a child class reuse the same name. Instantiating a receiver does not
 instantiate the method's independent parameters. Likewise, method inference
 cannot bind a type parameter belonging to the enclosing caller or receiver.
-Generic methods cannot be `virtual`, `override`, or `final`, and an
-uninstantiated generic method cannot be captured as a method value because Go
-has no corresponding value. Interface methods likewise remain non-generic.
+Bind a method as a callback with `const choose = box.choose<int>` or supply a
+function annotation such as `const choose: (value: int) => int = box.choose`.
+The method's constraints apply at binding. The callback captures the receiver
+once. A struct value receiver is copied, while a pointer receiver or class
+keeps its reference. Inherited methods and qualified `super` select the same
+implementation as a direct call.
+
+Generic methods are nonvirtual and cannot fulfill interface method
+requirements. Explicit-receiver expressions for method-local type parameters
+remain an open extension.
 
 External methods bind generic receiver parameters explicitly, for example
 `function get<U>(this: Box<U>): U`; those parameters belong to the receiver and

@@ -56,8 +56,8 @@ func TestGenericMethodSemanticFailureMatrix(t *testing.T) {
 		{"inconsistent inference", `class Pair { public function choose<T>(left: T, right: T): T { return left; } } function use(pair: Pair): int { return pair.choose(1, "bad"); }`, `cannot use string as int`},
 		{"too many arguments", `class Box { public function echo<T>(value: T): T { return value; } } function use(box: Box): int { return box.echo<int, string>(1); }`, `has 1 type parameters, got 2 explicit type arguments`},
 		{"virtual", `class Box { public virtual function echo<T>(value: T): T { return value; } }`, `generic methods cannot be virtual`},
-		{"instance method value", `class Box { public function echo<T>(value: T): T { return value; } } function use(box: Box): void { const callback = box.echo; }`, `generic methods must be called directly`},
-		{"static method value", `class Box { public static function echo<T>(value: T): T { return value; } } function use(): void { const callback = Box.echo; }`, `generic methods must be called directly`},
+		{"instance method value", `class Box { public function echo<T>(value: T): T { return value; } } function use(box: Box): void { const callback = box.echo; }`, `generic method value requires type arguments`},
+		{"static method value", `class Box { public static function echo<T>(value: T): T { return value; } } function use(): void { const callback = Box.echo; }`, `generic method value requires type arguments`},
 		{"generated helper collision", `class Box { public function echo<T>(value: T): T { return value; } } function BoxEcho<T>(box: Box, value: T): T { return value; }`, `generated Go name "BoxEcho" collides`},
 	} {
 		t.Run(test.name, func(t *testing.T) {

@@ -310,9 +310,12 @@ conflicting contracts and unnameable private Go type arguments are rejected.
 Constraints are checked at instantiation, and native text/nullability and
 Result contracts remain visible through the callable. Concrete non-null
 parameters and results receive invocation checks when needed, including for Go
-callers; Result failure zeros retain their error-controlled semantics. Generic instance methods
-still require direct calls. See the
-[Guide's function-value examples](../guide/functions-and-generics#instantiated-function-values).
+callers. Result failure zeros retain their error-controlled semantics.
+
+**Unreleased.** Generic instance method values such as `box.choose<int>`
+capture a receiver at binding time. A value receiver keeps a copy. A pointer
+receiver or class keeps its reference. Type arguments can also come from a
+function annotation. [Function-value examples](../guide/functions-and-generics#instantiated-function-values)
 
 A value-returning body must end in a terminating statement, as required by Go.
 Remove unreachable statements after a final return. A switch or select that

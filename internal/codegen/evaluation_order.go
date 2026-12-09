@@ -113,7 +113,7 @@ func evaluationMayHaveEffects(expression ast.Expression) bool {
 	case *ast.MemberExpr:
 		return expr.Property || evaluationMayHaveEffects(expr.Object)
 	case *ast.IndexExpr:
-		return evaluationMayHaveEffects(expr.Object) || evaluationMayHaveEffects(expr.Index)
+		return expr.BoundGenericMethod() != nil || evaluationMayHaveEffects(expr.Object) || evaluationMayHaveEffects(expr.Index)
 	case *ast.SliceExpr:
 		return evaluationMayHaveEffects(expr.Object) || evaluationMayHaveEffects(expr.Low) || evaluationMayHaveEffects(expr.High) || evaluationMayHaveEffects(expr.Max)
 	case *ast.ArrayLiteralExpr:

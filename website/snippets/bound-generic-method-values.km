@@ -1,0 +1,17 @@
+import { console } from "kinmokusei/console";
+
+struct Counter {
+  public total: int;
+
+  public pointer function add<T>(step: int, result: T): T {
+    this.total += step;
+    return result;
+  }
+}
+
+function main(): void {
+  let counter = Counter{total: 0};
+  const addText = counter.add<string>;
+  const addInt: (step: int, result: int) => int = counter.add;
+  console.log(addText(2, "first"), addInt(3, 7), counter.total);
+}
