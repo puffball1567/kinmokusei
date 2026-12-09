@@ -130,7 +130,7 @@ const copied = copy(destination, source);
 
 `copy` requires a destination slice and a source slice with the same element type. A string is also a valid source for a `byte[]` destination. It returns the number of elements copied; overlap behavior matches Go. Fixed arrays are values rather than slice arguments, so slice them explicitly when shared storage is intended.
 
-**Unreleased.** For a byte-slice destination, `copy(dst, src)` and
+**Since v0.4.15.** For a byte-slice destination, `copy(dst, src)` and
 `append(dst, src...)` also accept a generic source with a bound such as
 `~bstring | ~byte[]`. Either alternative supplies bytes. The append result
 retains the destination's type, including a named byte slice.
@@ -228,7 +228,7 @@ A target set containing a slice is rejected before Go generation:
 
 <<< ../snippets-invalid/generic-array-target.km{ts}
 
-**Unreleased.** `viewArray<P>(slice)` accepts an explicit array-pointer
+**Since v0.4.15.** `viewArray<P>(slice)` accepts an explicit array-pointer
 target or a type parameter whose bound contains only pointers to fixed arrays
 with matching element types and nullable qualifiers. The result has type `P`.
 

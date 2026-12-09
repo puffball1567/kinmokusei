@@ -36,6 +36,22 @@ with independent runtime comparisons and documented deliberate language
 differences. Statement coverage and package import counts are not measures of
 complete language compatibility. OOP improvements continue during v0.4.x.
 
+## v0.4.15 highlights
+
+- A Kinmokusei library can keep a local Go replacement such as `./ffi` in its
+  development manifest. Consumers resolve the declared Go dependency version
+  and apply their own replacement table.
+  [Project-file reference](../reference/project-files)
+- Store a generic method as a callback with `counter.add<int>`. Use
+  `(*Counter).add<int>` when the caller supplies the receiver.
+  [Method expressions](../guide/classes-and-structs#native-method-expressions)
+- Use generic string-or-byte-slice sources with `copy` and spread `append`.
+  Use `viewArray<P>` to share a slice's storage through a fixed-array pointer.
+  [Built-in functions](../reference/built-ins)
+
+On supported Linux and macOS installations, run
+`keika update --version v0.4.15`. Install the matching VSIX separately.
+
 ## v0.4.14 highlights
 
 - Restore missing or modified generated Go dependency files with

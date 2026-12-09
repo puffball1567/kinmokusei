@@ -145,7 +145,7 @@ Ordinary `values[index]` remains indexing when `values` is a collection, even if
 it shadows a generic function. Constraints are checked when the function is
 instantiated.
 
-**Unreleased.** A generic instance method can be stored as a callable after
+**Since v0.4.15.** A generic instance method can be stored as a callable after
 its type arguments are fixed. Give the arguments directly or let a function
 annotation supply them. A pointer receiver in the example shares the original
 counter, so both callbacks update its total.

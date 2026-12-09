@@ -312,7 +312,7 @@ Result contracts remain visible through the callable. Concrete non-null
 parameters and results receive invocation checks when needed, including for Go
 callers. Result failure zeros retain their error-controlled semantics.
 
-**Unreleased.** Generic instance method values such as `box.choose<int>`
+**Since v0.4.15.** Generic instance method values such as `box.choose<int>`
 capture a receiver at binding time. A value receiver keeps a copy. A pointer
 receiver or class keeps its reference. Type arguments can also come from a
 function annotation. A type-qualified expression such as
