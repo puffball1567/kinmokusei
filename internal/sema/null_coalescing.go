@@ -158,7 +158,7 @@ func (c *Checker) coalesceNilness(expression ast.Expression) int {
 			if expr.NonNullConversion && expr.ConversionType != nil && expr.ConversionType.NonNullKinds != 0 {
 				return 0
 			}
-			if expr.NonNullConversion || expr.Builtin == ast.MakeSliceCall || expr.Builtin == ast.MakeMapCall || expr.Builtin == ast.MakeGoChannelCall || expr.Builtin == ast.MakeCall {
+			if expr.NonNullConversion || expr.Builtin == ast.MakeSliceCall || expr.Builtin == ast.MakeMapCall || expr.Builtin == ast.MakeGoChannelCall || expr.Builtin == ast.MakeCall || expr.Builtin == ast.NewValueCall {
 				return 2
 			}
 			return 0

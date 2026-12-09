@@ -51,7 +51,7 @@ implemented for native and Go types, preserving constraints and lexical
 shadowing. v0.4.13 builds add class instance method expressions with an
 explicit receiver, including inherited and virtual methods, generic class
 applications, aliases, visibility and invocation checks. Methods with their
-own type parameters remain follow-up work.
+own type parameters now also support bound and explicit-receiver values.
 
 v0.5 marks completion of the [audited Go language compatibility work](#go-compatibility-areas).
 Close or explicitly classify each Go contract, test accepted behavior against
@@ -634,6 +634,11 @@ compared with independent Go in `collection_make_test.go`. Different underlying
 slice/map types and conflicting channel directions remain source errors.
 Constructor nonempty-range proofs distinguish slice lengths from map hints
 and channel capacities. Existing element-oriented allocation helpers remain.
+
+Development builds lower `new<T>()` and `new[T]()` to Go `new(T)`. Source
+structs, aliases, fixed arrays, Go types, and zero-safe generic bounds preserve
+their pointee types. The allocation checks the source zero-value contract in
+the same way as named results. See the [independent Go comparison](../internal/compiler/new_value_test.go).
 
 After v0.4.1, `closeGoChannel` accepts send-capable channel type parameters,
 including mixed element types, named channels, source/imported constraints and

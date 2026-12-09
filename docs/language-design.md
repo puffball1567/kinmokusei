@@ -1146,6 +1146,11 @@ let [nextValue, nextPresent] = lookup["next"];
   left-operand overflow checked before generation. These built-ins are not
   short-circuiting and do not evaluate user functions at compile time.
 - `makeSlice`/`makeMap`: typed allocation with static negative/capacity diagnostics and Go dynamic panic behavior. `makeSlice` evaluates length before capacity exactly once; generated code fixes this order independently of Go toolchain intrinsic lowering.
+- `new<T>()` and `new[T]()` allocate the zero value of `T` and return `*T`, lowering
+  to Go `new(T)`. The same zero-value checks as named results apply, including
+  each alternative of a generic bound and fields and elements stored by value.
+  Raw Go reference types may retain their nil zero values. Use `new Class(...)`
+  to construct a class instance.
 
 Visible user declarations may shadow compiler built-ins. Generated names remain deterministic and do not confuse a user call with a built-in lowering.
 

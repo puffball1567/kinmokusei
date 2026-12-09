@@ -21,6 +21,9 @@ func (c *Checker) checkCall(expr *ast.CallExpr) Type {
 	}()
 	name, ok := expr.Callee.(*ast.IdentifierExpr)
 	if ok {
+		if name.Name == "new" {
+			return c.checkNewValue(expr)
+		}
 		if _, shadowed := c.lookupValue(name.Name, name.Span); !shadowed {
 			if parameter, exists := c.lookupTypeParameter(name.Name); exists {
 				expr.Conversion = true
