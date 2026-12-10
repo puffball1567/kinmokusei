@@ -234,6 +234,9 @@ func (c *Checker) checkCall(expr *ast.CallExpr) Type {
 	} else if callable.Generic {
 		return c.checkInferredGenericCall(expr, callableName, callable)
 	}
+	// Deferred calls and Tasks can capture arguments into standalone variables.
+	// Such a capture cannot supply the enclosing Go callback type for inference.
+	allowGoInference := expr != c.deferCaptureCall && expr != c.taskLaunchCall
 	// Go permits a multi-result call as the sole, unspread argument. Check
 	// that expression once, then reuse its type on the ordinary scalar path.
 	var checkedArgument *Type
@@ -264,17 +267,17 @@ func (c *Checker) checkCall(expr *ast.CallExpr) Type {
 			if i == len(expr.Arguments)-1 {
 				element := callable.Parameters[len(callable.Parameters)-1]
 				expected := Type{Kind: Array, Name: "array", Element: &element}
-				actual := c.checkExpressionExpectedSlot(&expr.Arguments[i], expected)
+				actual := c.checkExpectedSlot(&expr.Arguments[i], expected, allowGoInference)
 				c.requireAssignable(expected, actual, argument.GetSpan())
 				continue
 			}
 			if i < fixedArguments {
 				expected := callable.Parameters[i]
-				actual := c.checkExpressionExpectedSlot(&expr.Arguments[i], expected)
+				actual := c.checkExpectedSlot(&expr.Arguments[i], expected, allowGoInference)
 				c.requireAssignable(expected, actual, argument.GetSpan())
 			} else {
 				expected := callable.Parameters[len(callable.Parameters)-1]
-				actual := c.checkExpressionExpectedSlot(&expr.Arguments[i], expected)
+				actual := c.checkExpectedSlot(&expr.Arguments[i], expected, allowGoInference)
 				c.requireAssignable(expected, actual, argument.GetSpan())
 			}
 		}
@@ -309,7 +312,7 @@ func (c *Checker) checkCall(expr *ast.CallExpr) Type {
 				c.checkNumericMaterialization(arg, expected)
 				c.applyClassUpcast(&expr.Arguments[i], expected, actual)
 			} else {
-				actual = c.checkExpressionExpectedSlot(&expr.Arguments[i], expected)
+				actual = c.checkExpectedSlot(&expr.Arguments[i], expected, allowGoInference)
 			}
 			if !c.borrowedCallArgumentAssignable(expr, i, expected, actual) {
 				c.requireAssignable(expected, actual, arg.GetSpan())

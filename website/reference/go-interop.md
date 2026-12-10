@@ -44,6 +44,11 @@ source import aliases never rewrite Go package paths.
 | Constraints | Implemented when reachable/representable | Checked using Go type information |
 | `unsafe.Pointer` in public shape | Requires policy | `[go.interop].unsafe = "allow"` |
 
+Development builds can infer private Go arguments for an imported Go generic
+function passed directly to a non-generic call. The callback signature must
+determine the same instantiation in Kinmokusei and Go. This works for omitted
+arguments and for omitted trailing arguments after an explicit prefix.
+
 When a public Go bound uses `comparable` to filter array or struct types,
 declare the element type parameters before the bound that depends on them.
 For example, with `Pair<E>` combining `~[2]E` and `comparable`, write

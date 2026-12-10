@@ -58,7 +58,11 @@ func (c *Checker) checkExpressionExpected(expr ast.Expression, expected Type) Ty
 }
 
 func (c *Checker) checkExpressionExpectedSlot(slot *ast.Expression, expected Type) Type {
-	if actual, handled := c.checkContextualFunctionValue(slot, expected); handled {
+	return c.checkExpectedSlot(slot, expected, false)
+}
+
+func (c *Checker) checkExpectedSlot(slot *ast.Expression, expected Type, allowGoInference bool) Type {
+	if actual, handled := c.checkContextualFunctionValue(slot, expected, allowGoInference); handled {
 		return actual
 	}
 	actual := c.checkExpressionExpected(*slot, expected)
