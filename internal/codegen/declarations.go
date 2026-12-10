@@ -28,7 +28,7 @@ func generateDeclaration(decl kinmokuseiAST.Declaration) ([]goast.Decl, error) {
 		if err != nil {
 			return nil, err
 		}
-		return nativeGenericDeclarations(&goast.FuncDecl{Name: goast.NewIdent(goName(decl.Name)), Type: fnType, Body: body}, decl.TypeParameters), nil
+		return nativeGenericDeclarations(&goast.FuncDecl{Name: goast.NewIdent(goName(decl.Name)), Type: fnType, Body: body}, decl.TypeParameters, decl.InferredCallbacks...), nil
 	case *kinmokuseiAST.MethodDecl:
 		generated, err := generateNativeStructMethod(decl, decl.ReceiverName, goType(decl.ReceiverType))
 		if err != nil {

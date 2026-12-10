@@ -13,8 +13,11 @@ import (
 func nativeContractName(parameter string) string  { return "__kinmokuseiContract" + parameter }
 func nativeImplementationName(name string) string { return "__kinmokuseiNative" + name }
 func nativeBindingName(name string) string        { return "__kinmokuseiBind" + name }
-func classContractField(owner string) string      { return "__kinmokuseiContracts" + owner }
-func classContractMethod(owner string) string     { return "__kinmokuseiSource" + owner }
+func nativeCallbackName(name string, index int) string {
+	return "__kinmokuseiCallback" + name + "_" + strconv.Itoa(index)
+}
+func classContractField(owner string) string  { return "__kinmokuseiContracts" + owner }
+func classContractMethod(owner string) string { return "__kinmokuseiSource" + owner }
 
 func nativeContractLiteral(value ast.NativeContract) (string, bool) {
 	if value.Parameter != "" {
@@ -78,11 +81,11 @@ func contractParameters(parameters []ast.TypeParameter) []*goast.Field {
 
 // Keep the public Go signature. Native source calls use an implementation with
 // explicit proof arguments. Go callers do not silently acquire a source proof.
-func nativeGenericDeclarations(function *goast.FuncDecl, parameters []ast.TypeParameter) []goast.Decl {
-	return lowerNativeGenericDeclarations(function, parameters, false)
+func nativeGenericDeclarations(function *goast.FuncDecl, parameters []ast.TypeParameter, callbacks ...[]ast.NativeContract) []goast.Decl {
+	return lowerNativeGenericDeclarations(function, parameters, false, callbacks...)
 }
 
-func lowerNativeGenericDeclarations(function *goast.FuncDecl, parameters []ast.TypeParameter, bindReceiver bool) []goast.Decl {
+func lowerNativeGenericDeclarations(function *goast.FuncDecl, parameters []ast.TypeParameter, bindReceiver bool, callbacks ...[]ast.NativeContract) []goast.Decl {
 	if len(parameters) == 0 {
 		return []goast.Decl{function}
 	}
@@ -118,30 +121,20 @@ func lowerNativeGenericDeclarations(function *goast.FuncDecl, parameters []ast.T
 	implementationType.Params = &goast.FieldList{List: append(contractParameters(parameters), originalType.Params.List...)}
 	function.Name = goast.NewIdent(nativeImplementationName(name))
 	function.Type = &implementationType
-	arguments := func(proofs bool) []goast.Expr {
-		args := make([]goast.Expr, 0, len(parameters)+len(originalType.Params.List))
-		for _, parameter := range parameters {
-			if proofs {
-				args = append(args, goast.NewIdent(nativeContractName(parameter.Name)))
-			} else {
-				args = append(args, stringLiteral(""))
-			}
+	var forwarded []goast.Expr
+	for _, field := range forwardType.Params.List {
+		for _, name := range field.Names {
+			forwarded = append(forwarded, goast.NewIdent(name.Name))
 		}
-		for _, field := range forwardType.Params.List {
-			for _, name := range field.Names {
-				args = append(args, goast.NewIdent(name.Name))
-			}
-		}
-		return args
 	}
-	delegate := func(proofs bool) *goast.BlockStmt {
+	delegate := func(proofs []goast.Expr) *goast.BlockStmt {
 		var typeArguments []ast.TypeRef
 		for _, field := range originalType.TypeParams.List {
 			for _, name := range field.Names {
 				typeArguments = append(typeArguments, ast.TypeRef{Name: name.Name, TypeParameter: true})
 			}
 		}
-		call := &goast.CallExpr{Fun: indexedGoType(goast.NewIdent(function.Name.Name), typeArguments), Args: arguments(proofs)}
+		call := &goast.CallExpr{Fun: indexedGoType(goast.NewIdent(function.Name.Name), typeArguments), Args: append(proofs, forwarded...)}
 		if len(originalType.Params.List) != 0 {
 			if _, variadic := originalType.Params.List[len(originalType.Params.List)-1].Type.(*goast.Ellipsis); variadic {
 				call.Ellipsis = token.Pos(1)
@@ -152,7 +145,13 @@ func lowerNativeGenericDeclarations(function *goast.FuncDecl, parameters []ast.T
 		}
 		return &goast.BlockStmt{List: []goast.Stmt{&goast.ReturnStmt{Results: []goast.Expr{call}}}}
 	}
-	wrapper := &goast.FuncDecl{Name: goast.NewIdent(name), Type: &forwardType, Body: delegate(false)}
+	unknown := make([]goast.Expr, len(parameters))
+	provided := make([]goast.Expr, len(parameters))
+	for i, parameter := range parameters {
+		unknown[i] = stringLiteral("")
+		provided[i] = goast.NewIdent(nativeContractName(parameter.Name))
+	}
+	wrapper := &goast.FuncDecl{Name: goast.NewIdent(name), Type: &forwardType, Body: delegate(unknown)}
 	boundType := forwardType
 	boundType.TypeParams = nil
 	binderParameters := contractParameters(parameters)
@@ -162,8 +161,17 @@ func lowerNativeGenericDeclarations(function *goast.FuncDecl, parameters []ast.T
 	}
 	binder := &goast.FuncDecl{Name: goast.NewIdent(nativeBindingName(name)), Type: &goast.FuncType{
 		TypeParams: originalType.TypeParams, Params: &goast.FieldList{List: binderParameters}, Results: &goast.FieldList{List: []*goast.Field{{Type: &boundType}}},
-	}, Body: &goast.BlockStmt{List: []goast.Stmt{&goast.ReturnStmt{Results: []goast.Expr{&goast.FuncLit{Type: &boundType, Body: delegate(true)}}}}}}
-	return []goast.Decl{function, wrapper, binder}
+	}, Body: &goast.BlockStmt{List: []goast.Stmt{&goast.ReturnStmt{Results: []goast.Expr{&goast.FuncLit{Type: &boundType, Body: delegate(provided)}}}}}}
+	declarations := []goast.Decl{function, wrapper, binder}
+	for index, contracts := range callbacks {
+		// Keep the generic signature so the receiving Go call can infer the
+		// types. The source contracts are independent of their Go spelling.
+		declarations = append(declarations, &goast.FuncDecl{
+			Name: goast.NewIdent(nativeCallbackName(name, index+1)), Type: &forwardType,
+			Body: delegate(nativeContractExpressions(contracts)),
+		})
+	}
+	return declarations
 }
 
 // Struct/defined-type layouts stay unchanged. Native direct calls carry the

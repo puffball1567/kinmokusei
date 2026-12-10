@@ -16,6 +16,7 @@ type functionSymbol struct {
 	result             Type
 	span               source.Span
 	declarationSpan    source.Span
+	declaration        *ast.FunctionDecl
 }
 
 type valueSymbol struct {

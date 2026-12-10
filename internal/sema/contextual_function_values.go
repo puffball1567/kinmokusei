@@ -45,6 +45,7 @@ func (c *Checker) checkContextualFunctionValue(slot *ast.Expression, expected Ty
 	}
 	instantiation.ResolvedTypeArguments = nil
 	instantiation.InferGoTypeArguments = false
+	instantiation.InferredNativeCallback = 0
 	parameters := callable.TypeParameters
 	inference := callable
 	if len(parameters) == 0 {
@@ -85,8 +86,8 @@ func (c *Checker) checkContextualFunctionValue(slot *ast.Expression, expected Ty
 		arguments[i] = argument
 	}
 	if unnameable {
-		if goSignature, ok := callable.GoType.(*gotypes.Signature); allowGoInference && ok && len(callable.TypeParameters) == 0 {
-			if actual, ok := c.inferPrivateGoFunctionValue(instantiation, goSignature, expected, arguments); ok {
+		if allowGoInference {
+			if actual, ok := c.inferPrivateFunctionValue(instantiation, callable, expected, arguments, bindings); ok {
 				return actual, true
 			}
 		}

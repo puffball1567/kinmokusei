@@ -230,7 +230,9 @@ type FunctionDecl struct {
 	CABISymbolSpan source.Span
 	// BorrowsArguments is assigned by the loader for audited embedded functions.
 	BorrowsArguments bool
-	Span             source.Span
+	// Each entry supplies the source contracts for a context-inferred Go callback.
+	InferredCallbacks [][]NativeContract
+	Span              source.Span
 }
 
 func (*FunctionDecl) declaration()           {}
@@ -1225,17 +1227,18 @@ type IndexExpr struct {
 	NativeContractArguments []NativeContract
 	// TypeArguments retains a possible explicit instantiation. For ambiguous
 	// f[T] syntax, Index retains the ordinary index until checking resolves f.
-	TypeArguments         []TypeRef
-	ResolvedTypeArguments []TypeRef // Context-inferred arguments; source arguments retain their own spans.
-	FunctionBoundary      *FunctionValueBoundary
-	Instantiated          bool
-	InferGoTypeArguments  bool // Retain the surrounding Go call's callback type context.
-	ResolvedType          TypeRef
-	Object                Expression
-	Index                 Expression
-	Addressable           bool
-	Assignable            bool
-	Span                  source.Span
+	TypeArguments          []TypeRef
+	ResolvedTypeArguments  []TypeRef // Context-inferred arguments; source arguments retain their own spans.
+	FunctionBoundary       *FunctionValueBoundary
+	Instantiated           bool
+	InferGoTypeArguments   bool // Retain the surrounding Go call's callback type context.
+	InferredNativeCallback int  // One-based index in the source function declaration.
+	ResolvedType           TypeRef
+	Object                 Expression
+	Index                  Expression
+	Addressable            bool
+	Assignable             bool
+	Span                   source.Span
 }
 
 func (*IndexExpr) expression()            {}
