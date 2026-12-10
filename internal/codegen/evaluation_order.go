@@ -31,6 +31,10 @@ func snapshotOrderedValue(source ast.Expression, value goast.Expr) goast.Expr {
 	if _, ok := source.(*ast.NewExpr); ok {
 		return value
 	}
+	if index, ok := source.(*ast.IndexExpr); ok && index.InferGoTypeArguments {
+		// This immutable function declaration must keep its typed call context.
+		return value
+	}
 	if hasContextualShift(source) {
 		switch source := source.(type) {
 		case *ast.BinaryExpr:

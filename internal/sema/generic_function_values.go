@@ -32,6 +32,7 @@ func (c *Checker) genericValueOperand(expression ast.Expression) Type {
 
 func (c *Checker) checkGenericFunctionValue(expr *ast.IndexExpr, callable Type) Type {
 	expr.FunctionBoundary = nil
+	expr.InferGoTypeArguments = false
 	invalid := Type{Kind: Invalid, Name: "<invalid>"}
 	if callable.Kind == Invalid {
 		return invalid

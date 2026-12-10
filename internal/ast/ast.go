@@ -1229,6 +1229,7 @@ type IndexExpr struct {
 	ResolvedTypeArguments []TypeRef // Context-inferred arguments; source arguments retain their own spans.
 	FunctionBoundary      *FunctionValueBoundary
 	Instantiated          bool
+	InferGoTypeArguments  bool // Retain the surrounding Go call's callback type context.
 	ResolvedType          TypeRef
 	Object                Expression
 	Index                 Expression
