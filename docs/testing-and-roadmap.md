@@ -125,13 +125,13 @@ race-enabled.
 
 ### Go upstream regression cases
 
-The generics matrix follows selected cases from Go 1.23.12. The
-[type-check matrix](../internal/compiler/upstream_go_generics_test.go) checks
-independently written Go and Kinmokusei programs. It verifies acceptance or
-rejection in both and requires each expected rejection at the marked source
-line. The [runtime comparison](../internal/compiler/upstream_go_generics_runtime_test.go)
-compiles generated Go and compares its observable results with an independent
-Go package.
+The [generics](../internal/compiler/upstream_go_generics_test.go),
+[built-ins](../internal/compiler/upstream_go_builtins_test.go), and
+[shifts](../internal/compiler/upstream_go_shifts_test.go) matrices exercise
+selected Go 1.23.12 regressions in independently written Go and Kinmokusei
+programs. Each pair must agree on acceptance or rejection. Accepted Kinmokusei
+inputs also pass generated Go validation. Each rejection checks the marked
+source line and the reason for the rejection in both implementations.
 
 | Go upstream file | Cases | Kinmokusei behavior exercised |
 |---|---:|---|
@@ -140,11 +140,18 @@ Go package.
 | [issue60562.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/fixedbugs/issue60562.go) | 2 | Transparent aliases and distinct types in inferred callback signatures |
 | [typeinference.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/typeinference.go) | 3 | Explicit generic defined-type arity and dependent constraint validation |
 | [comparable.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/spec/comparable.go) | 4 | Defined scalars, pointers to slices, slices, and arrays with slice elements |
+| [builtins0.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/builtins0.go) | 50 | Built-in arity, named types, spread, multiple-result forwarding, constant and runtime lengths, collection mutation, capacity, and ordered operands |
+| [shifts.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/shifts.go) | 21 | Constant operands, signed shift counts, contextual types, width overflow, and rejection of floating runtime shifts |
 
-The runtime comparison covers the first two rows, including callback order,
-empty variadics, named slice operations, and inferred result types. The 22
-type-check cases measure regression depth for the selected behavior. The
-remaining Go upstream cases still need review and mapping.
+The matrices contain 93 pairs, with 49 accepted and 44 rejected.
+The [generic runtime comparison](../internal/compiler/upstream_go_generics_runtime_test.go)
+exercises callback order, empty variadics, named slices, and inferred results.
+The [built-ins runtime comparison](../internal/compiler/upstream_go_builtins_runtime_test.go)
+checks 288 input combinations against independent Go. It compares bytes,
+capacity and mutation, overlapping slices and bounds panics, evaluation of
+array operands, shifts at integer width boundaries, and ordering of signed
+zero, infinity and NaN. The v0.5 [compatibility audit](language-remaining-work.md#go-compatibility-areas)
+tracks other Go contracts that still need equivalent proof.
 
 ### Test suite structure
 
