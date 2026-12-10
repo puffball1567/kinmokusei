@@ -24,8 +24,13 @@ func markSourceDefer(source *ast.CallExpr, call *goast.CallExpr) goast.Stmt {
 	offset := len(call.Args) - len(source.Arguments)
 	for i := range mask {
 		mask[i] = 'v'
-		if index := i - offset; index >= 0 && index < len(source.Arguments) && isGoConstant(source.Arguments[index]) {
-			mask[i] = 'c'
+		if index := i - offset; index >= 0 && index < len(source.Arguments) {
+			switch argument := source.Arguments[index]; {
+			case usesGoCallbackContext(argument):
+				mask[i] = 'i'
+			case isGoConstant(argument):
+				mask[i] = 'c'
+			}
 		}
 	}
 	// A generic method/tuple capture factory must itself run at registration.

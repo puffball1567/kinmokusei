@@ -59,8 +59,11 @@ func captureTaskCall(source *ast.CallExpr) (*goast.BlockStmt, *goast.CallExpr, e
 	} else if !method {
 		receiverOffset := len(call.Args) - len(source.Arguments)
 		for i, argument := range call.Args {
-			name := fresh()
 			index := i - receiverOffset
+			if index >= 0 && usesGoCallbackContext(source.Arguments[index]) {
+				continue
+			}
+			name := fresh()
 			if index >= 0 && index < len(source.CaptureArgumentTypes) {
 				// Preserve the call's contextual type for nil and untyped constants.
 				body.List = append(body.List, &goast.DeclStmt{Decl: &goast.GenDecl{Tok: token.VAR, Specs: []goast.Spec{&goast.ValueSpec{
