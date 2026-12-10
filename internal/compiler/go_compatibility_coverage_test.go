@@ -298,6 +298,8 @@ var differentialGoCompatibilityScenarios = map[string][]string{
 	"contextual-go-private.test":          {implementedGoCompatibilityContracts[19], implementedGoCompatibilityContracts[23], implementedGoCompatibilityContracts[25], implementedGoCompatibilityContracts[53], implementedGoCompatibilityContracts[82]},
 	"upstream-go-generics.test":           {implementedGoCompatibilityContracts[59], implementedGoCompatibilityContracts[65], implementedGoCompatibilityContracts[90]},
 	"upstream-go-builtins.test":           {implementedGoCompatibilityContracts[5], implementedGoCompatibilityContracts[6], implementedGoCompatibilityContracts[8], implementedGoCompatibilityContracts[12]},
+	"upstream-go-storage.test":            {implementedGoCompatibilityContracts[8], implementedGoCompatibilityContracts[9], implementedGoCompatibilityContracts[68]},
+	"upstream-go-select.test":             {implementedGoCompatibilityContracts[20], implementedGoCompatibilityContracts[21]},
 	"struct-constraints.test":             {implementedGoCompatibilityContracts[14], implementedGoCompatibilityContracts[25], implementedGoCompatibilityContracts[26], implementedGoCompatibilityContracts[47]},
 	"recursive-comparable-bounds.test":    {implementedGoCompatibilityContracts[47]},
 	"source-interface-constraints.test":   {implementedGoCompatibilityContracts[23], implementedGoCompatibilityContracts[47], implementedGoCompatibilityContracts[64], implementedGoCompatibilityContracts[72]},

@@ -126,8 +126,10 @@ race-enabled.
 ### Go upstream regression cases
 
 The [generics](../internal/compiler/upstream_go_generics_test.go),
-[built-ins](../internal/compiler/upstream_go_builtins_test.go), and
-[shifts](../internal/compiler/upstream_go_shifts_test.go) matrices exercise
+[built-ins](../internal/compiler/upstream_go_builtins_test.go),
+[shifts](../internal/compiler/upstream_go_shifts_test.go),
+[collections](../internal/compiler/upstream_go_collections_test.go), and
+[channels](../internal/compiler/upstream_go_channels_test.go) matrices exercise
 selected Go 1.23.12 regressions in independently written Go and Kinmokusei
 programs. Each pair must agree on acceptance or rejection. Accepted Kinmokusei
 inputs also pass generated Go validation. Each rejection checks the marked
@@ -142,15 +144,26 @@ source line and the reason for the rejection in both implementations.
 | [comparable.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/spec/comparable.go) | 4 | Defined scalars, pointers to slices, slices, and arrays with slice elements |
 | [builtins0.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/builtins0.go) | 50 | Built-in arity, named types, spread, multiple-result forwarding, constant and runtime lengths, collection mutation, capacity, and ordered operands |
 | [shifts.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/shifts.go) | 21 | Constant operands, signed shift counts, contextual types, width overflow, and rejection of floating runtime shifts |
+| [expr3.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/expr3.go) | 31 | Array and pointer indexing, raw string byte offsets, array addressability, slice type identity, and static bounds |
+| [stmt0.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/stmt0.go) | 33 | Map-slot assignment and addressability, typed keys and values, checked channel receives, direction checks, channel range, and select cases |
 
-The matrices contain 93 pairs, with 49 accepted and 44 rejected.
+The matrices contain 157 pairs, with 76 accepted and 81 rejected.
 The [generic runtime comparison](../internal/compiler/upstream_go_generics_runtime_test.go)
 exercises callback order, empty variadics, named slices, and inferred results.
 The [built-ins runtime comparison](../internal/compiler/upstream_go_builtins_runtime_test.go)
 checks 288 input combinations against independent Go. It compares bytes,
 capacity and mutation, overlapping slices and bounds panics, evaluation of
 array operands, shifts at integer width boundaries, and ordering of signed
-zero, infinity and NaN. The v0.5 [compatibility audit](language-remaining-work.md#go-compatibility-areas)
+zero, infinity and NaN.
+The [storage runtime comparison](../internal/compiler/upstream_go_storage_runtime_test.go)
+checks 85 slice bound and backing storage combinations and 15 map updates. It
+compares evaluation order, capacity, aliasing, nil and zero values, and caller
+state after successful operations or panics. The
+[select runtime comparison](../internal/compiler/upstream_go_select_runtime_test.go)
+checks 40 configurations covering readiness, buffered and closed channels,
+and valid or invalid receive targets. If two cases are ready, each permitted
+outcome comes from executing that case in handwritten Go.
+The v0.5 [compatibility audit](language-remaining-work.md#go-compatibility-areas)
 tracks other Go contracts that still need equivalent proof.
 
 ### Test suite structure
