@@ -295,7 +295,7 @@ var differentialGoCompatibilityScenarios = map[string][]string{
 	"class-method-expressions.test":       {implementedGoCompatibilityContracts[2], implementedGoCompatibilityContracts[14], implementedGoCompatibilityContracts[16], implementedGoCompatibilityContracts[23], implementedGoCompatibilityContracts[47]},
 	"generic-function-values.test":        {implementedGoCompatibilityContracts[23], implementedGoCompatibilityContracts[25], implementedGoCompatibilityContracts[47]},
 	"contextual-functions.test":           {implementedGoCompatibilityContracts[23], implementedGoCompatibilityContracts[25], implementedGoCompatibilityContracts[47]},
-	"contextual-go-private.test":          {implementedGoCompatibilityContracts[19], implementedGoCompatibilityContracts[23], implementedGoCompatibilityContracts[25], implementedGoCompatibilityContracts[53]},
+	"contextual-go-private.test":          {implementedGoCompatibilityContracts[19], implementedGoCompatibilityContracts[23], implementedGoCompatibilityContracts[25], implementedGoCompatibilityContracts[53], implementedGoCompatibilityContracts[82]},
 	"upstream-go-generics.test":           {implementedGoCompatibilityContracts[59], implementedGoCompatibilityContracts[65], implementedGoCompatibilityContracts[90]},
 	"struct-constraints.test":             {implementedGoCompatibilityContracts[14], implementedGoCompatibilityContracts[25], implementedGoCompatibilityContracts[26], implementedGoCompatibilityContracts[47]},
 	"recursive-comparable-bounds.test":    {implementedGoCompatibilityContracts[47]},

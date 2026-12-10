@@ -5,18 +5,114 @@ import (
 	goast "go/ast"
 	gotoken "go/token"
 	gotypes "go/types"
+	"reflect"
 
 	"github.com/puffball1567/kinmokusei/internal/ast"
 )
 
-// The receiving Go call provides the function type without spelling any
-// private types. Check that the supported Go inference rules select the same
-// instantiation that source checking selected, even with an explicit prefix.
-func (c *Checker) inferPrivateGoFunctionValue(expr *ast.IndexExpr, signature *gotypes.Signature, expected Type, arguments []Type) (Type, bool) {
-	destination, ok := goTypeOf(expected)
+func (c *Checker) inferPrivateFunctionValue(expr *ast.IndexExpr, callable, expected Type, arguments []Type, bindings nativeTypeBindings) (Type, bool) {
+	signature, _ := callable.GoType.(*gotypes.Signature)
+	var declaration *ast.FunctionDecl
+	if len(callable.TypeParameters) != 0 {
+		name, ok := expr.Object.(*ast.IdentifierExpr)
+		if !ok {
+			return Type{}, false
+		}
+		declaration = c.functions[name.Name].declaration
+		if declaration == nil || declaration.NameSpan != name.ResolvedDeclaration {
+			return Type{}, false
+		}
+		if !c.validateNativeTypeArguments(callable.TypeParameters, arguments, expr.TypeArguments, expr.Span, "generic function value") {
+			return Type{Kind: Invalid, Name: "<invalid>"}, true
+		}
+		signature = c.nativeCallbackSignature(callable)
+	}
+	destination, ok := c.goTypeForNativeStorage(expected)
+	if !ok || signature == nil {
+		return Type{}, false
+	}
+	applied, ok := c.probeContextualGoFunction(signature, destination, expr, arguments)
 	if !ok {
 		return Type{}, false
 	}
+	var actual Type
+	if declaration == nil {
+		var err error
+		actual, err = kinmokuseiFunctionFromGo(applied)
+		if err != nil || c.containsVerifiedText(actual, nil) {
+			return Type{}, false
+		}
+	} else {
+		actual = substituteNativeTypeParameters(callable, bindings)
+		storage, ok := c.goTypeForNativeStorage(actual)
+		if !ok || !gotypes.Identical(storage, applied) {
+			return Type{}, false
+		}
+	}
+	if c.functionValueBoundary(actual, expr.Span) != nil {
+		return Type{}, false
+	}
+	if declaration != nil {
+		contracts := nativeContracts(arguments)
+		for _, contract := range contracts {
+			if !isFixedCallbackContract(contract) {
+				return Type{}, false
+			}
+		}
+		index := 0
+		for index < len(declaration.InferredCallbacks) && !reflect.DeepEqual(declaration.InferredCallbacks[index], contracts) {
+			index++
+		}
+		if index == len(declaration.InferredCallbacks) {
+			declaration.InferredCallbacks = append(declaration.InferredCallbacks, contracts)
+		}
+		expr.InferredNativeCallback = index + 1
+	}
+	expr.Instantiated = true
+	expr.InferGoTypeArguments = true
+	expr.FunctionBoundary = nil
+	expr.ResolvedType = typeRefFromType(actual, expr.Span)
+	return actual, true
+}
+
+func isFixedCallbackContract(contract ast.NativeContract) bool {
+	if contract.Parameter != "" || contract.Tag == "" {
+		return false
+	}
+	for _, part := range contract.Parts {
+		if !isFixedCallbackContract(part) {
+			return false
+		}
+	}
+	return true
+}
+
+func (c *Checker) nativeCallbackSignature(callable Type) *gotypes.Signature {
+	storage, ok := c.goTypeForNativeStorage(callable)
+	shape, signature := storage.(*gotypes.Signature)
+	if !ok || !signature {
+		return nil
+	}
+	// go/types binds signature parameters to one declaration. Clone identities
+	// and substitute all bounds together before probing the generated wrapper.
+	parameters := make([]*gotypes.TypeParam, len(callable.TypeParameters))
+	replacements := make(map[gotypes.Type]gotypes.Type, len(parameters))
+	for i, value := range callable.TypeParameters {
+		parameter := value.GoType.(*gotypes.TypeParam)
+		parameters[i] = gotypes.NewTypeParam(gotypes.NewTypeName(gotoken.NoPos, nil, value.Name, nil), parameter.Constraint())
+		replacements[parameter] = parameters[i]
+	}
+	for i, value := range callable.TypeParameters {
+		parameters[i].SetConstraint(substituteConstraintType(value.GoType.(*gotypes.TypeParam).Constraint(), replacements))
+	}
+	shape = substituteConstraintType(shape, replacements).(*gotypes.Signature)
+	return gotypes.NewSignatureType(nil, nil, parameters, shape.Params(), shape.Results(), shape.Variadic())
+}
+
+// The receiving Go call provides the function type without spelling any
+// private types. Verify that Go selects the same instantiation as source
+// checking, even when the callback has an explicit type argument prefix.
+func (c *Checker) probeContextualGoFunction(signature *gotypes.Signature, destination gotypes.Type, expr *ast.IndexExpr, arguments []Type) (*gotypes.Signature, bool) {
 	pkg := gotypes.NewPackage("kinmokusei.synthetic/functionvalue", "functionvalue")
 	candidate := goast.NewIdent("candidate")
 	pkg.Scope().Insert(gotypes.NewFunc(gotoken.NoPos, pkg, candidate.Name, signature))
@@ -27,9 +123,9 @@ func (c *Checker) inferPrivateGoFunctionValue(expr *ast.IndexExpr, signature *go
 	if len(expr.TypeArguments) != 0 {
 		types := make([]goast.Expr, len(expr.TypeArguments))
 		for i := range types {
-			storage, ok := goTypeOf(arguments[i])
+			storage, ok := c.goTypeForNativeStorage(arguments[i])
 			if !ok {
-				return Type{}, false
+				return nil, false
 			}
 			name := fmt.Sprintf("Argument%d", i)
 			pkg.Scope().Insert(gotypes.NewTypeName(gotoken.NoPos, pkg, name, storage))
@@ -41,29 +137,18 @@ func (c *Checker) inferPrivateGoFunctionValue(expr *ast.IndexExpr, signature *go
 	call := &goast.CallExpr{Fun: goast.NewIdent("accept"), Args: []goast.Expr{value}}
 	info := &gotypes.Info{Instances: map[*goast.Ident]gotypes.Instance{}}
 	if err := gotypes.CheckExpr(gotoken.NewFileSet(), pkg, gotoken.NoPos, call, info); err != nil {
-		return Type{}, false
+		return nil, false
 	}
 	instance, ok := info.Instances[candidate]
 	if !ok || instance.TypeArgs.Len() != len(arguments) {
-		return Type{}, false
+		return nil, false
 	}
 	for i, argument := range arguments {
-		storage, ok := goTypeOf(argument)
+		storage, ok := c.goTypeForNativeStorage(argument)
 		if !ok || !gotypes.Identical(storage, instance.TypeArgs.At(i)) {
-			return Type{}, false
+			return nil, false
 		}
 	}
 	applied, ok := instance.Type.(*gotypes.Signature)
-	if !ok {
-		return Type{}, false
-	}
-	actual, err := kinmokuseiFunctionFromGo(applied)
-	if err != nil || c.containsVerifiedText(actual, nil) || c.functionValueBoundary(actual, expr.Span) != nil {
-		return Type{}, false
-	}
-	expr.Instantiated = true
-	expr.InferGoTypeArguments = true
-	expr.FunctionBoundary = nil
-	expr.ResolvedType = typeRefFromType(actual, expr.Span)
-	return actual, true
+	return applied, ok
 }

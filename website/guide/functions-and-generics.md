@@ -141,6 +141,8 @@ Development builds can pass an imported Go generic function, such as
 private Go type. The receiving call supplies the signature and Go infers the
 private type. This also works in `defer` and `go` Task expressions. The callee
 and ordinary arguments are evaluated at defer registration or Task launch.
+Top-level Kinmokusei generic functions also work here when the source
+type arguments have fixed contracts that the compiler can preserve.
 Storing the callback separately needs a public function-type context or
 wrapper. Mutually dependent generic callbacks without a concrete context
 are rejected.

@@ -1,6 +1,7 @@
 package codegen
 
 import (
+	"fmt"
 	goast "go/ast"
 	"go/token"
 	"strconv"
@@ -70,7 +71,13 @@ func generateInstantiatedValue(expr *ast.IndexExpr) (goast.Expr, error) {
 		if err != nil {
 			return nil, err
 		}
-		if len(proofs) != 0 {
+		if expr.InferredNativeCallback != 0 {
+			name, ok := object.(*goast.Ident)
+			if !ok {
+				return nil, fmt.Errorf("context-inferred native callback is not a function declaration")
+			}
+			value = indexedGoType(goast.NewIdent(nativeCallbackName(name.Name, expr.InferredNativeCallback)), typeArguments)
+		} else if len(proofs) != 0 {
 			if name, ok := object.(*goast.Ident); ok {
 				name.Name = nativeBindingName(name.Name)
 			}
