@@ -638,7 +638,11 @@ and channel capacities. Existing element-oriented allocation helpers remain.
 Development builds lower `new<T>()` and `new[T]()` to Go `new(T)`. Source
 structs, aliases, fixed arrays, Go types, and zero-safe generic bounds preserve
 their pointee types. The allocation checks the source zero-value contract in
-the same way as named results. See the [independent Go comparison](../internal/compiler/new_value_test.go).
+the same way as named results. An initializer in `new(value)` or
+`new<T>(value)` supplies a value for the new storage, with type inference
+or an explicitly checked target. The compiler emits Go 1.23-compatible code
+for the value-copy operation introduced by Go 1.26's `new(expression)`.
+See the [independent Go comparison](../internal/compiler/new_value_test.go).
 
 After v0.4.1, `closeGoChannel` accepts send-capable channel type parameters,
 including mixed element types, named channels, source/imported constraints and

@@ -1151,6 +1151,11 @@ let [nextValue, nextPresent] = lookup["next"];
   each alternative of a generic bound and fields and elements stored by value.
   Raw Go reference types may retain their nil zero values. Use `new Class(...)`
   to construct a class instance.
+- `new(value)` copies the value into a fresh variable and returns its address.
+  `new<T>(value)` and `new[T](value)` check the initializer in the context of
+  type `T`. Supply a type when the initializer is untyped `nil` or `null`.
+  Class references, slices, and other references retain their ordinary sharing
+  semantics. The generated code supports Go 1.23.
 
 Visible user declarations may shadow compiler built-ins. Generated names remain deterministic and do not confuse a user call with a built-in lowering.
 

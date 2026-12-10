@@ -576,18 +576,19 @@ func (p *Parser) parseGoCompositeLiteral(typeRef ast.TypeRef) ast.Expression {
 
 func (p *Parser) parseNew() ast.Expression {
 	start := p.advance()
-	if p.at(token.Less) || p.at(token.LeftBracket) {
+	if p.at(token.Less) || p.at(token.LeftBracket) || p.at(token.LeftParen) {
 		var typeArguments []ast.TypeRef
-		var ok bool
-		if p.at(token.Less) {
+		ok := true
+		switch {
+		case p.at(token.Less):
 			typeArguments, ok = p.tryParseAngleTypeArguments()
-		} else {
+		case p.at(token.LeftBracket):
 			typeArguments, ok = p.tryParseBracketTypeArguments()
 		}
 		if !ok {
 			return nil
 		}
-		if _, ok := p.expect(token.LeftParen, "expected '(' after allocation type arguments"); !ok {
+		if _, ok := p.expect(token.LeftParen, "expected '(' for allocation"); !ok {
 			return nil
 		}
 		arguments, expanded, end, ok := p.parseArguments()

@@ -14,20 +14,27 @@ func TestNewValueEditor(t *testing.T) {
 function f():void{
 const pointer=new<Count>();
 const other=new[Count]();
+const initial=new<Count>(Count(5));
+const inferred=new(7);
 
 const count=*pointer;
 }
 `
-	items := completionLabels(completionItemsAt(t, path, input, 4, 0))
+	items := completionLabels(completionItemsAt(t, path, input, 6, 0))
 	if items["new"] == nil || items["pointer"] == nil ||
 		!strings.Contains(items["pointer"]["detail"].(string), "pointer: *Count") {
 		t.Fatalf("completion new=%v pointer=%v", items["new"], items["pointer"])
 	}
-	for _, needle := range []string{");\nconst other", ");\n\nconst count"} {
-		position := positionOf(input, needle, 0)
+	for _, test := range []struct{ needle, want string }{
+		{");\nconst other", "new(): *Count"},
+		{");\nconst initial", "new(): *Count"},
+		{"Count(5)", "new(value: Count): *Count"},
+		{"7);", "new(value: int): *int"},
+	} {
+		position := positionOf(input, test.needle, 0)
 		label, _, _ := signatureResult(t, signatureHelpAt(t, path, input, position))
-		if label != "new(): *Count" {
-			t.Errorf("signature at %s = %q", needle, label)
+		if label != test.want {
+			t.Errorf("signature at %s = %q, want %q", test.needle, label, test.want)
 		}
 	}
 	messages := serveMessages(t, openDocument(uri, input),
