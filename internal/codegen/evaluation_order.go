@@ -14,6 +14,13 @@ func evaluatedValue(value goast.Expr) goast.Expr {
 	return &goast.CallExpr{Fun: goast.NewIdent(evaluationValueName), Args: []goast.Expr{value}}
 }
 
+// A generic Go function declaration is immutable. Leave it in the receiving
+// call when its instantiation needs that call's type context.
+func usesGoCallbackContext(expression ast.Expression) bool {
+	value, ok := expression.(*ast.IndexExpr)
+	return ok && value.InferGoTypeArguments
+}
+
 // A Go call boundary fixes an earlier value before subsequent calls/receives.
 // Generic inference retains private/anonymous Go types without naming them.
 func snapshotOrderedValue(source ast.Expression, value goast.Expr) goast.Expr {
@@ -31,8 +38,7 @@ func snapshotOrderedValue(source ast.Expression, value goast.Expr) goast.Expr {
 	if _, ok := source.(*ast.NewExpr); ok {
 		return value
 	}
-	if index, ok := source.(*ast.IndexExpr); ok && index.InferGoTypeArguments {
-		// This immutable function declaration must keep its typed call context.
+	if usesGoCallbackContext(source) {
 		return value
 	}
 	if hasContextualShift(source) {

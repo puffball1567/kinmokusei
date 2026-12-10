@@ -43,6 +43,9 @@ func captureSourceDefer(block *goast.BlockStmt, contexts map[string]*goast.FuncD
 		call.Args = values
 	} else {
 		for i, argument := range call.Args {
+			if mask[i] == 'i' { // Keep inference in the deferred call.
+				continue
+			}
 			if name, ok := argument.(*goast.Ident); ok && name.Name == "nil" {
 				continue
 			}

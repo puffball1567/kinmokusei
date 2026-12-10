@@ -137,11 +137,13 @@ arguments or a concrete function annotation:
 <<< ../snippets-invalid/contextual-function-values.km{ts}
 
 Development builds can pass an imported Go generic function, such as
-`cmp.Compare`, to an ordinary non-generic call whose callback signature uses a
+`cmp.Compare`, directly to a non-generic call whose callback signature uses a
 private Go type. The receiving call supplies the signature and Go infers the
-private type. Cases that require storing or capturing the function separately
-still need a public function-type context or wrapper. Mutually dependent
-generic callbacks without a concrete context are rejected.
+private type. This also works in `defer` and `go` Task expressions. The callee
+and ordinary arguments are evaluated at defer registration or Task launch.
+Storing the callback separately needs a public function-type context or
+wrapper. Mutually dependent generic callbacks without a concrete context
+are rejected.
 
 Ordinary `values[index]` remains indexing when `values` is a collection, even if
 it shadows a generic function. Constraints are checked when the function is

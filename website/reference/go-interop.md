@@ -47,7 +47,9 @@ source import aliases never rewrite Go package paths.
 Development builds can infer private Go arguments for an imported Go generic
 function passed directly to a non-generic call. The callback signature must
 determine the same instantiation in Kinmokusei and Go. This works for omitted
-arguments and for omitted trailing arguments after an explicit prefix.
+arguments and for omitted trailing arguments after an explicit prefix. In
+`defer` and `go` Task expressions, the callback remains in that call's type
+context while the callee and ordinary arguments are captured.
 
 When a public Go bound uses `comparable` to filter array or struct types,
 declare the element type parameters before the bound that depends on them.
