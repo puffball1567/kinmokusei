@@ -302,6 +302,7 @@ var differentialGoCompatibilityScenarios = map[string][]string{
 	"upstream-go-select.test":             {implementedGoCompatibilityContracts[20], implementedGoCompatibilityContracts[21]},
 	"upstream-go-receivers.test":          {implementedGoCompatibilityContracts[19], implementedGoCompatibilityContracts[47], implementedGoCompatibilityContracts[104]},
 	"upstream-go-equality.test":           {implementedGoCompatibilityContracts[8], implementedGoCompatibilityContracts[24], implementedGoCompatibilityContracts[46]},
+	"upstream-go-control.test":            {implementedGoCompatibilityContracts[19], implementedGoCompatibilityContracts[21], implementedGoCompatibilityContracts[29]},
 	"struct-constraints.test":             {implementedGoCompatibilityContracts[14], implementedGoCompatibilityContracts[25], implementedGoCompatibilityContracts[26], implementedGoCompatibilityContracts[47]},
 	"recursive-comparable-bounds.test":    {implementedGoCompatibilityContracts[47]},
 	"source-interface-constraints.test":   {implementedGoCompatibilityContracts[23], implementedGoCompatibilityContracts[47], implementedGoCompatibilityContracts[64], implementedGoCompatibilityContracts[72]},
