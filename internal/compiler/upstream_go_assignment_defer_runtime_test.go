@@ -73,6 +73,45 @@ export function Selected(input: GoReceiveChannel<int>, values: int[], present: M
     default { note(4); return 13; }
   }
 }
+
+export function Indexed(input: GoReceiveChannel<int>, values: int[], flags: boolean[], first: int, second: int, note: (n: int) => void): int {
+  const index = (step: int, offset: int): int => { note(step); return offset; };
+  select {
+    case [values[index(1, first)], flags[index(2, second)]] = <-input { note(3); return 12; }
+    default { note(4); return 13; }
+  }
+}
+
+export function FixedIndexed(input: GoReceiveChannel<int>, values: *[2]int, flags: *[2]boolean, first: int, shift: uint, note: (n: int) => void): int {
+  const offset = (): int => { note(1); return first; };
+  select {
+    case [(*values)[offset()], flags[1.0 << shift]] = <-input { note(3); return 12; }
+    default { note(4); return 13; }
+  }
+}
+
+constraint FixedValues = ~[2]int | ~[3]int;
+
+function genericIndex<V extends FixedValues>(input: GoReceiveChannel<int>, values: *V, flags: *[2]boolean, first: int, shift: uint, note: (n: int) => void): int {
+  const offset = (): int => { note(1); return first; };
+  select {
+    case [(*values)[offset()], flags[1.0 << shift]] = <-input { note(3); return 12; }
+    default { note(4); return 13; }
+  }
+}
+
+export function GenericFixedIndexed(input: GoReceiveChannel<int>, values: *[2]int, flags: *[2]boolean, first: int, shift: uint, note: (n: int) => void): int {
+  return genericIndex<[2]int>(input, values, flags, first, shift, note);
+}
+
+export function Indirect(input: GoReceiveChannel<int>, cell: *int, flag: *boolean, note: (n: int) => void): int {
+  const numberSlot = (): *int => { note(1); return cell; };
+  const flagSlot = (): *boolean => { note(2); return flag; };
+  select {
+    case [*numberSlot(), *flagSlot()] = <-input { note(3); return 12; }
+    default { note(4); return 13; }
+  }
+}
 `
 	if err := os.WriteFile(path, []byte(source), 0o644); err != nil {
 		t.Fatal(err)
@@ -166,6 +205,43 @@ func Selected(input <-chan int, values []int, present map[int]bool, note func(in
 	mapKey := func() int { note(2); return 7 }
 	select {
 	case values[offset()], present[mapKey()] = <-input:
+		note(3)
+		return 12
+	default:
+		note(4)
+		return 13
+	}
+}
+
+func Indexed(input <-chan int, values []int, flags []bool, first, second int, note func(int)) int {
+	offset := func(step, index int) int { note(step); return index }
+	select {
+	case values[offset(1, first)], flags[offset(2, second)] = <-input:
+		note(3)
+		return 12
+	default:
+		note(4)
+		return 13
+	}
+}
+
+func FixedIndexed(input <-chan int, values *[2]int, flags *[2]bool, first int, shift uint, note func(int)) int {
+	offset := func() int { note(1); return first }
+	select {
+	case (*values)[offset()], flags[1.0 << shift] = <-input:
+		note(3)
+		return 12
+	default:
+		note(4)
+		return 13
+	}
+}
+
+func Indirect(input <-chan int, number *int, flag *bool, note func(int)) int {
+	numberSlot := func() *int { note(1); return number }
+	flagSlot := func() *bool { note(2); return flag }
+	select {
+	case *numberSlot(), *flagSlot() = <-input:
 		note(3)
 		return 12
 	default:
@@ -275,6 +351,96 @@ func TestSelectedWrites(t *testing.T) {
 				want := selectInto(r.Selected, buffered, closed, nilMap)
 				if !reflect.DeepEqual(got, want) {
 					t.Errorf("Selected(buffered %t, closed %t, nil map %t) = %+v, want %+v", buffered, closed, nilMap, got, want)
+				}
+			}
+		}
+	}
+}
+
+type indexedSelection struct {
+	trace []int
+	values [2]int
+	flags [2]bool
+	result, unread int
+	panicked bool
+}
+
+func selectIndexed(ready bool, probe func(<-chan int, *[2]int, *[2]bool, func(int)) int) (result indexedSelection) {
+	result.values = [2]int{-7, -8}
+	channel := make(chan int, 1)
+	if ready {
+		channel <- 31
+	}
+	defer func() {
+		result.panicked = recover() != nil
+		result.unread = len(channel)
+	}()
+	result.result = probe(channel, &result.values, &result.flags, func(n int) {
+		result.trace = append(result.trace, n)
+	})
+	return
+}
+
+func TestSelectedIndexBounds(t *testing.T) {
+	for _, ready := range []bool{false, true} {
+		for _, first := range []int{-1, 0, 1, 2} {
+			for _, second := range []int{-1, 0, 1, 2} {
+				got := selectIndexed(ready, func(input <-chan int, values *[2]int, flags *[2]bool, note func(int)) int {
+					return g.Indexed(input, values[:], flags[:], first, second, note)
+				})
+				want := selectIndexed(ready, func(input <-chan int, values *[2]int, flags *[2]bool, note func(int)) int {
+					return r.Indexed(input, values[:], flags[:], first, second, note)
+				})
+				if !reflect.DeepEqual(got, want) {
+					t.Errorf("Indexed(ready %t, indexes %d and %d) = %+v, want %+v", ready, first, second, got, want)
+				}
+			}
+		}
+	}
+}
+
+func TestSelectedFixedIndexBounds(t *testing.T) {
+	for _, first := range []int{-1, 0, 1, 2} {
+		for _, shift := range []uint{0, 1, 8} {
+			got := selectIndexed(true, func(input <-chan int, values *[2]int, flags *[2]bool, note func(int)) int {
+				return g.FixedIndexed(input, values, flags, first, shift, note)
+			})
+			want := selectIndexed(true, func(input <-chan int, values *[2]int, flags *[2]bool, note func(int)) int {
+				return r.FixedIndexed(input, values, flags, first, shift, note)
+			})
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("FixedIndexed(index %d, shift %d) = %+v, want %+v", first, shift, got, want)
+			}
+			gotGeneric := selectIndexed(true, func(input <-chan int, values *[2]int, flags *[2]bool, note func(int)) int {
+				return g.GenericFixedIndexed(input, values, flags, first, shift, note)
+			})
+			if !reflect.DeepEqual(gotGeneric, want) {
+				t.Errorf("GenericFixedIndexed(index %d, shift %d) = %+v, want %+v", first, shift, gotGeneric, want)
+			}
+		}
+	}
+}
+
+func TestSelectedNilPointers(t *testing.T) {
+	for _, ready := range []bool{false, true} {
+		for _, firstNil := range []bool{false, true} {
+			for _, secondNil := range []bool{false, true} {
+				arguments := func(values *[2]int, flags *[2]bool) (*int, *bool) {
+					number, flag := &values[0], &flags[0]
+					if firstNil { number = nil }
+					if secondNil { flag = nil }
+					return number, flag
+				}
+				got := selectIndexed(ready, func(input <-chan int, values *[2]int, flags *[2]bool, note func(int)) int {
+					number, flag := arguments(values, flags)
+					return g.Indirect(input, number, flag, note)
+				})
+				want := selectIndexed(ready, func(input <-chan int, values *[2]int, flags *[2]bool, note func(int)) int {
+					number, flag := arguments(values, flags)
+					return r.Indirect(input, number, flag, note)
+				})
+				if !reflect.DeepEqual(got, want) {
+					t.Errorf("Indirect(ready %t, nil targets %t and %t) = %+v, want %+v", ready, firstNil, secondNil, got, want)
 				}
 			}
 		}

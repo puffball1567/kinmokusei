@@ -175,9 +175,10 @@ panics. The [equality runtime comparison](../internal/compiler/upstream_go_equal
 checks 193 cases covering dynamic type identity, typed nil, non-comparable
 interface payloads, and early termination of array and record comparisons.
 The [assignment and defer runtime comparison](../internal/compiler/upstream_go_assignment_defer_runtime_test.go)
-checks 48 cases covering repeated and discarded targets, producer panics before
+checks 112 cases covering repeated and discarded targets, producer panics before
 writes, deferred call registration and unwinding through `finally`, and selected
-receive assignments where a nil map write panics after the preceding write.
+receive assignments. It compares operand evaluation, earlier writes, and panic
+timing for invalid slice and array indexes, nil pointers, and nil map writes.
 The v0.5 [compatibility audit](language-remaining-work.md#go-compatibility-areas)
 tracks other Go contracts that still need equivalent proof.
 

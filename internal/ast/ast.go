@@ -1223,6 +1223,8 @@ func (*OptionalReceiverExpr) GetSpan() source.Span { return source.Span{} }
 type IndexExpr struct {
 	NonNullRead             *TypeRef // Validate a source reference when this value is read.
 	FixedArrayStorage       bool     // Preserve addressable array storage rather than copying it.
+	MixedArrayStorage       bool     // The type set contains fixed arrays and reference-backed sequences.
+	IndexNeedsIntContext    bool     // A runtime shift uses the implicit int index context.
 	MapIndex                bool     // Preserve map key context while capturing assignment targets.
 	NativeContractArguments []NativeContract
 	// TypeArguments retains a possible explicit instantiation. For ambiguous
