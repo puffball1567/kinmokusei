@@ -38,7 +38,7 @@ alias Alias = Meter;
 				{"pointer method expression takes a pointer", `var _ func(*Meter, int) = (*Meter).Add`, `const add: (m: *Meter, n: int) => void = (*Meter).Add;`, "", ""},
 				{"pointer method expression rejects a value receiver", `_ = Meter.Add // want-error`, `_ = Meter.Add; // want-error`, "needs pointer receiver", "no instance method"},
 				{"alias preserves explicit pointer method", `var _ func(*Alias, int) = (*Alias).Add`, `const add: (m: *Alias, n: int) => void = (*Alias).Add;`, "", ""},
-				{"field is not a method expression", `_ = Meter.Value // want-error`, `_ = Meter.Value; // want-error`, "has no method", "no instance method"},
+				{"field is not a method expression", `_ = Meter.Value // want-error`, `_ = Meter.Value; // want-error`, "has no method Value\noperand for field selector Value must be value of type Meter", "no instance method"},
 				{"method value implicitly addresses a local", `m := fresh(); var _ func(int) = m.Add`, `let m = fresh(); const add: (n: int) => void = m.Add;`, "", ""},
 				{"value method may bind to temporary", `var _ func() int = fresh().Read`, `const read: () => int = fresh().Read;`, "", ""},
 				{"pointer method may bind to pointer call result", `var _ func(int) = pointed().Add`, `const add: (n: int) => void = pointed().Add;`, "", ""},

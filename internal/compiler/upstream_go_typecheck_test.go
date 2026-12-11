@@ -7,6 +7,7 @@ import (
 	gotypes "go/types"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -14,7 +15,8 @@ import (
 
 type upstreamGoTypeCase struct {
 	name, goBody, kmBody string
-	goError, kmError     string
+	// Go diagnostic wording can vary by toolchain. Separate alternatives with a newline.
+	goError, kmError string
 }
 
 type upstreamGoTypeGroup struct {
@@ -66,7 +68,12 @@ func checkUpstreamGoTypeCase(t *testing.T, goSource, kmSource, goError, kmError 
 	} else {
 		line := markedUpstreamErrorLine(t, goSource)
 		prefix := "baseline.go:" + strconv.Itoa(line) + ":"
-		if len(goMessages) != 1 || !strings.HasPrefix(goMessages[0], prefix) || !strings.Contains(goMessages[0], goError) {
+		if len(goMessages) != 1 || !strings.HasPrefix(goMessages[0], prefix) {
+			t.Fatalf("Go errors = %v, want %q on line %d", goMessages, goError, line)
+		}
+		if !slices.ContainsFunc(strings.Split(goError, "\n"), func(want string) bool {
+			return strings.Contains(goMessages[0], want)
+		}) {
 			t.Fatalf("Go errors = %v, want %q on line %d", goMessages, goError, line)
 		}
 	}
