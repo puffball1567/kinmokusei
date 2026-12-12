@@ -136,7 +136,7 @@ arguments or a concrete function annotation:
 
 <<< ../snippets-invalid/contextual-function-values.km{ts}
 
-Development builds can pass an imported Go generic function, such as
+**Since v0.4.16.** You can pass an imported Go generic function, such as
 `cmp.Compare`, directly to a non-generic call whose callback signature uses a
 private Go type. The receiving call supplies the signature and Go infers the
 private type. This also works in `defer` and `go` Task expressions. The callee

@@ -107,6 +107,10 @@ cannot. Nullable flow and constructor initialization are checked conservatively,
 and structured tasks require explicit consumption. A JSON API using direct
 `net/http` and `encoding/json` interop already compiles and runs.
 
+v0.4.16 adds WebAssembly builds, pointer allocation with `new`, and inference
+for generic callbacks that use private Go types. It also fixes write ordering
+in `select` receive assignments. [v0.4.16 release summary](website/project/releases.md#v0416-highlights)
+
 v0.4.15 adds generic method values and expressions, expands generic byte-slice
 operations and array views, and supports libraries that keep local Go
 replacements for development. [v0.4.15 release summary](website/project/releases.md#v0415-highlights)

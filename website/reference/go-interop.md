@@ -44,7 +44,7 @@ source import aliases never rewrite Go package paths.
 | Constraints | Implemented when reachable/representable | Checked using Go type information |
 | `unsafe.Pointer` in public shape | Requires policy | `[go.interop].unsafe = "allow"` |
 
-Development builds can infer private Go arguments when an imported generic
+**Since v0.4.16.** Kinmokusei can infer private Go arguments when an imported generic
 Go function or a top-level generic Kinmokusei function is passed directly
 to a non-generic call. The callback signature must determine the same
 instantiation in Kinmokusei and Go. Kinmokusei functions also require fixed

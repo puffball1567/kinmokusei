@@ -77,7 +77,7 @@ identifiers are rejected. Build identifiers may contain leading zeros.
 
 Omitted GOOS/GOARCH resolve to compiler-host values, not ambient process overrides. Cross-target `auto` CGO becomes disabled. The lock controls package loading, checking, building, and cross-run rejection.
 
-For a browser WebAssembly application, set the target in the project manifest:
+**Since v0.4.16.** To build a WebAssembly application for the browser, set the target in the project manifest.
 
 ```toml
 [target]
