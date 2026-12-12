@@ -90,7 +90,11 @@ func generateSelectReceiveAssignment(clause *ast.SelectCase, receive goast.Expr)
 			writes = append(writes, &goast.ExprStmt{X: propertyCall(receiver, propertyAccessorName(property, true), value)})
 			continue
 		}
-		target, captures, err := captureSelectReceiveTarget(source, i, preflight)
+		var fieldPath []string
+		if i < len(clause.FieldPointerPaths) {
+			fieldPath = clause.FieldPointerPaths[i]
+		}
+		target, captures, err := captureSelectReceiveTarget(source, i, preflight, fieldPath)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -103,7 +107,7 @@ func generateSelectReceiveAssignment(clause *ast.SelectCase, receive goast.Expr)
 	return &goast.AssignStmt{Lhs: bindings, Tok: token.DEFINE, Rhs: []goast.Expr{receive}}, append(append(prepare, validate...), writes...), nil
 }
 
-func captureSelectReceiveTarget(source ast.Expression, slot int, preflight bool) (goast.Expr, []goast.Stmt, error) {
+func captureSelectReceiveTarget(source ast.Expression, slot int, preflight bool, fieldPath []string) (goast.Expr, []goast.Stmt, error) {
 	var prepare []goast.Stmt
 	capture := func(kind string, expression goast.Expr) *goast.Ident {
 		name := goast.NewIdent(fmt.Sprintf("__kinmokuseiSelect%s%d", kind, slot))
@@ -151,6 +155,10 @@ func captureSelectReceiveTarget(source ast.Expression, slot int, preflight bool)
 	if pointer, ok := target.(*goast.StarExpr); ok && !preflight {
 		saved := capture("Pointer", pointer.X)
 		return &goast.StarExpr{X: saved}, prepare, nil
+	}
+	if field, ok := target.(*goast.SelectorExpr); ok && !preflight && fieldPath != nil {
+		field.X = capture("Receiver", embeddedReceiver(field.X, fieldPath))
+		return field, prepare, nil
 	}
 	// Setters and checked source storage retain their target-address preflight.
 	// Mixed sequence types can denote array storage or a copied slice/pointer
