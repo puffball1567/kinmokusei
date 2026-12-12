@@ -36,6 +36,17 @@ with independent runtime comparisons and documented deliberate language
 differences. Statement coverage and package import counts are not measures of
 complete language compatibility. OOP improvements continue during v0.4.x.
 
+## v0.4.17 highlights
+
+Declare a WebAssembly host function in a `.km` file with `//go:wasmimport`
+and a top-level function signature. Use `export` to share the binding with
+other Kinmokusei modules. The compiler checks the target and numeric
+signature before emitting Go.
+[Host declarations and JavaScript setup](../reference/go-interop#webassembly-host-functions)
+
+On supported Linux and macOS installations, run
+`keika update --version v0.4.17`. Install the matching VSIX separately.
+
 ## v0.4.16 highlights
 
 - Build a browser module with `keika build -o app.wasm` after locking a
