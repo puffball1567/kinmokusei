@@ -468,7 +468,8 @@ func CheckFilesWithOverlayInProject(paths []string, overlay map[string]string, p
 	if len(loader.diagnostics) == 0 {
 		allowed := loader.linkModules(ordered)
 		if len(loader.diagnostics) == 0 {
-			loader.diagnostics = append(loader.diagnostics, sema.CheckScopedWithGoImporterAndPolicy(loader.merged, allowed, goImporter, sema.GoInteropPolicy{AllowUnsafe: allowUnsafeGo, Sizes: sizes})...)
+			policy := sema.GoInteropPolicy{AllowUnsafe: allowUnsafeGo, Sizes: sizes, GOARCH: goarch}
+			loader.diagnostics = append(loader.diagnostics, sema.CheckScopedWithGoImporterAndPolicy(loader.merged, allowed, goImporter, policy)...)
 			result := Result{Program: loader.merged, Diagnostics: loader.diagnostics, goImporter: goImporter, goSizes: sizes, sourceInputs: loader.sourceInputs}
 			if err := result.checkInstantiationCycles(); err != nil {
 				return Result{}, err

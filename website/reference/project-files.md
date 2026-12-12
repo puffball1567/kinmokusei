@@ -90,7 +90,8 @@ Refresh the lock with `keika deps lock` after changing the target. Run
 `keika build -o app.wasm` to produce the module and its `app.wasm-licenses`
 directory. Use the `wasm_exec.js` that matches the Go toolchain used for the
 build. The browser host also supplies the imports declared by any
-`//go:wasmimport` directives in Go dependencies.
+`//go:wasmimport` directives in Go dependencies. Development builds also
+accept [host function declarations in Kinmokusei](./go-interop#webassembly-host-functions).
 
 ## `[go.interop]`
 
