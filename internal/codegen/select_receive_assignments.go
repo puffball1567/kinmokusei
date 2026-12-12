@@ -20,7 +20,7 @@ func generateSelectReceiveAssignment(clause *ast.SelectCase, receive goast.Expr)
 		if member, ok := target.(*ast.MemberExpr); ok && member.Property {
 			preflight = true
 		}
-		if _, ok := target.(*ast.IdentifierExpr); !ok && len(clause.Targets) != 1 {
+		if _, ok := target.(*ast.IdentifierExpr); !ok && (len(clause.Targets) != 1 || selectIndexArrayRow(target) != nil) {
 			plainTargets = false
 		}
 		if i < len(clause.Upcasts) && clause.Upcasts[i] != nil {
@@ -94,11 +94,15 @@ func generateSelectReceiveAssignment(clause *ast.SelectCase, receive goast.Expr)
 		if i < len(clause.FieldPointerPaths) {
 			fieldPath = clause.FieldPointerPaths[i]
 		}
-		target, captures, err := captureSelectReceiveTarget(source, i, preflight, fieldPath)
+		capture := func(kind string, expression goast.Expr) *goast.Ident {
+			name := goast.NewIdent(fmt.Sprintf("__kinmokuseiSelect%s%d_%d", kind, i, len(prepare)))
+			prepare = append(prepare, &goast.AssignStmt{Lhs: []goast.Expr{name}, Tok: token.DEFINE, Rhs: []goast.Expr{expression}})
+			return name
+		}
+		target, err := captureSelectReceiveTarget(source, preflight, fieldPath, capture)
 		if err != nil {
 			return nil, nil, err
 		}
-		prepare = append(prepare, captures...)
 		writes = append(writes, &goast.AssignStmt{Lhs: []goast.Expr{target}, Tok: token.ASSIGN, Rhs: []goast.Expr{value}})
 	}
 	if !used {
@@ -107,30 +111,15 @@ func generateSelectReceiveAssignment(clause *ast.SelectCase, receive goast.Expr)
 	return &goast.AssignStmt{Lhs: bindings, Tok: token.DEFINE, Rhs: []goast.Expr{receive}}, append(append(prepare, validate...), writes...), nil
 }
 
-func captureSelectReceiveTarget(source ast.Expression, slot int, preflight bool, fieldPath []string) (goast.Expr, []goast.Stmt, error) {
-	var prepare []goast.Stmt
-	capture := func(kind string, expression goast.Expr) *goast.Ident {
-		name := goast.NewIdent(fmt.Sprintf("__kinmokuseiSelect%s%d", kind, slot))
-		prepare = append(prepare, &goast.AssignStmt{Lhs: []goast.Expr{name}, Tok: token.DEFINE, Rhs: []goast.Expr{expression}})
-		return name
-	}
+func captureSelectReceiveTarget(source ast.Expression, preflight bool, fieldPath []string, capture func(string, goast.Expr) *goast.Ident) (goast.Expr, error) {
 	if index, ok := source.(*ast.IndexExpr); ok && (index.MapIndex || !preflight && !index.MixedArrayStorage) {
-		base, err := generateExpression(index.Object)
+		base, err := captureSelectIndexBase(index, capture)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		offset, err := generateExpression(index.Index)
 		if err != nil {
-			return nil, nil, err
-		}
-		if index.FixedArrayStorage {
-			address := goast.Expr(&goast.UnaryExpr{Op: token.AND, X: base})
-			if dereference, ok := base.(*goast.StarExpr); ok {
-				address = dereference.X
-			}
-			base = &goast.StarExpr{X: capture("Base", address)}
-		} else {
-			base = capture("Base", base)
+			return nil, err
 		}
 		if index.MapIndex {
 			// Keep the map's key context, including for untyped constants.
@@ -143,26 +132,57 @@ func captureSelectReceiveTarget(source ast.Expression, slot int, preflight bool,
 		}
 		// The write, rather than taking an element address, performs the final
 		// bounds or nil-map check. An earlier Go assignment may already be visible.
-		return &goast.IndexExpr{X: base, Index: offset}, prepare, nil
+		return &goast.IndexExpr{X: base, Index: offset}, nil
 	}
 	target, err := generateExpression(source)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	if _, ok := source.(*ast.IdentifierExpr); ok {
-		return target, nil, nil
+		return target, nil
 	}
 	if pointer, ok := target.(*goast.StarExpr); ok && !preflight {
 		saved := capture("Pointer", pointer.X)
-		return &goast.StarExpr{X: saved}, prepare, nil
+		return &goast.StarExpr{X: saved}, nil
 	}
 	if field, ok := target.(*goast.SelectorExpr); ok && !preflight && fieldPath != nil {
 		field.X = capture("Receiver", embeddedReceiver(field.X, fieldPath))
-		return field, prepare, nil
+		return field, nil
 	}
 	// Setters and checked source storage retain their target-address preflight.
 	// Mixed sequence types can denote array storage or a copied slice/pointer
 	// descriptor, so preserve their storage identity by taking the address.
 	pointer := capture("Target", &goast.UnaryExpr{Op: token.AND, X: target})
-	return &goast.StarExpr{X: pointer}, prepare, nil
+	return &goast.StarExpr{X: pointer}, nil
+}
+
+func captureSelectIndexBase(index *ast.IndexExpr, capture func(string, goast.Expr) *goast.Ident) (goast.Expr, error) {
+	if row := selectIndexArrayRow(index); row != nil {
+		// An addressable array row is part of the write destination. Capture its
+		// operands without taking the row's address and checking its bounds yet.
+		return captureSelectReceiveTarget(row, false, nil, capture)
+	}
+	base, err := generateExpression(index.Object)
+	if err != nil {
+		return nil, err
+	}
+	if !index.FixedArrayStorage {
+		return capture("Base", base), nil
+	}
+	address := goast.Expr(&goast.UnaryExpr{Op: token.AND, X: base})
+	if dereference, ok := base.(*goast.StarExpr); ok {
+		address = dereference.X
+	}
+	return &goast.StarExpr{X: capture("Base", address)}, nil
+}
+
+func selectIndexArrayRow(target ast.Expression) *ast.IndexExpr {
+	index, ok := target.(*ast.IndexExpr)
+	if !ok || !index.FixedArrayStorage {
+		return nil
+	}
+	if row, ok := index.Object.(*ast.IndexExpr); ok && row.Addressable && row.NonNullRead == nil {
+		return row
+	}
+	return nil
 }
