@@ -703,6 +703,10 @@ type SelectCase struct {
 	Value            Expression
 	Body             *BlockStmt
 	Span             source.Span
+
+	// FieldPointerPaths records each selected field's last implicit pointer.
+	// An empty non-nil path denotes the receiver itself.
+	FieldPointerPaths [][]string
 }
 
 func (c *SelectCase) GetSpan() source.Span { return c.Span }

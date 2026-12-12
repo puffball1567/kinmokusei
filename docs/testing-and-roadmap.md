@@ -179,6 +179,9 @@ checks 112 cases covering repeated and discarded targets, producer panics before
 writes, deferred call registration and unwinding through `finally`, and selected
 receive assignments. It compares operand evaluation, earlier writes, and panic
 timing for invalid slice and array indexes, nil pointers, and nil map writes.
+The [selected field write comparison](../internal/compiler/select_receive_fields_test.go)
+checks 60 cases covering direct and promoted fields, native and imported
+structs, pointer capture, and panic timing for nil outer or embedded pointers.
 The v0.5 [compatibility audit](language-remaining-work.md#go-compatibility-areas)
 tracks other Go contracts that still need equivalent proof.
 
