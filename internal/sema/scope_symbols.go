@@ -34,6 +34,7 @@ func (c *Checker) declareTopLevel(program *ast.Program) {
 			}
 		case *ast.FunctionDecl:
 			name = decl.Name
+			decl.InferredCallbacks = nil
 			typeParameters, typeParameterScope := c.declareFunctionTypeParameters(decl)
 			c.functionTypeParameters[decl] = typeParameterScope
 			c.pushTypeParameterScope(typeParameterScope)
@@ -54,7 +55,7 @@ func (c *Checker) declareTopLevel(program *ast.Program) {
 					parameters: params, typeParameters: typeParameters, typeParameterScope: typeParameterScope,
 					borrowsArguments: decl.BorrowsArguments,
 					variadic:         hasVariadicParameter(decl.Parameters),
-					result:           result, span: decl.Span, declarationSpan: decl.NameSpan,
+					result:           result, span: decl.Span, declarationSpan: decl.NameSpan, declaration: decl,
 				}
 			}
 			c.popTypeParameterScope()

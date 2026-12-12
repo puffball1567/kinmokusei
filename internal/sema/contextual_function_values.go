@@ -10,7 +10,7 @@ import (
 // A function-typed destination supplies equations for a generic function's
 // parameters AND results. Only its own parameters are inference variables;
 // captured caller parameters and source text/nullability contracts remain fixed.
-func (c *Checker) checkContextualFunctionValue(slot *ast.Expression, expected Type) (Type, bool) {
+func (c *Checker) checkContextualFunctionValue(slot *ast.Expression, expected Type, allowGoInference bool) (Type, bool) {
 	context := c.arrowContext(expected)
 	if context.Kind != Function || context.Generic || context.Result == nil {
 		return Type{}, false
@@ -21,7 +21,7 @@ func (c *Checker) checkContextualFunctionValue(slot *ast.Expression, expected Ty
 	case *ast.IdentifierExpr, *ast.MemberExpr:
 		operand = expression
 	case *ast.IndexExpr:
-		if len(expression.TypeArguments) == 0 && len(expression.ResolvedTypeArguments) == 0 {
+		if len(expression.TypeArguments) == 0 && len(expression.ResolvedTypeArguments) == 0 && !expression.InferGoTypeArguments {
 			return Type{}, false
 		}
 		switch expression.Object.(type) {
@@ -44,6 +44,8 @@ func (c *Checker) checkContextualFunctionValue(slot *ast.Expression, expected Ty
 		*slot = instantiation
 	}
 	instantiation.ResolvedTypeArguments = nil
+	instantiation.InferGoTypeArguments = false
+	instantiation.InferredNativeCallback = 0
 	parameters := callable.TypeParameters
 	inference := callable
 	if len(parameters) == 0 {
@@ -72,17 +74,28 @@ func (c *Checker) checkContextualFunctionValue(slot *ast.Expression, expected Ty
 		return invalid, true
 	}
 	c.inferNativeConstraintArguments(parameters, bindings)
-	refs := make([]ast.TypeRef, len(parameters))
+	unnameable := false
+	arguments := make([]Type, len(parameters))
 	for i, parameter := range parameters {
 		argument := bindings[parameter.GoType]
 		if argument.Kind == Invalid {
 			c.report(instantiation.Span, fmt.Sprintf("cannot infer type argument %s for generic function value; provide explicit type arguments", parameter.Name))
 			return invalid, true
 		}
-		if !typeNameableForEmission(argument) {
-			c.report(instantiation.Span, "inferred generic function type argument contains a private Go type; use an explicit public function type or wrapper")
-			return invalid, true
+		unnameable = unnameable || !typeNameableForEmission(argument)
+		arguments[i] = argument
+	}
+	if unnameable {
+		if allowGoInference {
+			if actual, ok := c.inferPrivateFunctionValue(instantiation, callable, expected, arguments, bindings); ok {
+				return actual, true
+			}
 		}
+		c.report(instantiation.Span, "inferred generic function type argument contains a private Go type; use an explicit public function type or wrapper")
+		return invalid, true
+	}
+	refs := make([]ast.TypeRef, len(arguments))
+	for i, argument := range arguments {
 		c.prepareGoTypeForEmission(&argument, instantiation.Span)
 		refs[i] = typeRefFromType(argument, instantiation.Span)
 	}

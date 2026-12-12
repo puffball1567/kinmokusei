@@ -136,10 +136,16 @@ arguments or a concrete function annotation:
 
 <<< ../snippets-invalid/contextual-function-values.km{ts}
 
-Inferred arguments must be nameable in generated Go. An API exposing a private
-Go type needs a public function-type context or wrapper rather than an inferred
-private type argument. Mutually dependent generic callbacks without a concrete
-context are rejected.
+**Since v0.4.16.** You can pass an imported Go generic function, such as
+`cmp.Compare`, directly to a non-generic call whose callback signature uses a
+private Go type. The receiving call supplies the signature and Go infers the
+private type. This also works in `defer` and `go` Task expressions. The callee
+and ordinary arguments are evaluated at defer registration or Task launch.
+Top-level Kinmokusei generic functions also work here when the source
+type arguments have fixed contracts that the compiler can preserve.
+Storing the callback separately needs a public function-type context or
+wrapper. Mutually dependent generic callbacks without a concrete context
+are rejected.
 
 Ordinary `values[index]` remains indexing when `values` is a collection, even if
 it shadows a generic function. Constraints are checked when the function is

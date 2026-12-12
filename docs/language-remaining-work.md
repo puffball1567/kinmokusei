@@ -1,7 +1,7 @@
 # Remaining language work: Go compatibility and OOP
 
 This is an implementation audit, not a claim of full Go compatibility. The
-111 runtime contract groups cover accepted features only. The baseline output
+112 runtime contract groups cover accepted features only. The baseline output
 remains compatible with Go 1.23; later Go syntax cannot be assumed available.
 The [Go language specification](https://go.dev/ref/spec) is the reference for
 Go semantics, while [OOP design](oop-design.md) defines deliberate extensions.
@@ -51,12 +51,12 @@ implemented for native and Go types, preserving constraints and lexical
 shadowing. v0.4.13 builds add class instance method expressions with an
 explicit receiver, including inherited and virtual methods, generic class
 applications, aliases, visibility and invocation checks. Methods with their
-own type parameters remain follow-up work.
+own type parameters now also support bound and explicit-receiver values.
 
 v0.5 marks completion of the [audited Go language compatibility work](#go-compatibility-areas).
 Close or explicitly classify each Go contract, test accepted behavior against
 independent Go programs, and document deliberate source-language differences.
-The 111 runtime contract groups measure the already implemented surface.
+The 112 runtime contract groups measure the already implemented surface.
 OOP work continues alongside Go compatibility.
 
 ## Go compatibility areas
@@ -80,7 +80,7 @@ explicitly before closing a row for v0.5.
 |---|---|---|---|---|---|
 | 1 | Named results and bare returns | Verified | v0.4.13 supports zero-safe named results in functions, methods and block arrows, with bare returns, defer and try/finally. | Named results follow the source zero-value safety rules. | [Named results](../internal/compiler/named_results_test.go) |
 | 2 | Struct embedding and member promotion | Verified | v0.4.13 supports embedding source structs and distinct types, Go structs and named runtime interfaces, and eligible pointers. Development builds add imported named non-struct types such as `time.Duration`, pointer aliases and named source interfaces. Embedding a source interface declares conformance when the promoted method set still matches. | Source interface fields require initialization. Source property selectors use the embedded field or an interface-typed receiver. | [Source structs](../internal/compiler/struct_embedding_test.go), [Imported Go types](../internal/compiler/imported_struct_embedding_test.go), [Go interfaces](../internal/compiler/go_interface_embedding_test.go), [Source interfaces](../internal/compiler/source_interface_embedding_test.go) |
-| 3 | Instantiated generic function values | Partial | Full explicit type arguments since v0.4.7. Since v0.4.12, contextual inference and partial argument lists work for source and Go functions, including callbacks, assignments, returns and typed aggregates. | **Unimplemented** — inferred function values that need an unnameable Go type. **Source rule** — require an explicit type when a callback cycle supplies insufficient inference information. Generic method values are tracked in #4. | [Function values and private-type diagnostics](../internal/compiler/contextual_function_values_test.go), [Inference diagnostics](../internal/sema/contextual_function_values_test.go) |
+| 3 | Instantiated generic function values | Partial | Full explicit type arguments since v0.4.7. Since v0.4.12, contextual inference and partial argument lists work for source and Go functions, including callbacks, assignments, returns and typed aggregates. Since v0.4.16, Kinmokusei infers private types from the receiving signature for imported Go and top-level Kinmokusei generic callbacks with fixed contracts, including defer and Task capture. | **Unimplemented** — private-type inference for method callbacks, callbacks with enclosing runtime type contracts, and contexts that need to name or store the inferred function separately. **Source rule** — require an explicit type when a callback cycle supplies insufficient inference information. Generic method values are tracked in #4. | [Function values and private-type diagnostics](../internal/compiler/contextual_function_values_test.go), [Inference diagnostics](../internal/sema/contextual_function_values_test.go) |
 | 4 | Generic receiver method expressions | Verified | Explicitly instantiated receiver types and aliases work for source structs, interfaces and defined types, and imported Go types. v0.4.13 adds class expressions, including inherited and virtual methods. Native methods with their own type parameters support bound and explicit-receiver forms. Method types can be supplied explicitly or inferred from a function annotation or direct call. | The receiver's type arguments are explicit. Method visibility and value or pointer method sets apply. | [Bound generic methods](../internal/compiler/bound_generic_methods_test.go), [Go receivers](../internal/compiler/go_method_expressions_test.go), [Source receivers](../internal/compiler/native_method_expressions_test.go), [Class receivers](../internal/compiler/class_method_expressions_test.go) |
 | 5 | Enum method expressions | Verified | Since v0.4.7, value, pointer and alias method sets support explicit receivers and callbacks, with enum constant precedence, nil behavior and linked visibility. | Enum constants retain their source namespace. | [Enum receiver comparisons](../internal/compiler/native_method_expressions_test.go) |
 | 6 | Named source interface constraints | Verified | Direct bounds since v0.4.7. v0.4.13 also composes named source interfaces with type sets, `comparable` and compatible Go method interfaces, preserving source method/property contracts and dependent inference. | Substitution-dependent intersections are tracked in #8. | [Source interface composition](../internal/compiler/source_constraint_composition_test.go) |
@@ -634,6 +634,15 @@ compared with independent Go in `collection_make_test.go`. Different underlying
 slice/map types and conflicting channel directions remain source errors.
 Constructor nonempty-range proofs distinguish slice lengths from map hints
 and channel capacities. Existing element-oriented allocation helpers remain.
+
+Since v0.4.16, Kinmokusei lowers `new<T>()` and `new[T]()` to Go `new(T)`. Source
+structs, aliases, fixed arrays, Go types, and zero-safe generic bounds preserve
+their pointee types. The allocation checks the source zero-value contract in
+the same way as named results. An initializer in `new(value)` or
+`new<T>(value)` supplies a value for the new storage, with type inference
+or an explicitly checked target. The compiler emits Go 1.23-compatible code
+for the value-copy operation introduced by Go 1.26's `new(expression)`.
+See the [independent Go comparison](../internal/compiler/new_value_test.go).
 
 After v0.4.1, `closeGoChannel` accepts send-capable channel type parameters,
 including mixed element types, named channels, source/imported constraints and

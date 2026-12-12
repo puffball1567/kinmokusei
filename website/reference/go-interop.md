@@ -44,6 +44,15 @@ source import aliases never rewrite Go package paths.
 | Constraints | Implemented when reachable/representable | Checked using Go type information |
 | `unsafe.Pointer` in public shape | Requires policy | `[go.interop].unsafe = "allow"` |
 
+**Since v0.4.16.** Kinmokusei can infer private Go arguments when an imported generic
+Go function or a top-level generic Kinmokusei function is passed directly
+to a non-generic call. The callback signature must determine the same
+instantiation in Kinmokusei and Go. Kinmokusei functions also require fixed
+source type contracts. The caller may supply an explicit prefix of type
+arguments and let the receiving call infer the remaining types. In
+`defer` and `go` Task expressions, the callback remains in that call's type
+context while the callee and ordinary arguments are captured.
+
 When a public Go bound uses `comparable` to filter array or struct types,
 declare the element type parameters before the bound that depends on them.
 For example, with `Pair<E>` combining `~[2]E` and `comparable`, write

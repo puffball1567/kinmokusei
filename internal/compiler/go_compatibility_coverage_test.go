@@ -127,9 +127,11 @@ var implementedGoCompatibilityContracts = []string{
 	"native struct values and pointers in Go generic calls with method constraints, concrete identity, dependent type inference, type terms, comparable, and package-private promoted methods",
 	"embedded native distinct types with nominal field identity, aliases, value and pointer methods, generic receiver contracts, underlying struct fields, and nested promotion",
 	"checked regular expressions and match expressions with capture groups, replacement, single evaluation, arm guards, record and sequence destructuring, shallow rest copies, checked type patterns, literal, slice length, record and array product, nullable, enum coverage in direct and nested patterns, Result coverage and returns, and linked bindings",
+	"zero-value and initialized allocation with distinct pointers, evaluation order, copy and aliasing, fixed arrays, native and imported struct fields, nullable and raw Go references, linked types, and generic functions and methods",
 }
 
 var differentialGoCompatibilityScenarios = map[string][]string{
+	"new-value.test":                      {implementedGoCompatibilityContracts[111]},
 	"regex-match.test":                    {implementedGoCompatibilityContracts[110]},
 	"enum-match.test":                     {implementedGoCompatibilityContracts[72], implementedGoCompatibilityContracts[110]},
 	"result-match.test":                   {implementedGoCompatibilityContracts[16], implementedGoCompatibilityContracts[110]},
@@ -293,7 +295,16 @@ var differentialGoCompatibilityScenarios = map[string][]string{
 	"class-method-expressions.test":       {implementedGoCompatibilityContracts[2], implementedGoCompatibilityContracts[14], implementedGoCompatibilityContracts[16], implementedGoCompatibilityContracts[23], implementedGoCompatibilityContracts[47]},
 	"generic-function-values.test":        {implementedGoCompatibilityContracts[23], implementedGoCompatibilityContracts[25], implementedGoCompatibilityContracts[47]},
 	"contextual-functions.test":           {implementedGoCompatibilityContracts[23], implementedGoCompatibilityContracts[25], implementedGoCompatibilityContracts[47]},
+	"contextual-go-private.test":          {implementedGoCompatibilityContracts[19], implementedGoCompatibilityContracts[23], implementedGoCompatibilityContracts[25], implementedGoCompatibilityContracts[53], implementedGoCompatibilityContracts[82]},
 	"upstream-go-generics.test":           {implementedGoCompatibilityContracts[59], implementedGoCompatibilityContracts[65], implementedGoCompatibilityContracts[90]},
+	"upstream-go-builtins.test":           {implementedGoCompatibilityContracts[5], implementedGoCompatibilityContracts[6], implementedGoCompatibilityContracts[8], implementedGoCompatibilityContracts[12]},
+	"upstream-go-storage.test":            {implementedGoCompatibilityContracts[8], implementedGoCompatibilityContracts[9], implementedGoCompatibilityContracts[68]},
+	"upstream-go-select.test":             {implementedGoCompatibilityContracts[20], implementedGoCompatibilityContracts[21]},
+	"upstream-go-receivers.test":          {implementedGoCompatibilityContracts[19], implementedGoCompatibilityContracts[47], implementedGoCompatibilityContracts[104]},
+	"upstream-go-equality.test":           {implementedGoCompatibilityContracts[8], implementedGoCompatibilityContracts[24], implementedGoCompatibilityContracts[46]},
+	"upstream-go-control.test":            {implementedGoCompatibilityContracts[19], implementedGoCompatibilityContracts[21], implementedGoCompatibilityContracts[29]},
+	"select-receive-fields.test":          {implementedGoCompatibilityContracts[21], implementedGoCompatibilityContracts[46], implementedGoCompatibilityContracts[104]},
+	"select-receive-nested-indexes.test":  {implementedGoCompatibilityContracts[8], implementedGoCompatibilityContracts[21]},
 	"struct-constraints.test":             {implementedGoCompatibilityContracts[14], implementedGoCompatibilityContracts[25], implementedGoCompatibilityContracts[26], implementedGoCompatibilityContracts[47]},
 	"recursive-comparable-bounds.test":    {implementedGoCompatibilityContracts[47]},
 	"source-interface-constraints.test":   {implementedGoCompatibilityContracts[23], implementedGoCompatibilityContracts[47], implementedGoCompatibilityContracts[64], implementedGoCompatibilityContracts[72]},

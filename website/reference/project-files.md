@@ -77,6 +77,21 @@ identifiers are rejected. Build identifiers may contain leading zeros.
 
 Omitted GOOS/GOARCH resolve to compiler-host values, not ambient process overrides. Cross-target `auto` CGO becomes disabled. The lock controls package loading, checking, building, and cross-run rejection.
 
+**Since v0.4.16.** To build a WebAssembly application for the browser, set the target in the project manifest.
+
+```toml
+[target]
+goos = "js"
+goarch = "wasm"
+cgo = "disabled"
+```
+
+Refresh the lock with `keika deps lock` after changing the target. Run
+`keika build -o app.wasm` to produce the module and its `app.wasm-licenses`
+directory. Use the `wasm_exec.js` that matches the Go toolchain used for the
+build. The browser host also supplies the imports declared by any
+`//go:wasmimport` directives in Go dependencies.
+
 ## `[go.interop]`
 
 `unsafe` is `deny` by default and may be set to `allow` project-wide. Allowing it permits use of supported unsafe boundary shapes; it does not add memory-safety guarantees.
@@ -152,6 +167,9 @@ In a library, `[target].goos`/`goarch` constrain the consumer to the written
 target; omitted values impose no corresponding source-package requirement.
 `cgo = "enabled"` requires CGO, and every declared tag must be active. These
 requirements are validated, not merged into or enabled on the consumer's target.
+A library whose Go dependency provides both a native cgo implementation and
+a `js/wasm` implementation can leave `cgo` unset or set it to `"auto"`.
+Go build constraints then select the implementation for the consumer's target.
 Only the consuming project supplies local overrides. Since v0.4.15,
 the library's `[go.replacements]` entries are ignored during dependency
 resolution, and its `[go.dependencies]` still contribute version requirements.

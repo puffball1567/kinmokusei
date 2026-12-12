@@ -15,6 +15,7 @@ func (c *Checker) checkMixedSequenceIndex(expr *ast.IndexExpr, object, index Typ
 	var element Type
 	length := int64(-1)
 	writable := true
+	arrayTerms := 0
 	for i, term := range terms {
 		shape := c.constraintArgumentShape(term)
 		var next Type
@@ -28,6 +29,9 @@ func (c *Checker) checkMixedSequenceIndex(expr *ast.IndexExpr, object, index Typ
 			}
 			next = *shape.Element
 		case FixedArray, GoPointer:
+			if shape.Kind == FixedArray {
+				arrayTerms++
+			}
 			if shape.Kind == GoPointer && shape.Element != nil {
 				array = c.constraintArgumentShape(*shape.Element)
 			}
@@ -61,6 +65,8 @@ func (c *Checker) checkMixedSequenceIndex(expr *ast.IndexExpr, object, index Typ
 		return Type{}, false
 	}
 	c.checkSequenceIndex(expr.Index, index, length, "array")
+	expr.FixedArrayStorage = writable && arrayTerms == len(terms)
+	expr.MixedArrayStorage = arrayTerms > 0 && arrayTerms < len(terms)
 	expr.Addressable, expr.Assignable = writable, writable
 	return c.checkedIndexResult(expr, element, checked, false), true
 }

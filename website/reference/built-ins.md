@@ -158,6 +158,32 @@ Named Go ordered types, compatible untyped constants, NaN, signed zero, and left
 
 ## Allocation
 
+**Since v0.4.16.** Kinmokusei supports `new<T>()` and `new[T]()`. Both return a pointer
+to a new zero value of type `T`, using Go's `new(T)`.
+
+```ts
+const count = new<int>();
+*count = 42;
+```
+
+A source type must allow its zero value. This check covers fields of records,
+fixed-array elements, and every alternative of a generic bound. Nullable
+source types and raw Go references can start with a nil value. Use
+`new Class(...)` to run a class constructor.
+
+To start with a value, use `new(value)` or specify the pointee type with
+`new<T>(value)` or `new[T](value)`.
+
+```ts
+const score = new(42);           // *int
+const small = new<byte>(42);    // *byte
+```
+
+The initializer runs once and is copied into fresh storage using the type's
+ordinary assignment semantics. A copied class reference still refers to the
+same instance. Use an explicit type for untyped `nil` or `null` initializers.
+The generated program can be built with Go 1.23.
+
 Since v0.4.4, `make[T](...)` allocates a complete collection type, preserving
 named types and generic type parameters:
 

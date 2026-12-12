@@ -20,10 +20,10 @@ Since v0.4.1, [external Kinmokusei packages](/guide/external-packages) support t
 
 ## Release availability
 
-The current compiler and editor release is v0.4.15. It supports generic method
-values and expressions, accepts generic array-pointer views, and applies only
-the consuming project's Go replacements when installing a library. See the
-[release overview](../project/releases#v0415-highlights) for upgrade notes.
+The current compiler and editor release is v0.4.16. It adds WebAssembly
+builds and pointer allocation, extends generic callback inference, and fixes
+the order of writes in `select` receive assignments. See the
+[release overview](../project/releases#v0416-highlights) for upgrade notes.
 
 Compiler self-update and the scalar-union, object-order and generated-name
 corrections released in v0.4.8 remain available.

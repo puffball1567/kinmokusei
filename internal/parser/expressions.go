@@ -576,6 +576,30 @@ func (p *Parser) parseGoCompositeLiteral(typeRef ast.TypeRef) ast.Expression {
 
 func (p *Parser) parseNew() ast.Expression {
 	start := p.advance()
+	if p.at(token.Less) || p.at(token.LeftBracket) || p.at(token.LeftParen) {
+		var typeArguments []ast.TypeRef
+		ok := true
+		switch {
+		case p.at(token.Less):
+			typeArguments, ok = p.tryParseAngleTypeArguments()
+		case p.at(token.LeftBracket):
+			typeArguments, ok = p.tryParseBracketTypeArguments()
+		}
+		if !ok {
+			return nil
+		}
+		if _, ok := p.expect(token.LeftParen, "expected '(' for allocation"); !ok {
+			return nil
+		}
+		arguments, expanded, end, ok := p.parseArguments()
+		if !ok {
+			return nil
+		}
+		return &ast.CallExpr{
+			Callee:        &ast.IdentifierExpr{Name: start.Lexeme, Span: start.Span},
+			TypeArguments: typeArguments, Arguments: arguments, Expanded: expanded, Span: start.Span.Merge(end.Span),
+		}
+	}
 	name, ok := p.expect(token.Identifier, "expected class name after 'new'")
 	if !ok {
 		return nil

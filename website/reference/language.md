@@ -425,6 +425,10 @@ Task values are local, non-escaping, and exactly-once consumed. Channels preserv
 
 Select receive cases support a discarded receive, one binding, checked `[value, open]`, or reassignment. A send case uses `case channel <- value`. Each case body is a block; `fallthrough` is invalid. `select {}` blocks forever, and `default` makes selection non-blocking when no communication is ready.
 
+After a case receives a value, it evaluates the assignment targets' operands before writing the results from left to right. In an ordinary assignment such as `case [values[i], flags[j]] = <-channel`, a bounds panic while writing `flags[j]` leaves the earlier write to `values[i]` visible.
+The same write order applies to direct pointer-backed fields and fields reached through accessible embedded pointers. For example, a nil `status` in `case [values[i], status.ready] = <-channel` panics at the field write, after `values[i]` has been written.
+Writing `grid[i][j]` in a fixed array or slice of fixed-array rows evaluates both indexes before checking their bounds at the write. When `grid[i]` holds a slice, evaluating the destination loads that slice before evaluating `j`.
+
 ## C export
 
 ```ts

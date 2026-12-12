@@ -7,6 +7,10 @@ import "github.com/puffball1567/kinmokusei/internal/ast"
 // after all arguments have been evaluated, preserving call/defer/go ordering.
 func (c *Checker) checkStorageExpressionExpectedSlot(slot *ast.Expression, expected Type) Type {
 	actual := c.checkExpressionExpectedSlot(slot, expected)
+	return c.applyStorageBoundary(slot, expected, actual)
+}
+
+func (c *Checker) applyStorageBoundary(slot *ast.Expression, expected, actual Type) Type {
 	if expected.Kind == MultiValue && actual.Kind == MultiValue {
 		return c.checkMultipleStorageSlot(slot, expected, actual)
 	}

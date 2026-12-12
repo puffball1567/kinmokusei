@@ -21,6 +21,9 @@ func (c *Checker) checkCall(expr *ast.CallExpr) Type {
 	}()
 	name, ok := expr.Callee.(*ast.IdentifierExpr)
 	if ok {
+		if name.Name == "new" {
+			return c.checkNewValue(expr)
+		}
 		if _, shadowed := c.lookupValue(name.Name, name.Span); !shadowed {
 			if parameter, exists := c.lookupTypeParameter(name.Name); exists {
 				expr.Conversion = true
@@ -215,7 +218,9 @@ func (c *Checker) checkCall(expr *ast.CallExpr) Type {
 		}
 		return Type{Kind: Invalid, Name: "<invalid>"}
 	}
-	c.recordCallSignature(expr, callable)
+	if callable.Generic {
+		c.recordCallSignature(expr, callable)
+	}
 	if callable.Generic && len(callable.TypeParameters) != 0 {
 		return c.checkNativeGenericCall(expr, callableName, callable)
 	}
@@ -231,6 +236,9 @@ func (c *Checker) checkCall(expr *ast.CallExpr) Type {
 	} else if callable.Generic {
 		return c.checkInferredGenericCall(expr, callableName, callable)
 	}
+	// Capture metadata depends on which callback arguments keep the call's
+	// type context. Record it after the non-generic call's arguments check.
+	defer c.recordCallSignature(expr, callable)
 	// Go permits a multi-result call as the sole, unspread argument. Check
 	// that expression once, then reuse its type on the ordinary scalar path.
 	var checkedArgument *Type
@@ -261,17 +269,17 @@ func (c *Checker) checkCall(expr *ast.CallExpr) Type {
 			if i == len(expr.Arguments)-1 {
 				element := callable.Parameters[len(callable.Parameters)-1]
 				expected := Type{Kind: Array, Name: "array", Element: &element}
-				actual := c.checkExpressionExpectedSlot(&expr.Arguments[i], expected)
+				actual := c.checkExpectedSlot(&expr.Arguments[i], expected, true)
 				c.requireAssignable(expected, actual, argument.GetSpan())
 				continue
 			}
 			if i < fixedArguments {
 				expected := callable.Parameters[i]
-				actual := c.checkExpressionExpectedSlot(&expr.Arguments[i], expected)
+				actual := c.checkExpectedSlot(&expr.Arguments[i], expected, true)
 				c.requireAssignable(expected, actual, argument.GetSpan())
 			} else {
 				expected := callable.Parameters[len(callable.Parameters)-1]
-				actual := c.checkExpressionExpectedSlot(&expr.Arguments[i], expected)
+				actual := c.checkExpectedSlot(&expr.Arguments[i], expected, true)
 				c.requireAssignable(expected, actual, argument.GetSpan())
 			}
 		}
@@ -306,7 +314,7 @@ func (c *Checker) checkCall(expr *ast.CallExpr) Type {
 				c.checkNumericMaterialization(arg, expected)
 				c.applyClassUpcast(&expr.Arguments[i], expected, actual)
 			} else {
-				actual = c.checkExpressionExpectedSlot(&expr.Arguments[i], expected)
+				actual = c.checkExpectedSlot(&expr.Arguments[i], expected, true)
 			}
 			if !c.borrowedCallArgumentAssignable(expr, i, expected, actual) {
 				c.requireAssignable(expected, actual, arg.GetSpan())
@@ -364,7 +372,10 @@ func (c *Checker) recordCallSignature(expr *ast.CallExpr, callable Type) {
 	}
 	if c.taskLaunchCall == expr && !callable.Generic {
 		expr.CaptureArgumentTypes = make([]ast.TypeRef, len(expr.Arguments))
-		for i := range expr.Arguments {
+		for i, argument := range expr.Arguments {
+			if index, ok := argument.(*ast.IndexExpr); ok && index.InferGoTypeArguments {
+				continue
+			}
 			parameter := genericArgumentParameter(callable, expr, i)
 			if parameter.Kind != Invalid {
 				c.prepareGoTypeForEmission(&parameter, expr.Span)

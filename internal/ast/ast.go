@@ -230,7 +230,9 @@ type FunctionDecl struct {
 	CABISymbolSpan source.Span
 	// BorrowsArguments is assigned by the loader for audited embedded functions.
 	BorrowsArguments bool
-	Span             source.Span
+	// Each entry supplies the source contracts for a context-inferred Go callback.
+	InferredCallbacks [][]NativeContract
+	Span              source.Span
 }
 
 func (*FunctionDecl) declaration()           {}
@@ -701,6 +703,10 @@ type SelectCase struct {
 	Value            Expression
 	Body             *BlockStmt
 	Span             source.Span
+
+	// FieldPointerPaths records each selected field's last implicit pointer.
+	// An empty non-nil path denotes the receiver itself.
+	FieldPointerPaths [][]string
 }
 
 func (c *SelectCase) GetSpan() source.Span { return c.Span }
@@ -1065,6 +1071,7 @@ const (
 	MakeSliceCall
 	MakeMapCall
 	MakeCall
+	NewValueCall
 	CopyArrayCall
 	ViewArrayCall
 	UnsafeSizeofCall
@@ -1220,20 +1227,24 @@ func (*OptionalReceiverExpr) GetSpan() source.Span { return source.Span{} }
 type IndexExpr struct {
 	NonNullRead             *TypeRef // Validate a source reference when this value is read.
 	FixedArrayStorage       bool     // Preserve addressable array storage rather than copying it.
+	MixedArrayStorage       bool     // The type set contains fixed arrays and reference-backed sequences.
+	IndexNeedsIntContext    bool     // A runtime shift uses the implicit int index context.
 	MapIndex                bool     // Preserve map key context while capturing assignment targets.
 	NativeContractArguments []NativeContract
 	// TypeArguments retains a possible explicit instantiation. For ambiguous
 	// f[T] syntax, Index retains the ordinary index until checking resolves f.
-	TypeArguments         []TypeRef
-	ResolvedTypeArguments []TypeRef // Context-inferred arguments; source arguments retain their own spans.
-	FunctionBoundary      *FunctionValueBoundary
-	Instantiated          bool
-	ResolvedType          TypeRef
-	Object                Expression
-	Index                 Expression
-	Addressable           bool
-	Assignable            bool
-	Span                  source.Span
+	TypeArguments          []TypeRef
+	ResolvedTypeArguments  []TypeRef // Context-inferred arguments; source arguments retain their own spans.
+	FunctionBoundary       *FunctionValueBoundary
+	Instantiated           bool
+	InferGoTypeArguments   bool // Retain the surrounding Go call's callback type context.
+	InferredNativeCallback int  // One-based index in the source function declaration.
+	ResolvedType           TypeRef
+	Object                 Expression
+	Index                  Expression
+	Addressable            bool
+	Assignable             bool
+	Span                   source.Span
 }
 
 func (*IndexExpr) expression()            {}

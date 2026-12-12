@@ -8,9 +8,17 @@ import (
 )
 
 const evaluationValueName = "__kinmokuseiEvalValue"
+const initializedPointerName = "__kinmokuseiNewValue"
 
 func evaluatedValue(value goast.Expr) goast.Expr {
 	return &goast.CallExpr{Fun: goast.NewIdent(evaluationValueName), Args: []goast.Expr{value}}
+}
+
+// A generic Go function declaration is immutable. Leave it in the receiving
+// call when its instantiation needs that call's type context.
+func usesGoCallbackContext(expression ast.Expression) bool {
+	value, ok := expression.(*ast.IndexExpr)
+	return ok && value.InferGoTypeArguments
 }
 
 // A Go call boundary fixes an earlier value before subsequent calls/receives.
@@ -28,6 +36,9 @@ func snapshotOrderedValue(source ast.Expression, value goast.Expr) goast.Expr {
 		return value
 	}
 	if _, ok := source.(*ast.NewExpr); ok {
+		return value
+	}
+	if usesGoCallbackContext(source) {
 		return value
 	}
 	if hasContextualShift(source) {
@@ -175,20 +186,35 @@ func orderFieldValues(source []ast.ObjectField, values []goast.Expr) {
 
 func evaluationRuntimeDeclarations(file *goast.File) ([]goast.Decl, error) {
 	needed := false
+	needsPointer := false
 	goast.Inspect(file, func(node goast.Node) bool {
-		if name, ok := node.(*goast.Ident); ok && (name.Name == evaluationValueName || name.Name == "__kinmokuseiEvalShiftCount" || name.Name == "__kinmokuseiEvalMapKey") {
+		name, ok := node.(*goast.Ident)
+		if !ok {
+			return true
+		}
+		switch name.Name {
+		case evaluationValueName, "__kinmokuseiEvalShiftCount", "__kinmokuseiEvalMapKey":
 			needed = true
+		case initializedPointerName:
+			needsPointer = true
 		}
 		return true
 	})
-	if !needed {
+	if !needed && !needsPointer {
 		return nil, nil
 	}
-	return parseDeferSupport(`package p
+	source := "package p\n"
+	if needsPointer {
+		source += "func " + initializedPointerName + "[T any](value T)*T{return &value}\n"
+	}
+	if needed {
+		source += `
 func __kinmokuseiEvalValue[T any](value T)T{return value}
 func __kinmokuseiEvalMapKey[K comparable,V any](m map[K]V,key K)K{return key}
 func __kinmokuseiEvalShiftCount[T interface{~int|~int8|~int16|~int32|~int64|~uint|~uint8|~uint16|~uint32|~uint64|~uintptr}](value T)T{_ = uint(1)<<value;return value}
-`)
+`
+	}
+	return parseDeferSupport(source)
 }
 
 func generateOrderedAssignment(source *ast.AssignmentStmt, target, value goast.Expr) (goast.Stmt, error) {

@@ -155,7 +155,7 @@ func TestContextualFunctionValueRejectsPrivateGoArgument(t *testing.T) {
 		"go.mod":           "module contextual-private.test\n\ngo 1.23\nrequire example.com/native v0.0.0\nreplace example.com/native => ./native\n",
 		"native/go.mod":    "module example.com/native\n\ngo 1.23\n",
 		"native/native.go": "package native\ntype hidden int\nfunc Accept(f func(hidden)hidden)int{return int(f(7))}\n",
-		"entry.km":         `import go native from "example.com/native";function id<T>(v:T):T{return v;}const value=native.Accept(id);`,
+		"entry.km":         `import go native from "example.com/native";class Keeper{public function id<T>(v:T):T{return v;}}const k=new Keeper();const value=native.Accept(k.id);`,
 	}
 	for name, input := range files {
 		path := filepath.Join(root, filepath.FromSlash(name))
@@ -176,4 +176,193 @@ func TestContextualFunctionValueRejectsPrivateGoArgument(t *testing.T) {
 		}
 	}
 	t.Fatalf("missing source diagnostic: %v", ds)
+}
+
+func TestContextualGoCallbackInfersPrivateType(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	files := map[string]string{
+		"go.mod":        "module contextual-go-private.test\n\ngo 1.23\nrequire example.com/native v0.0.0\nreplace example.com/native => ./native\n",
+		"native/go.mod": "module example.com/native\n\ngo 1.23\n",
+		"native/internal/detail/detail.go": `package detail
+type hidden int
+type Comparator func(hidden,hidden)int
+func Compare(c Comparator,n int)int{return c(hidden(n),4)}
+`,
+		"native/native.go": `package native
+import "example.com/native/internal/detail"
+type hidden int
+type comparator func(hidden,hidden)int
+func CompareUsing(c comparator,left,right int)int{return c(hidden(left),hidden(right))}
+func Factory()func(comparator,int,int)int{return CompareUsing}
+func Writer(out []int,index int)func(comparator,int,int){
+ return func(c comparator,left,right int){out[index]=out[index]*10+CompareUsing(c,left,right)+2}
+}
+func Recover(c comparator,out []int){
+ if recover()!=nil{out[0]=CompareUsing(c,3,4)}
+}
+func Pair[A,B any](a A,b B)(A,B){return a,b}
+func PairUsing(f func(int,hidden)(int,hidden),n int)int{a,b:=f(n,hidden(n+2));return a+int(b)}
+func Check(f func(hidden)bool,n int)bool{return f(hidden(n))}
+func WriteCheck(f func(hidden)bool,out []bool,n int){out[0]=Check(f,n)}
+func Foreign(c detail.Comparator,n int)int{return detail.Compare(c,n)}
+func Variadic(n int,callbacks ...func(hidden,hidden)int)int{
+ for _,callback:=range callbacks{n+=callback(hidden(n),hidden(4))}
+ return n
+}
+func Spread(c comparator,values ...int)int{return CompareUsing(c,values[0],values[1])}
+`,
+		"callbacks.km": `class Base{}
+class Box<T> extends Base{constructor(public value:T){super();}}
+function box<T>(value:T):Base{return new Box<T>(value);}
+export function checked<T>(value:T):boolean{const [_,ok]=box(value) as? Box<T>;return ok;}
+export constraint Ints=~int;
+export function pair<A,B extends Ints>(a:A,b:B):(A,B){return a,b+1;}
+`,
+		"entry.km": `import {checked,pair as sourcePair} from "./callbacks";
+import go cmp from "cmp";
+import go {Compare as compare} from "cmp";
+import go native from "example.com/native";
+import go {CompareUsing as use} from "example.com/native";
+export function Apply(n:int):int[]{
+ let order=0;
+ const next=(digit:int,value:int):int=>{order=10*order+digit;return value;};
+ const direct=use(cmp.Compare,next(1,n),next(2,4));
+ const dynamic=native.Factory()(compare,next(3,4),next(4,n));
+ const pair=native.PairUsing(native.Pair<int>,next(5,n));
+ const callbacks=native.Variadic(n,cmp.Compare,compare);
+ const spread=native.Spread(cmp.Compare,[next(6,n),next(7,4)]...);
+ return [direct,dynamic,pair,callbacks,spread,order];
+}
+export function Capture(n:int):int[]{
+ let order=0;
+ const next=(digit:int,value:int):int=>{order=10*order+digit;return value;};
+ const out=[0,0];
+ const schedule=():void=>{
+  defer native.Writer(out,next(1,0))(compare,next(2,n),next(3,4));
+  defer native.Writer(out,next(4,0))(cmp.Compare,next(5,4),next(6,n));
+  out[1]=order;
+ };
+ schedule();
+ const task=go native.Spread(cmp.Compare,[next(7,n),next(8,4)]...);
+ const atLaunch=order;
+ const pair=go native.PairUsing(native.Pair<int>,next(9,n));
+ const foreign=go native.Foreign(compare,n);
+ const actual=await task;
+ const paired=await pair;
+ return [out[0],out[1],atLaunch,actual,paired,await foreign,order];
+}
+export function Recovery():int{
+ const out=[0];
+ const recoverPanic=():void=>{defer native.Recover(cmp.Compare,out);throw new Exception("callback");};
+ recoverPanic();
+ return out[0];
+}
+export function SourceCallbacks(n:int):(int,boolean,boolean,boolean){
+ const pair=native.PairUsing(sourcePair<int>,n);
+ const direct=native.Check(checked,n);
+ const out=[false];
+ const schedule=():void=>{defer native.WriteCheck(checked,out,n);};
+ schedule();
+ const task=go native.Check(checked,n);
+ return pair,direct,out[0],await task;
+}
+`,
+	}
+	for name, input := range files {
+		path := filepath.Join(root, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(input), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	generated, diagnostics, err := EmitGo([]string{filepath.Join(root, "entry.km")}, "contextual")
+	if err != nil || len(diagnostics) != 0 {
+		t.Fatalf("emit: %v %v", err, diagnostics)
+	}
+	if strings.Contains(string(generated), "native.hidden") || strings.Contains(string(generated), "native.comparator") || strings.Contains(string(generated), "example.com/native/internal/detail") {
+		t.Fatalf("generated code named private storage:\n%s", generated)
+	}
+	mapped, diagnostics, err := EmitGoWithSourceMap([]string{filepath.Join(root, "entry.km")}, "contextual")
+	if err != nil || len(diagnostics) != 0 || !bytes.Equal(generated, mapped.GoSource) {
+		t.Fatalf("mapped callback emission: %v %v", err, diagnostics)
+	}
+	reference := `package reference
+import("cmp";"example.com/native")
+func Apply(n int)[]int{
+ order:=0
+ next:=func(digit,value int)int{order=10*order+digit;return value}
+ direct:=native.CompareUsing(cmp.Compare,next(1,n),next(2,4))
+ dynamic:=native.Factory()(cmp.Compare,next(3,4),next(4,n))
+ pair:=native.PairUsing(native.Pair[int],next(5,n))
+ callbacks:=native.Variadic(n,cmp.Compare,cmp.Compare)
+ spread:=native.Spread(cmp.Compare,[]int{next(6,n),next(7,4)}...)
+ return []int{direct,dynamic,pair,callbacks,spread,order}
+}
+func Capture(n int)[]int{
+ order:=0
+ next:=func(digit,value int)int{order=10*order+digit;return value}
+ out:=[]int{0,0}
+ func(){
+  defer native.Writer(out,next(1,0))(cmp.Compare,next(2,n),next(3,4))
+  defer native.Writer(out,next(4,0))(cmp.Compare,next(5,4),next(6,n))
+  out[1]=order
+ }()
+ values:=[]int{next(7,n),next(8,4)}
+ task:=make(chan int,1)
+ go func(){task<-native.Spread(cmp.Compare,values...)}()
+ atLaunch:=order
+ pairInput:=next(9,n)
+ pair:=make(chan int,1)
+ go func(){pair<-native.PairUsing(native.Pair[int],pairInput)}()
+ foreign:=make(chan int,1)
+ go func(){foreign<-native.Foreign(cmp.Compare,n)}()
+ return []int{out[0],out[1],atLaunch,<-task,<-pair,<-foreign,order}
+}
+func Recovery()int{
+ out:=[]int{0}
+ func(){defer native.Recover(cmp.Compare,out);panic("callback")}()
+ return out[0]
+}
+func pairSource[A any,B ~int](a A,b B)(A,B){return a,b+1}
+type box[T any] struct{value T}
+func matchSource[T any](value T)bool{var stored any=box[T]{value};_,ok:=stored.(box[T]);return ok}
+func SourceCallbacks(n int)(int,bool,bool,bool){
+ pair:=native.PairUsing(pairSource[int],n)
+ direct:=native.Check(matchSource,n)
+ out:=[]bool{false}
+ func(){defer native.WriteCheck(matchSource,out,n)}()
+ task:=make(chan bool,1)
+ go func(){task<-native.Check(matchSource,n)}()
+ return pair,direct,out[0],<-task
+}
+`
+	comparison := `package contextual_test
+import("reflect";"testing";g "contextual-go-private.test";r "contextual-go-private.test/reference")
+func TestCallbacks(t *testing.T){
+ for _,n:=range []int{-3,4,9}{
+  if got,want:=g.Apply(n),r.Apply(n);!reflect.DeepEqual(got,want){t.Fatalf("%d: got %v want %v",n,got,want)}
+  if got,want:=g.Capture(n),r.Capture(n);!reflect.DeepEqual(got,want){t.Fatalf("capture %d: got %v want %v",n,got,want)}
+  a,b,c,d:=g.SourceCallbacks(n)
+  e,f,h,i:=r.SourceCallbacks(n)
+  if a!=e||b!=f||c!=h||d!=i{t.Fatalf("source %d: got %d %t %t %t, want %d %t %t %t",n,a,b,c,d,e,f,h,i)}
+ }
+ if got,want:=g.Recovery(),r.Recovery();got!=want{t.Fatalf("recovery: got %d want %d",got,want)}
+}
+`
+	runGeneratedGoDifferentialTestInExistingModule(t, root, "contextual-go-private.test", generated, reference, comparison, nil, nil)
+	invalid := filepath.Join(root, "bad-bound.km")
+	if err := os.WriteFile(invalid, []byte(`import go native from "example.com/native";
+constraint Text=~bstring;
+function check<T extends Text>(value:T):boolean{return len(value)>0;}
+const bad=native.Check(check,7);
+`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, diagnostics, err = EmitGo([]string{invalid}, "contextual")
+	if err != nil || len(diagnostics) != 1 || !strings.Contains(diagnostics[0].Message, "type parameter constraint for generic function value") {
+		t.Fatalf("invalid native callback bound: %v %v", err, diagnostics)
+	}
 }

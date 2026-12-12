@@ -13,6 +13,9 @@ func (c *Checker) checkIndex(expr *ast.IndexExpr, checked bool) Type {
 // Targets and explicit whole-value discards need the storage element type;
 // neither can expose an unchecked missing payload as an ordinary source value.
 func (c *Checker) checkIndexAccess(expr *ast.IndexExpr, checked, storage bool) Type {
+	expr.FixedArrayStorage = false
+	expr.MixedArrayStorage = false
+	expr.IndexNeedsIntContext = false
 	finish := func(element Type, mapIndex bool) Type {
 		if storage && mapIndex {
 			expr.MapIndex = true
@@ -50,6 +53,7 @@ func (c *Checker) checkIndexAccess(expr *ast.IndexExpr, checked, storage bool) T
 	}
 	object = c.collectionOperandShape(object)
 	index := c.singleValue(c.checkExpression(expr.Index), expr.Index.GetSpan())
+	expr.IndexNeedsIntContext = (index.Kind == UntypedInt || isUntypedGoNumeric(index)) && c.hasDeferredShift(expr.Index)
 	if object.Kind == Invalid {
 		return object
 	}

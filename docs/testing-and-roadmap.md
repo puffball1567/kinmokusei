@@ -85,7 +85,7 @@ mean that a larger count is not necessarily faster.
 The compiler maintains an explicit registry of every implemented, accepted
 runtime contract that has a direct Go equivalent. Coverage is complete only
 when each registered contract is connected to an isolated handwritten-Go
-differential scenario. The current registry covers 111 of 111 contract groups
+differential scenario. The current registry covers 112 of 112 contract groups
 (100%), including core language behavior, collections, nullability, results,
 control flow, concurrency, standard/external Go interop, locked targets, CGO,
 unsafe operations, string conversion, native generic functions, classes, structs, and interfaces,
@@ -125,13 +125,18 @@ race-enabled.
 
 ### Go upstream regression cases
 
-The generics matrix follows selected cases from Go 1.23.12. The
-[type-check matrix](../internal/compiler/upstream_go_generics_test.go) checks
-independently written Go and Kinmokusei programs. It verifies acceptance or
-rejection in both and requires each expected rejection at the marked source
-line. The [runtime comparison](../internal/compiler/upstream_go_generics_runtime_test.go)
-compiles generated Go and compares its observable results with an independent
-Go package.
+The [generics](../internal/compiler/upstream_go_generics_test.go),
+[built-ins](../internal/compiler/upstream_go_builtins_test.go),
+[shifts](../internal/compiler/upstream_go_shifts_test.go),
+[collections](../internal/compiler/upstream_go_collections_test.go),
+[channels](../internal/compiler/upstream_go_channels_test.go),
+[method sets](../internal/compiler/upstream_go_methodsets_test.go),
+[equality](../internal/compiler/upstream_go_equality_test.go), and
+[assignments and calls](../internal/compiler/upstream_go_assignments_test.go) matrices exercise
+selected Go 1.23.12 regressions in independently written Go and Kinmokusei
+programs. Each pair must agree on acceptance or rejection. Accepted Kinmokusei
+inputs also pass generated Go validation. Each rejection checks the marked
+source line and the reason for the rejection in both implementations.
 
 | Go upstream file | Cases | Kinmokusei behavior exercised |
 |---|---:|---|
@@ -140,11 +145,49 @@ Go package.
 | [issue60562.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/fixedbugs/issue60562.go) | 2 | Transparent aliases and distinct types in inferred callback signatures |
 | [typeinference.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/typeinference.go) | 3 | Explicit generic defined-type arity and dependent constraint validation |
 | [comparable.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/spec/comparable.go) | 4 | Defined scalars, pointers to slices, slices, and arrays with slice elements |
+| [builtins0.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/builtins0.go) | 50 | Built-in arity, named types, spread, multiple-result forwarding, constant and runtime lengths, collection mutation, capacity, and ordered operands |
+| [shifts.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/shifts.go) | 21 | Constant operands, signed shift counts, contextual types, width overflow, and rejection of floating runtime shifts |
+| [expr3.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/expr3.go) | 31 | Array and pointer indexing, raw string byte offsets, array addressability, slice type identity, and static bounds |
+| [stmt0.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/stmt0.go) | 83 | Map-slot assignment and addressability, typed keys and values, checked channel receives, direction checks, channel range, select cases, multiple assignment, return and argument forwarding, and `go`/`defer` call rules |
+| [methodsets.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/methodsets.go) | 31 | Bound and explicit receivers, pointer method addressability, method promotion through value and pointer embeddings, and interface constraints |
+| [expr2.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/expr2.go) | 34 | Array, record, pointer, interface, and channel comparison, named type identity, and nil-only comparison |
 
-The runtime comparison covers the first two rows, including callback order,
-empty variadics, named slice operations, and inferred result types. The 22
-type-check cases measure regression depth for the selected behavior. The
-remaining Go upstream cases still need review and mapping.
+The matrices contain 272 pairs, with 137 accepted and 135 rejected.
+The [generic runtime comparison](../internal/compiler/upstream_go_generics_runtime_test.go)
+exercises callback order, empty variadics, named slices, and inferred results.
+The [built-ins runtime comparison](../internal/compiler/upstream_go_builtins_runtime_test.go)
+checks 288 input combinations against independent Go. It compares bytes,
+capacity and mutation, overlapping slices and bounds panics, evaluation of
+array operands, shifts at integer width boundaries, and ordering of signed
+zero, infinity and NaN.
+The [storage runtime comparison](../internal/compiler/upstream_go_storage_runtime_test.go)
+checks 85 slice bound and backing storage combinations and 15 map updates. It
+compares evaluation order, capacity, aliasing, nil and zero values, and caller
+state after successful operations or panics. The
+[select runtime comparison](../internal/compiler/upstream_go_select_runtime_test.go)
+checks 40 configurations covering readiness, buffered and closed channels,
+and valid or invalid receive targets. If two cases are ready, each permitted
+outcome comes from executing that case in handwritten Go.
+The [receiver runtime comparison](../internal/compiler/upstream_go_methodsets_runtime_test.go)
+checks 60 cases covering value snapshots, pointer capture when an embedded
+pointer is replaced, deferred calls, and the phase in which a nil receiver
+panics. The [equality runtime comparison](../internal/compiler/upstream_go_equality_runtime_test.go)
+checks 193 cases covering dynamic type identity, typed nil, non-comparable
+interface payloads, and early termination of array and record comparisons.
+The [assignment and defer runtime comparison](../internal/compiler/upstream_go_assignment_defer_runtime_test.go)
+checks 112 cases covering repeated and discarded targets, producer panics before
+writes, deferred call registration and unwinding through `finally`, and selected
+receive assignments. It compares operand evaluation, earlier writes, and panic
+timing for invalid slice and array indexes, nil pointers, and nil map writes.
+The [selected field write comparison](../internal/compiler/select_receive_fields_test.go)
+checks 60 cases covering direct and promoted fields, native and imported
+structs, pointer capture, and panic timing for nil outer or embedded pointers.
+The [nested index comparison](../internal/compiler/select_receive_nested_indexes_test.go)
+checks 128 cases across single and checked receives, fixed array grids, slices of
+arrays, and slices of slices. It compares index evaluation, mutation, and panic
+timing against handwritten Go.
+The v0.5 [compatibility audit](language-remaining-work.md#go-compatibility-areas)
+tracks other Go contracts that still need equivalent proof.
 
 ### Test suite structure
 

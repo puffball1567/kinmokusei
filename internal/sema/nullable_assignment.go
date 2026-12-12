@@ -40,7 +40,7 @@ func (c *Checker) assignmentProvesNonNull(value Type, expression ast.Expression)
 		if (value.Kind == Class || value.Kind == Interface) && c.compilerOwnedReferenceCall(expression) {
 			return true
 		}
-		return expression.NonNullConversion && (expression.ConversionType == nil || expression.ConversionType.NonNullKinds == 0) || expression.Builtin == ast.MakeSliceCall || expression.Builtin == ast.MakeMapCall || expression.Builtin == ast.MakeGoChannelCall
+		return expression.NonNullConversion && (expression.ConversionType == nil || expression.ConversionType.NonNullKinds == 0) || expression.Builtin == ast.MakeSliceCall || expression.Builtin == ast.MakeMapCall || expression.Builtin == ast.MakeGoChannelCall || expression.Builtin == ast.NewValueCall
 	case *ast.GoTypeAssertionExpr:
 		return expression.NonNull && expression.Type.NonNullKinds == 0 && !expression.Checked
 	case *ast.ClassUpcastExpr:

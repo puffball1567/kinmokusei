@@ -45,6 +45,7 @@ func (c *Checker) checkSelect(stmt *ast.SelectStmt) {
 func (c *Checker) checkSelectReceive(clause *ast.SelectCase, value Type) {
 	clause.Upcasts = nil
 	clause.NonNullResults = nil
+	clause.FieldPointerPaths = nil
 	clause.NonNullCondition = ast.NonNullAlways
 	count := selectReceiveTargetCount(clause)
 	if count == 0 {
@@ -88,6 +89,7 @@ func (c *Checker) checkSelectReceive(clause *ast.SelectCase, value Type) {
 	clause.NonNullResults = make([]*ast.TypeRef, len(clause.Targets))
 	if count == 2 {
 		clause.NonNullCondition = ast.NonNullIfPresent
+		clause.FieldPointerPaths = make([][]string, count)
 	}
 	bindings := make([]ast.Binding, len(clause.Targets))
 	for i, target := range clause.Targets {
@@ -99,6 +101,9 @@ func (c *Checker) checkSelectReceive(clause *ast.SelectCase, value Type) {
 			continue
 		}
 		targetType := c.checkAssignmentTarget(target)
+		if member, ok := target.(*ast.MemberExpr); ok && count == 2 {
+			clause.FieldPointerPaths[i] = selectFieldPointerPath(c.goFieldReceivers[member], member.ResolvedName)
+		}
 		if i < len(results) {
 			c.requireAssignable(targetType, results[i], target.GetSpan())
 			var slot ast.Expression = &ast.IdentifierExpr{Name: "__kinmokuseiSelectValue", Span: target.GetSpan()}

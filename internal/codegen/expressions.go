@@ -178,6 +178,20 @@ func generateUncheckedExpression(expr kinmokuseiAST.Expression) (goast.Expr, err
 			}
 			return &goast.CallExpr{Fun: target, Args: []goast.Expr{argument}}, nil
 		}
+		if expr.Builtin == kinmokuseiAST.NewValueCall {
+			if len(expr.Arguments) == 1 && len(expr.TypeArguments) <= 1 {
+				value, err := generateExpression(expr.Arguments[0])
+				if err != nil {
+					return nil, err
+				}
+				callee := indexedGoType(goast.NewIdent(initializedPointerName), expr.TypeArguments)
+				return &goast.CallExpr{Fun: callee, Args: []goast.Expr{value}}, nil
+			}
+			if len(expr.TypeArguments) != 1 || len(expr.Arguments) != 0 {
+				return nil, fmt.Errorf("value allocation lowering received an invalid call shape")
+			}
+			return &goast.CallExpr{Fun: goast.NewIdent("new"), Args: []goast.Expr{goType(expr.TypeArguments[0])}}, nil
+		}
 		if expr.Builtin == kinmokuseiAST.MakeSliceCall || expr.Builtin == kinmokuseiAST.MakeMapCall || expr.Builtin == kinmokuseiAST.MakeCall {
 			if (expr.Builtin != kinmokuseiAST.MakeMapCall && len(expr.TypeArguments) != 1) || (expr.Builtin == kinmokuseiAST.MakeMapCall && len(expr.TypeArguments) != 2) {
 				return nil, fmt.Errorf("collection make lowering received invalid type arguments")
