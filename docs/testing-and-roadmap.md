@@ -182,6 +182,10 @@ timing for invalid slice and array indexes, nil pointers, and nil map writes.
 The [selected field write comparison](../internal/compiler/select_receive_fields_test.go)
 checks 60 cases covering direct and promoted fields, native and imported
 structs, pointer capture, and panic timing for nil outer or embedded pointers.
+The [nested index comparison](../internal/compiler/select_receive_nested_indexes_test.go)
+checks 128 cases across single and checked receives, fixed array grids, slices of
+arrays, and slices of slices. It compares index evaluation, mutation, and panic
+timing against handwritten Go.
 The v0.5 [compatibility audit](language-remaining-work.md#go-compatibility-areas)
 tracks other Go contracts that still need equivalent proof.
 
