@@ -42,7 +42,11 @@ func buildWithAttribution(generatedDirectory, output string, target project.Buil
 	} else if !os.IsNotExist(err) {
 		return err
 	}
-	bundle, err := attribution.Inspect(generatedDirectory, environment, flags, sources, tags)
+	goCommand, err := exec.LookPath("go")
+	if err != nil {
+		return err
+	}
+	bundle, err := attribution.Inspect(goCommand, generatedDirectory, environment, flags, sources, tags)
 	if err != nil {
 		return err
 	}
@@ -61,7 +65,7 @@ func buildWithAttribution(generatedDirectory, output string, target project.Buil
 	stagedNotices := filepath.Join(stage, "licenses")
 	arguments := append([]string{"build"}, flags...)
 	arguments = append(arguments, "-mod=readonly", "-buildvcs=false", "-o", stagedOutput, ".")
-	command := exec.Command("go", arguments...)
+	command := exec.Command(goCommand, arguments...)
 	command.Dir, command.Env = generatedDirectory, environment
 	command.Stdout, command.Stderr = os.Stdout, os.Stderr
 	if err := command.Run(); err != nil {
@@ -77,41 +81,55 @@ func buildWithAttribution(generatedDirectory, output string, target project.Buil
 }
 
 func bindBuildAttribution(bundle *attribution.Bundle, executable string) error {
-	info, err := buildinfo.ReadFile(executable)
-	if err != nil {
-		return err
-	}
-	if info.GoVersion != bundle.Index.Toolchain {
-		return fmt.Errorf("Go toolchain changed during attribution collection")
-	}
-	for _, setting := range info.Settings {
-		switch setting.Key {
-		case "GOOS":
-			if setting.Value != bundle.Index.GOOS {
-				return fmt.Errorf("Go target changed during attribution collection")
-			}
-		case "GOARCH":
-			if setting.Value != bundle.Index.GOARCH {
-				return fmt.Errorf("Go target changed during attribution collection")
-			}
-		case "CGO_ENABLED":
-			if (setting.Value == "1") != bundle.Index.CGOEnabled {
-				return fmt.Errorf("Go cgo policy changed during attribution collection")
-			}
-		case "-tags":
-			bundle.Index.BuildTags = strings.Split(setting.Value, ",")
-		}
-	}
 	file, err := os.Open(executable)
 	if err != nil {
 		return err
 	}
 	defer file.Close()
+	if bundle.Index.GOARCH == "wasm" {
+		// The Go Wasm linker does not emit the executable build-info blob.
+		// Inspect and build share the same Go command, offline environment and flags.
+		var header [8]byte
+		if _, err := file.ReadAt(header[:], 0); err != nil || string(header[:]) != "\x00asm\x01\x00\x00\x00" {
+			return fmt.Errorf("Go build did not produce a WebAssembly module")
+		}
+	} else if err := verifyExecutableBuildInfo(&bundle.Index, file); err != nil {
+		return err
+	}
 	digest := sha256.New()
 	if _, err := io.Copy(digest, file); err != nil {
 		return err
 	}
 	bundle.Index.ExecutableSHA256 = hex.EncodeToString(digest.Sum(nil))
+	return nil
+}
+
+func verifyExecutableBuildInfo(index *attribution.Index, file *os.File) error {
+	info, err := buildinfo.Read(file)
+	if err != nil {
+		return fmt.Errorf("could not read Go build info from %s: %w", file.Name(), err)
+	}
+	if info.GoVersion != index.Toolchain {
+		return fmt.Errorf("Go toolchain changed during attribution collection")
+	}
+	for _, setting := range info.Settings {
+		switch setting.Key {
+		case "GOOS":
+			if setting.Value != index.GOOS {
+				return fmt.Errorf("Go target changed during attribution collection")
+			}
+		case "GOARCH":
+			if setting.Value != index.GOARCH {
+				return fmt.Errorf("Go target changed during attribution collection")
+			}
+		case "CGO_ENABLED":
+			if (setting.Value == "1") != index.CGOEnabled {
+				return fmt.Errorf("Go cgo policy changed during attribution collection")
+			}
+		case "-tags":
+			index.BuildTags = strings.Split(setting.Value, ",")
+		}
+	}
 	return nil
 }
 
