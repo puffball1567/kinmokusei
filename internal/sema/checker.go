@@ -109,6 +109,7 @@ type Checker struct {
 
 type GoInteropPolicy struct {
 	AllowUnsafe bool
+	GOARCH      string
 	// Sizes describes the selected Go target, not necessarily the compiler host.
 	// A nil value uses the host architecture.
 	Sizes gotypes.Sizes
@@ -226,7 +227,7 @@ func CheckScopedWithGoImporterAndPolicy(program *ast.Program, allowed map[string
 	}
 	for _, decl := range program.Declarations {
 		if decl, ok := decl.(*ast.FunctionDecl); ok {
-			c.checkFunction(decl)
+			c.checkFunction(decl, policy.GOARCH)
 		}
 	}
 	c.checkGlobalInitializationCycles(program)

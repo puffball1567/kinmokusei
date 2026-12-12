@@ -11,6 +11,9 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Declare numeric WebAssembly host functions directly in `.km` files using
+  `//go:wasmimport` and a bodyless function signature on a Wasm target.
+
 ## [0.4.16] - 2026-12-12
 
 - Build WebAssembly modules with `keika build`. The accompanying license

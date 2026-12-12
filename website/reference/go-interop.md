@@ -25,6 +25,50 @@ source import aliases never rewrite Go package paths.
 | Imported Go method expressions | Implemented since v0.4.7 | `pkg.Type.Method` / `(*pkg.Type).Method`; explicit first receiver, interface/promoted methods, imported aliases and direct `<T>`/`[T]` receiver instantiation with checked type arguments |
 | Function values/callbacks | Implemented | Checked against the original Go signature |
 
+## WebAssembly host functions
+
+**Unreleased.** With a [locked Wasm target](./project-files#target), place
+`//go:wasmimport` on its own line immediately above a top-level function
+signature in a `.km` file.
+
+```ts
+//go:wasmimport canvas getWidth
+export function width(): int32
+
+//go:wasmimport console report
+function report(value: int32): void
+
+function main(): void {
+  report(width())
+}
+```
+
+The two names in the directive identify the host module and its function.
+The name in the signature is the local Kinmokusei binding. An optional
+`export` makes the binding available to other `.km` modules.
+Keika emits the directive and a Go declaration without a body.
+
+For a browser build, register the host functions on the Go runtime's import
+object before instantiating `app.wasm`. With the matching `wasm_exec.js`
+loaded, the example prints the canvas width.
+
+```js
+const go = new Go()
+go.importObject.canvas = { getWidth: () => document.querySelector("canvas").width }
+go.importObject.console = { report: value => console.log(value) }
+const { instance } = await WebAssembly.instantiateStreaming(
+  fetch("app.wasm"), go.importObject
+)
+await go.run(instance)
+```
+
+Parameters and the single optional result use the numeric types supported
+across Go versions starting with Go 1.23. Use `int32`, `uint32`, `int64`,
+`uint64`, `float32` or `float64`. Use `void` for a function with no result.
+JavaScript represents Wasm 64-bit integers as `BigInt`. Imports require
+fixed signatures without type parameters, receivers or rest parameters.
+The `gojs` module is reserved for the Go runtime.
+
 ## Type shapes
 
 | Shape | Status | Notes |
