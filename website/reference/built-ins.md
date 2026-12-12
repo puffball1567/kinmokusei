@@ -158,7 +158,7 @@ Named Go ordered types, compatible untyped constants, NaN, signed zero, and left
 
 ## Allocation
 
-Development builds support `new<T>()` and `new[T]()`. Both return a pointer
+**Since v0.4.16.** Kinmokusei supports `new<T>()` and `new[T]()`. Both return a pointer
 to a new zero value of type `T`, using Go's `new(T)`.
 
 ```ts

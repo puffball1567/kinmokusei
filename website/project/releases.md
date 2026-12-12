@@ -36,6 +36,22 @@ with independent runtime comparisons and documented deliberate language
 differences. Statement coverage and package import counts are not measures of
 complete language compatibility. OOP improvements continue during v0.4.x.
 
+## v0.4.16 highlights
+
+- Build a browser module with `keika build -o app.wasm` after locking a
+  `js/wasm` target. Go dependencies can declare host imports with
+  `//go:wasmimport`. [Target settings](../reference/project-files#target)
+- Use `new<int>()` to allocate a zero value or `new(42)` to allocate a
+  copy of an initial value. [Pointer allocation](../reference/built-ins#allocation)
+- Pass generic callbacks directly to functions whose signatures determine
+  private Go types, including deferred calls and Tasks.
+  [Go interoperability](../reference/go-interop)
+- Receive into multiple destinations in a `select` case with Go's write
+  order. If a later write panics, earlier writes remain visible.
+
+On supported Linux and macOS installations, run
+`keika update --version v0.4.16`. Install the matching VSIX separately.
+
 ## v0.4.15 highlights
 
 - A Kinmokusei library can keep a local Go replacement such as `./ffi` in its

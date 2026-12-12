@@ -11,6 +11,19 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+## [0.4.16] - 2026-12-12
+
+- Build WebAssembly modules with `keika build`. The accompanying license
+  index records the build target, tags, and SHA-256 of the module.
+- Allocate a pointer to a zero value with `new<T>()` or to a copy of an
+  initializer with `new(value)` and `new<T>(value)`.
+- Infer private Go types for eligible generic callbacks passed directly to
+  non-generic calls, including calls in `defer` and `go` Task expressions.
+- Preserve Go's write order in `select` receive assignments to indexed
+  elements and pointer-backed fields, including writes preceding a panic.
+- Expand independent Go comparisons for built-ins, shifts, collections,
+  channels, receivers, equality, assignments, and deferred calls.
+
 ## [0.4.15] - 2026-12-09
 
 - Use generic methods as explicit-receiver functions. For example,
