@@ -174,6 +174,9 @@ func (c *Checker) checkGeneratedNames(program *ast.Program) {
 				}
 			}
 			claim(declaration.Name, declaration.Span)
+			for _, v := range declaration.Variants {
+				claim(enumMemberGoName(declaration.Name, v.Name), v.NameSpan)
+			}
 			for _, field := range declaration.Fields {
 				claimStructMember(declaration.Name, field.GoName, field.Span)
 			}

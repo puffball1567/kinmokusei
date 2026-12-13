@@ -135,6 +135,15 @@ func (c *matchPatternCode) generate(pattern *ast.MatchPattern, value goast.Expr)
 		} else {
 			c.addCheck(value, token.EQL, literal)
 		}
+	case ast.MatchVariant:
+		tag := &goast.SelectorExpr{X: value, Sel: goast.NewIdent(pattern.TagField)}
+		c.addCheck(tag, token.EQL, goIntegerConstant(fmt.Sprint(pattern.VariantTag)))
+		for i := range pattern.Elements {
+			field := &goast.SelectorExpr{X: value, Sel: goast.NewIdent(pattern.PayloadFields[i])}
+			if err := c.generate(&pattern.Elements[i], field); err != nil {
+				return err
+			}
+		}
 	case ast.MatchRecord:
 		for i := range pattern.Fields {
 			field := &pattern.Fields[i]

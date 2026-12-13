@@ -319,6 +319,10 @@ func (c *Checker) checkGoCompositeLiteral(expr *ast.GoCompositeLiteralExpr) Type
 			c.report(expr.Type.Span, fmt.Sprintf("unknown struct type %s", literalStructure.String()))
 			return Type{Kind: Invalid, Name: "<invalid>"}
 		}
+		if symbol.declaration != nil && len(symbol.declaration.Variants) != 0 {
+			c.report(expr.Span, "data enum values must be constructed through a variant")
+			return result
+		}
 		expr.ResolvedFieldNames = make([]string, len(expr.Fields))
 		bindings := nativeStructBindings(symbol, literalStructure)
 		seen := map[string]bool{}

@@ -87,7 +87,7 @@ This form contains methods only, not properties or embedded interfaces.
 
 ## Enums, aliases, and defined types
 
-Enums are distinct integer types. `alias Name = T` is transparent. `type Name = distinct T` creates a nominal defined type with explicit conversions and its own method set.
+Enums support integer constants, [string constants](../book/types-and-values#string-enums) and [variants with payloads](../book/types-and-values#data-enums). `alias Name = T` is transparent. `type Name = distinct T` creates a nominal defined type with explicit conversions and its own method set.
 
 ```ts
 enum Status: uint16 { Pending, Running = 4, Complete }

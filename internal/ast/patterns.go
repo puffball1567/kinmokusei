@@ -62,6 +62,7 @@ const (
 	MatchNonNullBinding
 	MatchTypeBinding
 	MatchLiteral
+	MatchVariant
 	MatchRecord
 	MatchSequence
 	MatchSequenceRest
@@ -70,6 +71,10 @@ const (
 )
 
 type MatchPattern struct {
+	VariantIndex      int
+	VariantTag        int
+	TagField          string
+	PayloadFields     []string
 	Kind              MatchPatternKind
 	Binding           Binding
 	Assertion         *GoTypeAssertionExpr

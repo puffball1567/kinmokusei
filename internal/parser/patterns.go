@@ -163,6 +163,28 @@ func (p *Parser) parseMatchPattern() *ast.MatchPattern {
 			Object: &ast.IdentifierExpr{Name: start.Lexeme, Span: start.Span},
 			Name:   name.Lexeme, NameSpan: name.Span, Span: start.Span.Merge(name.Span),
 		}
+		if p.match(token.LeftParen) {
+			pattern.Kind = ast.MatchVariant
+			for !p.at(token.RightParen) && !p.at(token.EOF) {
+				var child *ast.MatchPattern
+				if p.at(token.Identifier) && p.peek().Lexeme != "_" && (p.atNext(token.Comma) || p.atNext(token.RightParen)) {
+					id := p.advance()
+					child = &ast.MatchPattern{Kind: ast.MatchBinding, Binding: ast.Binding{Name: id.Lexeme, Span: id.Span}, Span: id.Span}
+				} else {
+					child = p.parseMatchPattern()
+				}
+				if child == nil {
+					return nil
+				}
+				pattern.Elements = append(pattern.Elements, *child)
+				if !p.match(token.Comma) {
+					break
+				}
+			}
+			if _, ok := p.expect(token.RightParen, "expected ')' after enum variant pattern"); !ok {
+				return nil
+			}
+		}
 	case token.Const:
 		p.advance()
 		name, ok := p.expect(token.Identifier, "expected binding name after 'const' in match pattern")
