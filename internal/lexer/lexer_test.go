@@ -44,11 +44,13 @@ func TestReportsUnterminatedStringAndContinues(t *testing.T) {
 	}
 }
 
-func TestWasmImportNeedsItsOwnLine(t *testing.T) {
+func TestWasmDirectiveNeedsItsOwnLine(t *testing.T) {
 	for _, prefix := range []string{"function f(): void {} ", "/* note */ "} {
-		_, diagnostics := Lex("test.km", prefix+"//go:wasmimport host name\nfunction g(): void;")
-		if len(diagnostics) != 1 || diagnostics[0].Span.Start.Offset != len(prefix) {
-			t.Errorf("%q: unexpected diagnostics: %v", prefix, diagnostics)
+		for _, directive := range []string{"//go:wasmimport host name", "//go:wasmexport name"} {
+			_, diagnostics := Lex("test.km", prefix+directive+"\n")
+			if len(diagnostics) != 1 || diagnostics[0].Span.Start.Offset != len(prefix) {
+				t.Errorf("%q: unexpected diagnostics: %v", prefix, diagnostics)
+			}
 		}
 	}
 }

@@ -6,7 +6,7 @@ import (
 	"github.com/puffball1567/kinmokusei/internal/ast"
 )
 
-func (c *Checker) checkFunction(decl *ast.FunctionDecl, goarch string) {
+func (c *Checker) checkFunction(decl *ast.FunctionDecl, policy GoInteropPolicy) {
 	previousDependency := c.globalDependencyOwner
 	c.globalDependencyOwner = decl.Name
 	defer func() { c.globalDependencyOwner = previousDependency }()
@@ -20,8 +20,8 @@ func (c *Checker) checkFunction(decl *ast.FunctionDecl, goarch string) {
 	for i := range decl.Parameters {
 		param := &decl.Parameters[i]
 		t := c.resolveType(param.Type)
-		if decl.WasmImport != nil && !wasmScalar(t) {
-			c.report(param.Type.Span, "unsupported WebAssembly import parameter type "+t.String())
+		if decl.Wasm != nil {
+			c.checkWasmType(decl.Wasm, t, param.Type.Span, true, policy)
 		}
 		c.checkParameterBoundary(param, t)
 		c.rejectResultValueType(t, param.Type.Span, "parameters")
@@ -29,9 +29,10 @@ func (c *Checker) checkFunction(decl *ast.FunctionDecl, goarch string) {
 	}
 	c.result = c.resolveType(decl.ReturnType)
 	c.declareNamedResults(&decl.ReturnType)
-	if decl.WasmImport != nil {
-		c.checkWasmImport(decl, goarch)
-	} else {
+	if decl.Wasm != nil {
+		c.checkWasmFunction(decl, policy)
+	}
+	if !decl.Wasm.IsImport() {
 		c.checkBlock(decl.Body, false)
 		if c.result.Kind != Void && !definitelyReturns(decl.Body) {
 			c.report(decl.Span, fmt.Sprintf("function %q may complete without returning %s", decl.Name, c.result.String()))

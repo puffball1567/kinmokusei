@@ -62,12 +62,68 @@ const { instance } = await WebAssembly.instantiateStreaming(
 await go.run(instance)
 ```
 
-Parameters and the single optional result use the numeric types supported
-across Go versions starting with Go 1.23. Use `int32`, `uint32`, `int64`,
+Go 1.23 supports numeric parameters and one optional numeric result.
+Use `int32`, `uint32`, `int64`,
 `uint64`, `float32` or `float64`. Use `void` for a function with no result.
 JavaScript represents Wasm 64-bit integers as `BigInt`. Imports require
 fixed signatures without type parameters, receivers or rest parameters.
 The `gojs` module is reserved for the Go runtime.
+
+### Calling Kinmokusei from the host
+
+**Unreleased.** Set `go-version = "1.24"` or later under `[project]` and
+refresh the lock with `keika deps lock`. Use a matching or newer Go toolchain.
+The numeric imports above continue to work with Go 1.23.
+
+Place `//go:wasmexport` immediately above a top-level function with a body.
+The directive names the function in `instance.exports`. The separate
+Kinmokusei `export` keyword controls visibility to other `.km` files.
+
+```ts
+//go:wasmexport canvasWidth
+function width(scale: int32): int32 { return 320 * scale }
+
+//go:wasmimport host show
+function show(label: string, value: int32): void
+
+function main(): void { show("金木犀", width(1)) }
+```
+
+For `js/wasm`, the host can call back while the Go runtime is running.
+This example logs `金木犀 320 640`. Load the matching `wasm_exec.js` first.
+
+```js
+const go = new Go()
+const decoder = new TextDecoder()
+go.importObject.host = {
+  show(ptr, len, value) {
+    const bytes = new Uint8Array(instance.exports.mem.buffer, ptr >>> 0, len >>> 0)
+    const label = decoder.decode(bytes)
+    console.log(label, value, instance.exports.canvasWidth(2))
+  }
+}
+const { instance } = await WebAssembly.instantiateStreaming(
+  fetch("app.wasm"), go.importObject
+)
+await go.run(instance)
+```
+
+| Type | Import parameter | Export parameter | Single result | Wasm representation |
+| --- | --- | --- | --- | --- |
+| Numeric types listed above | Yes | Yes | Yes | `i32`, `i64`, `f32` or `f64` |
+| `boolean` | Yes | Yes | Yes | `i32` with value 0 or 1 |
+| `string`, `bstring` | Yes | No | No | Two `i32` values for byte offset and byte length |
+
+Read string arguments synchronously from the module's current memory.
+Decode `string` as UTF-8 and treat `bstring` as arbitrary bytes. Copy bytes
+before retaining them, calling back into the module, or passing them to a
+second Wasm module with its own memory. The memory export is `mem` on
+`js/wasm` and `memory` on `wasip1/wasm`.
+
+Exports require fixed signatures and unique host names across linked files.
+Keika reserves `run`, `resume`, `getsp` and `mem` on JS, and `_start`,
+`_initialize` and `memory` on WASI. Call exports only after runtime startup
+and before the program exits.
 
 ## Type shapes
 

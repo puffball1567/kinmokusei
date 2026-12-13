@@ -92,6 +92,8 @@ directory. Use the `wasm_exec.js` that matches the Go toolchain used for the
 build. The browser host also supplies the imports declared by any
 `//go:wasmimport` directives in Go dependencies. Since v0.4.17, you can also
 [declare host functions in Kinmokusei](./go-interop#webassembly-host-functions).
+For [host callbacks and string arguments](./go-interop#calling-kinmokusei-from-the-host)
+(unreleased), set `[project].go-version` to at least `"1.24"` before locking.
 
 ## `[go.interop]`
 
