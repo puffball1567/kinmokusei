@@ -64,7 +64,7 @@ func captureTaskCall(source *ast.CallExpr) (*goast.BlockStmt, *goast.CallExpr, e
 				continue
 			}
 			name := fresh()
-			if index >= 0 && index < len(source.CaptureArgumentTypes) {
+			if index >= 0 && index < len(source.CaptureArgumentTypes) && source.CaptureArgumentTypes[index].IsSpecified() {
 				// Preserve the call's contextual type for nil and untyped constants.
 				body.List = append(body.List, &goast.DeclStmt{Decl: &goast.GenDecl{Tok: token.VAR, Specs: []goast.Spec{&goast.ValueSpec{
 					Names: []*goast.Ident{name.(*goast.Ident)}, Type: goType(source.CaptureArgumentTypes[index]), Values: []goast.Expr{argument},

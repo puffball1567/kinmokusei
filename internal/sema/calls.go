@@ -239,6 +239,13 @@ func (c *Checker) checkCall(expr *ast.CallExpr) Type {
 	// Capture metadata depends on which callback arguments keep the call's
 	// type context. Record it after the non-generic call's arguments check.
 	defer c.recordCallSignature(expr, callable)
+	checkArgument := func(i int, expected Type) Type {
+		context := goCallbackContext{index: i}
+		if expr.StaticCallee {
+			context.signature, _ = callable.GoType.(*gotypes.Signature)
+		}
+		return c.checkExpectedSlot(&expr.Arguments[i], expected, &context)
+	}
 	// Go permits a multi-result call as the sole, unspread argument. Check
 	// that expression once, then reuse its type on the ordinary scalar path.
 	var checkedArgument *Type
@@ -269,17 +276,17 @@ func (c *Checker) checkCall(expr *ast.CallExpr) Type {
 			if i == len(expr.Arguments)-1 {
 				element := callable.Parameters[len(callable.Parameters)-1]
 				expected := Type{Kind: Array, Name: "array", Element: &element}
-				actual := c.checkExpectedSlot(&expr.Arguments[i], expected, true)
+				actual := checkArgument(i, expected)
 				c.requireAssignable(expected, actual, argument.GetSpan())
 				continue
 			}
 			if i < fixedArguments {
 				expected := callable.Parameters[i]
-				actual := c.checkExpectedSlot(&expr.Arguments[i], expected, true)
+				actual := checkArgument(i, expected)
 				c.requireAssignable(expected, actual, argument.GetSpan())
 			} else {
 				expected := callable.Parameters[len(callable.Parameters)-1]
-				actual := c.checkExpectedSlot(&expr.Arguments[i], expected, true)
+				actual := checkArgument(i, expected)
 				c.requireAssignable(expected, actual, argument.GetSpan())
 			}
 		}
@@ -314,7 +321,7 @@ func (c *Checker) checkCall(expr *ast.CallExpr) Type {
 				c.checkNumericMaterialization(arg, expected)
 				c.applyClassUpcast(&expr.Arguments[i], expected, actual)
 			} else {
-				actual = c.checkExpectedSlot(&expr.Arguments[i], expected, true)
+				actual = checkArgument(i, expected)
 			}
 			if !c.borrowedCallArgumentAssignable(expr, i, expected, actual) {
 				c.requireAssignable(expected, actual, arg.GetSpan())

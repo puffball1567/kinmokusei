@@ -333,7 +333,13 @@ func generateUncheckedExpression(expr kinmokuseiAST.Expression) (goast.Expr, err
 			args = append(args, genericReceiver)
 		}
 		for _, arg := range expr.Arguments {
-			generated, err := generateExpression(arg)
+			var generated goast.Expr
+			var err error
+			if index, ok := arg.(*kinmokuseiAST.IndexExpr); ok && index.MethodCallback != nil {
+				generated, err = generateInstantiatedValue(index, callee)
+			} else {
+				generated, err = generateExpression(arg)
+			}
 			if err != nil {
 				return nil, err
 			}
@@ -510,7 +516,7 @@ func generateUncheckedExpression(expr kinmokuseiAST.Expression) (goast.Expr, err
 		return &goast.SelectorExpr{X: object, Sel: goast.NewIdent(goName(name))}, nil
 	case *kinmokuseiAST.IndexExpr:
 		if expr.Instantiated {
-			return generateInstantiatedValue(expr)
+			return generateInstantiatedValue(expr, nil)
 		}
 		object, err := generateExpression(expr.Object)
 		if err != nil {

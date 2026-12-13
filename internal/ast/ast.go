@@ -29,7 +29,8 @@ type Program struct {
 	// NativeTypeMethodSets indexes checked, source-aware callable method
 	// sets and enum constants for native type receivers, including incomplete
 	// editor selectors.
-	NativeTypeMethodSets map[source.Span]NativeTypeMethodSet
+	NativeTypeMethodSets   map[source.Span]NativeTypeMethodSet
+	MethodCallbackContexts map[MethodCallbackContext]bool
 	// UnimportedReferences prevents aliases from exposing their runtime target's
 	// original source spelling after modules are flattened.
 	UnimportedReferences map[source.Span]bool
@@ -1267,6 +1268,14 @@ type OptionalReceiverExpr struct {
 func (*OptionalReceiverExpr) expression()          {}
 func (*OptionalReceiverExpr) GetSpan() source.Span { return source.Span{} }
 
+// MethodCallbackContext identifies a bound or static method and the shape of the Go
+// function accepting it. No private parameter or result names are needed.
+type MethodCallbackContext struct {
+	Method                     string
+	Parameters, Results, Index int
+	Variadic                   bool
+}
+
 type IndexExpr struct {
 	NonNullRead             *TypeRef // Validate a source reference when this value is read.
 	FixedArrayStorage       bool     // Preserve addressable array storage rather than copying it.
@@ -1281,7 +1290,8 @@ type IndexExpr struct {
 	FunctionBoundary       *FunctionValueBoundary
 	Instantiated           bool
 	InferGoTypeArguments   bool // Retain the surrounding Go call's callback type context.
-	InferredNativeCallback int  // One-based index in the source function declaration.
+	MethodCallback         *MethodCallbackContext
+	InferredNativeCallback int // One-based index in the source function declaration.
 	ResolvedType           TypeRef
 	Object                 Expression
 	Index                  Expression

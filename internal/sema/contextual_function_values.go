@@ -10,7 +10,7 @@ import (
 // A function-typed destination supplies equations for a generic function's
 // parameters AND results. Only its own parameters are inference variables;
 // captured caller parameters and source text/nullability contracts remain fixed.
-func (c *Checker) checkContextualFunctionValue(slot *ast.Expression, expected Type, allowGoInference bool) (Type, bool) {
+func (c *Checker) checkContextualFunctionValue(slot *ast.Expression, expected Type, call *goCallbackContext) (Type, bool) {
 	context := c.arrowContext(expected)
 	if context.Kind != Function || context.Generic || context.Result == nil {
 		return Type{}, false
@@ -45,6 +45,7 @@ func (c *Checker) checkContextualFunctionValue(slot *ast.Expression, expected Ty
 	}
 	instantiation.ResolvedTypeArguments = nil
 	instantiation.InferGoTypeArguments = false
+	instantiation.MethodCallback = nil
 	instantiation.InferredNativeCallback = 0
 	parameters := callable.TypeParameters
 	inference := callable
@@ -86,8 +87,8 @@ func (c *Checker) checkContextualFunctionValue(slot *ast.Expression, expected Ty
 		arguments[i] = argument
 	}
 	if unnameable {
-		if allowGoInference {
-			if actual, ok := c.inferPrivateFunctionValue(instantiation, callable, expected, arguments, bindings); ok {
+		if call != nil {
+			if actual, ok := c.inferPrivateFunctionValue(instantiation, callable, expected, arguments, bindings, call); ok {
 				return actual, true
 			}
 		}

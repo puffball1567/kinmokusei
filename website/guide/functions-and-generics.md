@@ -147,6 +147,17 @@ Storing the callback separately needs a public function-type context or
 wrapper. Mutually dependent generic callbacks without a concrete context
 are rejected.
 
+**Unreleased.** Suppose a Go package exports `Accept(f func(hidden) hidden) int`.
+If `keeper` has a method `id<T>(value: T): T`, write `native.Accept(keeper.id)`.
+The same call works with a generic static method, such as
+`native.Accept(Keeper.same)`. Neither call needs to spell `hidden`.
+
+Call the non-generic Go package function directly. A mutable function variable
+or a call such as `native.Factory()(keeper.id)` cannot supply this method
+context. The receiver itself may be an expression. In
+`defer native.Accept(makeKeeper().id)`, `makeKeeper()` runs once when the
+defer is registered.
+
 Ordinary `values[index]` remains indexing when `values` is a collection, even if
 it shadows a generic function. Constraints are checked when the function is
 instantiated.

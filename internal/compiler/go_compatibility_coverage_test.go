@@ -39,7 +39,7 @@ var implementedGoCompatibilityContracts = []string{
 	"directional channels, send/receive, close, checked receive, and channel range",
 	"select send/receive/default, evaluation count, and nondeterministic outcomes",
 	"standard-library functions, constants, variadics, formatting, console output, paths, strings, and runtime calls",
-	"Go callbacks, closures, package function values, bound method values, and explicit-receiver method expressions",
+	"Go callbacks, closures, package function values, bound method values including inferred private Go callback types, and explicit-receiver method expressions",
 	"Go interface values and explicit class implementation",
 	"generic Go function inference, explicit arguments, clone/copy behavior, and variadic expansion",
 	"generic named Go types, methods, atomic pointers, and unique handles",
