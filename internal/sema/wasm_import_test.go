@@ -82,3 +82,34 @@ export function update(active: boolean): boolean {
 		}
 	}
 }
+
+func TestWasmBorrowedMemory(t *testing.T) {
+	t.Parallel()
+	target := GoInteropPolicy{GOARCH: "wasm", GOOS: "wasip1", GoVersion: "1.24"}
+	const header = `import go structs from "structs"
+struct Point { structs.HostLayout; public x:float32; public y:float32; }
+struct Rect { structs.HostLayout; public corners:[2]Point; }
+`
+	const directive = "//go:wasmimport host fill\n"
+	for _, typ := range []string{"*byte", "*int32", "*[8]uint16", "*Point", "*[3]Point", "*Rect", "*[2][8]byte"} {
+		if got := checkSourceWithPolicy(t, header+directive+"function fill(dst:"+typ+"):void", target); len(got) > 0 {
+			t.Errorf("%s: %v", typ, got)
+		}
+	}
+	for _, tc := range []struct{ extra, typ string }{
+		{"", "*int"}, {"", "**int32"}, {"", "*string"}, {"", "*byte[]"}, {"", "*[4]*byte"}, {"", "Point"}, {"", "[4]byte"},
+		{"struct Bad { public x:float32; }", "*Bad"},
+		{"struct Bad { structs.HostLayout; public s:string; }", "*Bad"},
+		{"struct Bad { structs.HostLayout; public p:*Point; }", "*Bad"},
+		{"struct Bad { structs.HostLayout; public a:[2]byte[]; }", "*Bad"},
+		{"struct HostLayout{} struct Bad{HostLayout;public x:int32;}", "*Bad"},
+	} {
+		got := checkSourceWithPolicy(t, header+tc.extra+"\n"+directive+"function fill(dst:"+tc.typ+"):void", target)
+		if !strings.Contains(strings.Join(got, "\n"), "unsupported WebAssembly import parameter") {
+			t.Errorf("%s: %v", tc.typ, got)
+		}
+	}
+	if got := checkSourceWithPolicy(t, directive+"function fill():*byte", target); !strings.Contains(strings.Join(got, "\n"), "unsupported WebAssembly import result") {
+		t.Errorf("pointer result: %v", got)
+	}
+}

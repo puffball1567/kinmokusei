@@ -14,6 +14,12 @@ changes source/public APIs and requires the migration described below.
 - Export functions to a WebAssembly host with `//go:wasmexport`. Projects
   targeting Go 1.24 or later can also exchange booleans and pass `string`
   and `bstring` arguments to imported host functions.
+- Pass pointers to guest-owned buffers, fixed arrays and host-layout structs
+  to Wasm imports on Go 1.24+. Use `kinmokusei/wasm` for checked byte counts
+  and UTF-8 text reads.
+- Run locked `js/wasm` and `wasip1/wasm` commands with `keika run` using
+  Node.js or a custom runner. Build a reusable WASI reactor with
+  `keika build -buildmode=c-shared` on Go 1.24+.
 
 ## [0.4.17] - 2026-12-13
 

@@ -113,6 +113,7 @@ await go.run(instance)
 | Numeric types listed above | Yes | Yes | Yes | `i32`, `i64`, `f32` or `f64` |
 | `boolean` | Yes | Yes | Yes | `i32` with value 0 or 1 |
 | `string`, `bstring` | Yes | No | No | Two `i32` values for byte offset and byte length |
+| Pointer to supported guest storage | Yes | No | No | `i32` byte offset in guest memory |
 
 Read string arguments synchronously from the module's current memory.
 Decode `string` as UTF-8 and treat `bstring` as arbitrary bytes. Copy bytes
@@ -124,6 +125,43 @@ Exports require fixed signatures and unique host names across linked files.
 Keika reserves `run`, `resume`, `getsp` and `mem` on JS, and `_start`,
 `_initialize` and `memory` on WASI. Call exports only after runtime startup
 and before the program exits.
+
+### Sharing buffers and structures
+
+**Unreleased.** With Go 1.24 or later, a synchronous import can read or
+write memory owned by the caller. For example, the host can fill an array
+of two points in one call.
+
+```ts
+import go structs from "structs"
+
+struct Point {
+  structs.HostLayout
+  public x: float32
+  public y: float32
+}
+
+//go:wasmimport canvas points
+function fillPoints(out: *[2]Point): void
+
+function firstX(): float32 {
+  const points = new<[2]Point>()
+  fillPoints(points)
+  return points[0].x
+}
+```
+
+The host receives one byte offset. In this example, write four little-endian
+`float32` values in order (`x0`, `y0`, `x1`, `y1`). A pointer can address
+fixed-width integers, floats, booleans, fixed arrays of permitted elements
+or structs whose fields all meet these rules. Each nonempty struct must
+include Go's `structs.HostLayout`. Slices, strings and further pointers
+inside the shared data are rejected.
+
+Use a trusted host that honors the buffer bounds. Finish all accesses
+before returning or calling back into Go. Never store the offset for a
+later frame. For incoming bytes or text, use the
+[checked host readers](./standard-library#reading-wasm-host-data).
 
 ## Type shapes
 

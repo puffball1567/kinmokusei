@@ -116,7 +116,7 @@ current manifests and the offline two-project workflow.
 
 Add/update/remove are transactional: failed resolution keeps the previous manifest, lock, and locked state. Normal check/build/run/emit/LSP paths only validate and use the locked graph read-only and offline.
 
-The lock's target controls export loading, checking, and building. Cross-build is allowed; `run` rejects a non-host target before execution. Ambient GOOS/GOARCH/CGO variables cannot override locked values.
+The lock's target controls export loading, checking, and building. Cross-build is allowed. Unreleased Wasm support lets `run` execute `js/wasm` and `wasip1/wasm` commands through Node.js or a selected runner. Other cross targets are rejected before execution. Ambient GOOS/GOARCH/CGO variables cannot override locked values.
 
 ## Import syntax
 
@@ -137,8 +137,8 @@ import go { Println as println } from "fmt";
 - Go symbols can be selected by named imports or referenced through a package
   alias namespace.
 - `kinmokusei/*` is reserved for standard/compiler-managed packages.
-  The compiler embeds `kinmokusei/console`, `kinmokusei/http`, and
-  `kinmokusei/input`. Unknown, differently cased, traversal-like, or otherwise
+  The compiler embeds `kinmokusei/console`, `kinmokusei/http`,
+  `kinmokusei/input`, and `kinmokusei/wasm` (unreleased). Unknown, differently cased, traversal-like, or otherwise
   noncanonical paths are rejected.
 
 Go package internals may use reflection, unsafe, assembly, generated code, or CGO if the selected Go target can build them. Only public boundary types affect Kinmokusei source compatibility.

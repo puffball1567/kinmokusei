@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"go/version"
 	"os"
 	"path/filepath"
 	"sort"
@@ -397,7 +398,8 @@ func runLSP(args []string) int {
 func runBuild(args []string) int {
 	flags := flag.NewFlagSet("build", flag.ContinueOnError)
 	flags.SetOutput(os.Stderr)
-	output := flags.String("o", product.DefaultExecutable, "write the executable to this path")
+	output := flags.String("o", product.DefaultExecutable, "write the executable or Wasm module to this path")
+	mode := flags.String("buildmode", "", "c-shared builds a WASI reactor for wasip1/wasm")
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
@@ -410,10 +412,20 @@ func runBuild(args []string) int {
 		fmt.Fprintf(os.Stderr, "build requires at least one %s source file\n", product.SourceExtension)
 		return 2
 	}
-	target, hasTarget, err := lockedTargetForSources(sources)
+	lock, err := buildLockForSources(sources)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
+	}
+	if *mode != "" {
+		if *mode != "c-shared" {
+			fmt.Fprintln(os.Stderr, "unsupported -buildmode; use c-shared for a WASI reactor")
+			return 2
+		}
+		if lock == nil || lock.Target.GOOS != "wasip1" || lock.Target.GOARCH != "wasm" || version.Compare("go"+lock.GoVersion, "go1.24") < 0 {
+			fmt.Fprintln(os.Stderr, "-buildmode=c-shared requires a locked wasip1/wasm target with go-version 1.24 or later")
+			return 1
+		}
 	}
 	generatedDirectory, diagnostics, err := compiler.WriteGeneratedModule(sources, "main")
 	if err != nil {
@@ -429,7 +441,7 @@ func runBuild(args []string) int {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
-	if err = buildWithAttribution(generatedDirectory, absoluteOutput, target, hasTarget); err != nil {
+	if err = buildWithAttribution(generatedDirectory, absoluteOutput, lock, *mode); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
@@ -439,6 +451,9 @@ func runBuild(args []string) int {
 func runGenerated(args []string) int {
 	flags := flag.NewFlagSet("run", flag.ContinueOnError)
 	flags.SetOutput(os.Stderr)
+	runner := flags.String("exec", "", "Wasm runner executable (receives the module path as its last argument)")
+	var runnerArgs []string
+	flags.Func("exec-arg", "argument for the Wasm runner (repeatable)", func(arg string) error { runnerArgs = append(runnerArgs, arg); return nil })
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
@@ -451,12 +466,24 @@ func runGenerated(args []string) int {
 		fmt.Fprintf(os.Stderr, "run requires at least one %s source file\n", product.SourceExtension)
 		return 2
 	}
-	target, hasTarget, err := lockedTargetForSources(sources)
+	lock, err := buildLockForSources(sources)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
-	if hasTarget && !target.IsNative() {
+	var target project.BuildTarget
+	if lock != nil {
+		target = lock.Target
+	}
+	if *runner == "" && len(runnerArgs) > 0 {
+		fmt.Fprintln(os.Stderr, "-exec-arg requires -exec")
+		return 2
+	}
+	if *runner != "" && target.GOARCH != "wasm" {
+		fmt.Fprintln(os.Stderr, "-exec requires a locked Wasm target")
+		return 2
+	}
+	if lock != nil && !target.IsNative() && target.GOARCH != "wasm" {
 		fmt.Fprintf(os.Stderr, "cannot run cross target %s/%s on this host; use build instead\n", target.GOOS, target.GOARCH)
 		return 1
 	}
@@ -469,7 +496,7 @@ func runGenerated(args []string) int {
 		diagnostic.Write(os.Stderr, diagnostics)
 		return 1
 	}
-	return runGeneratedModule(generatedDirectory, target, hasTarget)
+	return runGeneratedModule(generatedDirectory, target, lock != nil, *runner, runnerArgs)
 }
 
 func runCheck(args []string) int {
@@ -896,22 +923,22 @@ func validateProjectDependencies(paths []string) error {
 	return project.CheckDependencies(root)
 }
 
-func lockedTargetForSources(paths []string) (project.BuildTarget, bool, error) {
+func buildLockForSources(paths []string) (*project.Lock, error) {
 	if len(paths) == 0 {
-		return project.BuildTarget{}, false, nil
+		return nil, nil
 	}
 	root, found, err := project.FindRoot(paths[0])
 	if err != nil || !found {
-		return project.BuildTarget{}, false, err
+		return nil, err
 	}
 	if err = project.CheckDependencies(root); err != nil {
-		return project.BuildTarget{}, false, err
+		return nil, err
 	}
 	_, lock, err := project.ValidateLockedFiles(root)
 	if err != nil {
-		return project.BuildTarget{}, false, err
+		return nil, err
 	}
-	return lock.Target, true, nil
+	return &lock, nil
 }
 
 func usage() {

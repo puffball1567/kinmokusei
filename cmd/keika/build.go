@@ -18,12 +18,16 @@ import (
 	"github.com/puffball1567/kinmokusei/internal/project"
 )
 
-func buildWithAttribution(generatedDirectory, output string, target project.BuildTarget, hasTarget bool) (result error) {
+func buildWithAttribution(generatedDirectory, output string, lock *project.Lock, mode string) (result error) {
 	environment := project.OfflineEnvironment(os.Environ())
 	var flags, tags []string
-	if hasTarget {
+	if lock != nil {
+		target := lock.Target
 		environment = target.Environment(environment)
 		flags, tags = target.GoBuildFlags(), target.Tags
+	}
+	if mode != "" {
+		flags = append(flags, "-buildmode="+mode)
 	}
 	var sources []attribution.SourcePackage
 	root := filepath.Dir(filepath.Dir(generatedDirectory))

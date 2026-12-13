@@ -99,7 +99,7 @@ dependency. See the [complete offline two-project example](./external-packages#c
 
 ## Targets
 
-The lock records the resolved GOOS, GOARCH, CGO mode, tags, and Go version. Omitted target values resolve from the compiler host, not ambient overrides. Cross-build is supported; `run` rejects a non-host target before execution.
+The lock records the resolved GOOS, GOARCH, CGO mode, tags, and Go version. Omitted target values resolve from the compiler host, not ambient overrides. Cross-build is supported. In addition to native execution, `run` supports [Wasm commands](../reference/cli#running-webassembly) (unreleased).
 
 Inspect the effective target:
 

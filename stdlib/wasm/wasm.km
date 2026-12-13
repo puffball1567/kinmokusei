@@ -1,0 +1,26 @@
+import go errors from "errors"
+
+// A synchronous host writes at most capacity bytes and returns the byte
+// count. Snapshot the used prefix before the caller reuses the buffer.
+export function readHostBytes(
+  buffer: byte[],
+  read: (dst: *byte, capacity: uint32) => uint32,
+): Result<bstring> {
+  const size = uint32(len(buffer))
+  if (size == 0 || int(size) != len(buffer)) {
+    return fail(errors.New("Wasm host buffer requires a positive uint32 length"))
+  }
+  const count = read(&buffer[0], size)
+  if (count > size) {
+    return fail(errors.New("Wasm host byte count exceeds buffer length"))
+  }
+  return ok(bstring(buffer[:count]))
+}
+
+export function readHostText(
+  buffer: byte[],
+  read: (dst: *byte, capacity: uint32) => uint32,
+): Result<string> {
+  const bytes = readHostBytes(buffer, read)?
+  return string(bytes)
+}
