@@ -19,24 +19,19 @@ func wasmBasicKind(t Type) types.BasicKind {
 	return types.Invalid
 }
 
-func (c *Checker) checkWasmType(wasm *ast.WasmDirective, t Type, span source.Span, parameter bool, policy GoInteropPolicy) {
-	switch wasmBasicKind(t) {
-	case types.Int32, types.Uint32, types.Int64, types.Uint64, types.Float32, types.Float64:
-		return
-	case types.String:
-		// Hosts can read bytes during an import. A host-supplied pointer and
-		// length cannot establish Kinmokusei's text or lifetime guarantees.
-		if !wasm.IsImport() || !parameter {
-			break
-		}
-		fallthrough
-	case types.Bool:
-		// Exports already require 1.24 at the declaration.
-		if wasm.IsImport() && version.Compare("go"+policy.GoVersion, "go1.24") < 0 {
-			c.report(span, "WebAssembly import type "+t.String()+" requires go-version 1.24 or later")
-		}
-		return
+func (c *Checker) wasmMemoryPointer(t Type) bool {
+	if t.Kind != GoPointer {
+		return false
 	}
+	storage, ok := c.goTypeForNativeStorage(t)
+	if !ok {
+		return false
+	}
+	ptr, ok := storage.Underlying().(*types.Pointer)
+	return ok && wasmMemoryElement(ptr.Elem(), make(map[types.Type]bool))
+}
+
+func (c *Checker) checkWasmType(wasm *ast.WasmDirective, t Type, span source.Span, parameter bool, policy GoInteropPolicy) {
 	direction, position := "export", "result"
 	if wasm.IsImport() {
 		direction = "import"
@@ -44,7 +39,58 @@ func (c *Checker) checkWasmType(wasm *ast.WasmDirective, t Type, span source.Spa
 	if parameter {
 		position = "parameter"
 	}
+	kind := wasmBasicKind(t)
+	switch kind {
+	case types.Int32, types.Uint32, types.Int64, types.Uint64, types.Float32, types.Float64:
+		return
+	}
+	// Only lend guest storage during a synchronous host call. A pointer from
+	// the host cannot establish the identity or lifetime of a Go allocation.
+	borrowed := wasm.IsImport() && parameter && (kind == types.String || c.wasmMemoryPointer(t))
+	if kind == types.Bool || borrowed {
+		// Exports already require 1.24 at the declaration.
+		if wasm.IsImport() && version.Compare("go"+policy.GoVersion, "go1.24") < 0 {
+			c.report(span, "WebAssembly import "+position+" type "+t.String()+" requires go-version 1.24 or later")
+		}
+		return
+	}
 	c.report(span, "unsupported WebAssembly "+direction+" "+position+" type "+t.String())
+}
+
+// The Wasm ABI uses 32-bit addresses. Only pointer-free data with a known
+// host layout can be shared, including nested arrays of marked structs.
+func wasmMemoryElement(t types.Type, checked map[types.Type]bool) bool {
+	if allowed, seen := checked[t]; seen {
+		return allowed
+	}
+	checked[t] = false
+	switch u := t.Underlying().(type) {
+	case *types.Basic:
+		switch u.Kind() {
+		case types.Bool, types.Int8, types.Uint8, types.Int16, types.Uint16,
+			types.Int32, types.Uint32, types.Int64, types.Uint64, types.Float32, types.Float64:
+			checked[t] = true
+		}
+	case *types.Array:
+		checked[t] = wasmMemoryElement(u.Elem(), checked)
+	case *types.Struct:
+		marked := u.NumFields() == 0
+		for i := 0; i < u.NumFields(); i++ {
+			field := u.Field(i).Type()
+			if named, ok := types.Unalias(field).(*types.Named); ok {
+				obj := named.Obj()
+				if obj.Name() == "HostLayout" && obj.Pkg() != nil && obj.Pkg().Path() == "structs" {
+					marked = true
+					continue
+				}
+			}
+			if !wasmMemoryElement(field, checked) {
+				return false
+			}
+		}
+		checked[t] = marked
+	}
+	return checked[t]
 }
 
 func (c *Checker) checkWasmFunction(decl *ast.FunctionDecl, policy GoInteropPolicy) {

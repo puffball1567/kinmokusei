@@ -6,6 +6,10 @@ import (
 )
 
 func TestLookupUsesExactCanonicalPaths(t *testing.T) {
+	wasm, found := Lookup(WasmImportPath)
+	if !found || wasm.ImportPath != WasmImportPath || wasm.VirtualPath == "" || !strings.Contains(wasm.Contents, "function readHostBytes(") || !strings.Contains(wasm.Contents, "function readHostText(") {
+		t.Fatalf("invalid embedded wasm source: %#v", wasm)
+	}
 	console, found := Lookup(ConsoleImportPath)
 	if !found || console.ImportPath != ConsoleImportPath || console.VirtualPath == "" || !strings.Contains(console.Contents, "export { Console as console }") {
 		t.Fatalf("invalid embedded console source: %#v", console)
@@ -24,7 +28,7 @@ func TestLookupUsesExactCanonicalPaths(t *testing.T) {
 		!strings.Contains(source.Contents, "class App implements http.Handler") {
 		t.Fatalf("invalid embedded HTTP source: %#v", source)
 	}
-	for _, invalid := range []string{"", "kinmokusei", "kinmokusei/HTTP", "kinmokusei/http/", "kinmokusei/../http", "./kinmokusei/http", "kinmokusei/Input", "kinmokusei/input/", "./kinmokusei/input", "kinmokusei/../input", "kinmokusei/Console", "kinmokusei/console/", "./kinmokusei/console", "kinmokusei/../console"} {
+	for _, invalid := range []string{"", "kinmokusei", "kinmokusei/HTTP", "kinmokusei/http/", "kinmokusei/../http", "./kinmokusei/http", "kinmokusei/Input", "kinmokusei/input/", "./kinmokusei/input", "kinmokusei/../input", "kinmokusei/Console", "kinmokusei/console/", "./kinmokusei/console", "kinmokusei/../console", "kinmokusei/Wasm", "kinmokusei/wasm/", "./kinmokusei/wasm", "kinmokusei/../wasm"} {
 		if _, found := Lookup(invalid); found {
 			t.Errorf("Lookup(%q) unexpectedly resolved", invalid)
 		}

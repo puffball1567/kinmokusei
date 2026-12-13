@@ -75,7 +75,7 @@ identifiers are rejected. Build identifiers may contain leading zeros.
 | `cgo` | `auto`, `enabled`, or `disabled` |
 | `tags` | Canonicalized unique build tags |
 
-Omitted GOOS/GOARCH resolve to compiler-host values, not ambient process overrides. Cross-target `auto` CGO becomes disabled. The lock controls package loading, checking, building, and cross-run rejection.
+Omitted GOOS/GOARCH resolve to compiler-host values, not ambient process overrides. Cross-target `auto` CGO becomes disabled. The lock controls package loading, checking, building, and execution.
 
 **Since v0.4.16.** To build a WebAssembly application for the browser, set the target in the project manifest.
 
@@ -94,6 +94,9 @@ build. The browser host also supplies the imports declared by any
 [declare host functions in Kinmokusei](./go-interop#webassembly-host-functions).
 For [host callbacks and string arguments](./go-interop#calling-kinmokusei-from-the-host)
 (unreleased), set `[project].go-version` to at least `"1.24"` before locking.
+For WASI Preview 1, use `goos = "wasip1"` with the same architecture and
+CGO settings. See [running Wasm](./cli#running-webassembly) and
+[building a reusable reactor](./cli#building-a-wasi-reactor).
 
 ## `[go.interop]`
 

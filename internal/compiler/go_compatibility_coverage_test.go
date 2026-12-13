@@ -130,11 +130,13 @@ var implementedGoCompatibilityContracts = []string{
 	"zero-value and initialized allocation with distinct pointers, evaluation order, copy and aliasing, fixed arrays, native and imported struct fields, nullable and raw Go references, linked types, and generic functions and methods",
 	"WebAssembly host imports with fixed-width numeric arguments, results, and side effects",
 	"WebAssembly host callbacks, boolean values, and text and binary string import arguments",
+	"WebAssembly host writes to guest byte buffers and fixed arrays of host-layout structs with checked lengths and UTF-8 decoding",
 }
 
 var differentialGoCompatibilityScenarios = map[string][]string{
 	"wasm-import.test":                    {implementedGoCompatibilityContracts[112]},
 	"wasm-host.test":                      {implementedGoCompatibilityContracts[113]},
+	"wasm-memory.test":                    {implementedGoCompatibilityContracts[114]},
 	"new-value.test":                      {implementedGoCompatibilityContracts[111]},
 	"regex-match.test":                    {implementedGoCompatibilityContracts[110]},
 	"enum-match.test":                     {implementedGoCompatibilityContracts[72], implementedGoCompatibilityContracts[110]},
