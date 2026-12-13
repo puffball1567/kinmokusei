@@ -173,14 +173,20 @@ func (p *Parser) parseConstraint(start token.Token) *ast.InterfaceDecl {
 	return declaration
 }
 
-func (p *Parser) parseEnum(start token.Token) *ast.EnumDecl {
+func (p *Parser) parseEnum(start token.Token) ast.Declaration {
 	name, ok := p.expect(token.Identifier, "expected enum name")
 	if !ok {
 		p.synchronizeDeclaration()
 		return nil
 	}
+	parameters, valid := p.parseTypeParameters("enum")
+	if !valid {
+		p.synchronizeDeclaration()
+		return nil
+	}
 	underlying := ast.TypeRef{Name: "int", NameSpan: name.Span, Span: name.Span}
-	if p.match(token.Colon) {
+	explicit := p.match(token.Colon)
+	if explicit {
 		var valid bool
 		underlying, valid = p.parseType()
 		if !valid {
@@ -193,6 +199,8 @@ func (p *Parser) parseEnum(start token.Token) *ast.EnumDecl {
 		return nil
 	}
 	declaration := &ast.EnumDecl{Name: name.Lexeme, NameSpan: name.Span, Underlying: underlying}
+	var variants []ast.EnumVariant
+	data := len(parameters) > 0
 	for !p.at(token.RightBrace) && !p.at(token.EOF) {
 		member, valid := p.expect(token.Identifier, "expected enum member name")
 		if !valid {
@@ -200,7 +208,22 @@ func (p *Parser) parseEnum(start token.Token) *ast.EnumDecl {
 			break
 		}
 		item := ast.EnumMember{Name: member.Lexeme, NameSpan: member.Span, Span: member.Span}
-		if p.match(token.Assign) {
+		variant := ast.EnumVariant{Name: member.Lexeme, NameSpan: member.Span, Callable: len(parameters) > 0}
+		if p.match(token.LeftParen) {
+			data, variant.Callable = true, true
+			args, ok := p.parseParameters(token.RightParen)
+			if !ok {
+				p.synchronizeTo(token.RightBrace)
+				break
+			}
+			end, ok := p.expect(token.RightParen, "expected ')' after enum variant fields")
+			if !ok {
+				p.synchronizeTo(token.RightBrace)
+				break
+			}
+			item.Span = member.Span.Merge(end.Span)
+			variant.Parameters = args
+		} else if p.match(token.Assign) {
 			item.Value = p.parseExpression()
 			if item.Value == nil {
 				p.synchronizeTo(token.RightBrace)
@@ -208,6 +231,13 @@ func (p *Parser) parseEnum(start token.Token) *ast.EnumDecl {
 			}
 			item.Span = member.Span.Merge(item.Value.GetSpan())
 		}
+		if !explicit && len(declaration.Members) == 0 {
+			if literal, ok := item.Value.(*ast.LiteralExpr); ok && literal.Kind == ast.StringLiteral {
+				declaration.Underlying.Name = "string"
+			}
+		}
+		variant.Span = item.Span
+		variants = append(variants, variant)
 		declaration.Members = append(declaration.Members, item)
 		if !p.match(token.Comma) {
 			if !p.at(token.RightBrace) {
@@ -225,6 +255,12 @@ func (p *Parser) parseEnum(start token.Token) *ast.EnumDecl {
 		end = p.previous()
 	}
 	declaration.Span = start.Span.Merge(end.Span)
+	if data {
+		if explicit {
+			p.report(name, "data enums cannot specify an underlying type")
+		}
+		return p.dataEnum(declaration, parameters, variants)
+	}
 	return declaration
 }
 

@@ -35,6 +35,12 @@ enum WireCode: uint16 { Empty = 0, Ready = 65535, }
 
 func TestEnumSyntaxFailureMatrix(t *testing.T) {
 	for _, test := range []struct{ name, source, want string }{
+		{"mixed enum", `enum X { Ready=1, Other(value:int) }`, "cannot have constant initializers"},
+		{"base", `enum X: int { Value(n:int) }`, "cannot specify an underlying type"},
+		{"duplicate variant", `enum X { Empty, Empty(n:int) }`, "duplicate or blank enum variant"},
+		{"duplicate field", `enum X { Value(n:int,n:int) }`, "unique named fields"},
+		{"rest field", `enum X { Value(...args:int[]) }`, "without decorators or rest parameters"},
+		{"empty generic", `enum X<T> {}`, "must declare at least one variant"},
 		{"missing name", `enum { Value }`, "expected enum name"},
 		{"missing body", `enum Status: int;`, "expected '{' after enum name"},
 		{"missing member", `enum Status { = 1 }`, "expected enum member name"},

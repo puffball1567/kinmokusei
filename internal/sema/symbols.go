@@ -99,6 +99,7 @@ type classSymbol struct {
 }
 
 type structSymbol struct {
+	variantIndices  map[string]int
 	declaration     *ast.StructDecl
 	fields          map[string]fieldSymbol
 	embedded        []string

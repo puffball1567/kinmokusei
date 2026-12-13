@@ -415,8 +415,15 @@ func collectDeclarations(program *ast.Program) []declarationInfo {
 			for _, parameter := range declaration.TypeParameters {
 				info.Children = append(info.Children, declarationInfo{Name: parameter.Name, Detail: "type parameter " + parameter.Name, Kind: 26, Span: parameter.Span, Selection: parameter.NameSpan})
 			}
-			for _, field := range declaration.Fields {
-				info.Children = append(info.Children, declarationInfo{Name: field.Name, Detail: field.Name + ": " + formatTypeRef(field.Type), Kind: 8, Span: field.Span, Selection: field.NameSpan})
+			if len(declaration.Variants) > 0 {
+				info.Kind, info.Detail = 10, dataEnumDetail(declaration)
+				for _, v := range declaration.Variants {
+					info.Children = append(info.Children, declarationInfo{Name: v.Name, Detail: variantDetail(declaration, v), Kind: 22, Span: v.Span, Selection: v.NameSpan})
+				}
+			} else {
+				for _, field := range declaration.Fields {
+					info.Children = append(info.Children, declarationInfo{Name: field.Name, Detail: field.Name + ": " + formatTypeRef(field.Type), Kind: 8, Span: field.Span, Selection: field.NameSpan})
+				}
 			}
 			for _, method := range declaration.Methods {
 				child := declarationInfo{Name: method.Name, Detail: methodDetail(method, method.Parameters, method.ReturnType), Kind: 6, Span: method.Span, Selection: method.NameSpan}
@@ -631,7 +638,30 @@ func flattenDeclarations(declarations []declarationInfo) []declarationInfo {
 	return result
 }
 
+func dataEnumDetail(d *ast.StructDecl) string {
+	name := "enum " + d.Name
+	if len(d.TypeParameters) > 0 {
+		name += formatTypeParameters(d.TypeParameters)
+	}
+	return name
+}
+
+func variantDetail(d *ast.StructDecl, v ast.EnumVariant) string {
+	name := d.Name + "." + v.Name
+	if !v.Callable {
+		return name
+	}
+	if len(d.TypeParameters) > 0 {
+		name += formatTypeParameters(d.TypeParameters)
+	}
+	return name + formatParameterList(d.VariantParameters(v))
+}
+
 func functionDetail(name string, parameters []ast.Parameter, result ast.TypeRef) string {
+	return "function " + name + formatParameterList(parameters) + ": " + formatTypeRef(result)
+}
+
+func formatParameterList(parameters []ast.Parameter) string {
 	items := make([]string, len(parameters))
 	for i, parameter := range parameters {
 		prefix := ""
@@ -640,7 +670,7 @@ func functionDetail(name string, parameters []ast.Parameter, result ast.TypeRef)
 		}
 		items[i] = prefix + parameter.Name + ": " + formatTypeRef(parameter.Type)
 	}
-	return "function " + name + "(" + strings.Join(items, ", ") + "): " + formatTypeRef(result)
+	return "(" + strings.Join(items, ", ") + ")"
 }
 
 func functionDeclarationDetail(function *ast.FunctionDecl) string {

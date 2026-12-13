@@ -484,6 +484,9 @@ func generateUncheckedExpression(expr kinmokuseiAST.Expression) (goast.Expr, err
 			return propertyCall(object, propertyAccessorName(expr, false)), nil
 		}
 		if expr.Static {
+			if expr.UnitVariant {
+				return &goast.CallExpr{Fun: goast.NewIdent(goName(expr.ResolvedName))}, nil
+			}
 			return goast.NewIdent(goName(expr.ResolvedName)), nil
 		}
 		object, err := generateExpression(expr.Object)

@@ -493,6 +493,11 @@ func parametersAtDeclaration(program *ast.Program, declaration source.Span) []as
 		case *ast.ClassDecl:
 			methods = candidate.Methods
 		case *ast.StructDecl:
+			for _, v := range candidate.Variants {
+				if sameSourceSpan(v.NameSpan, declaration) {
+					return candidate.VariantParameters(v)
+				}
+			}
 			methods = candidate.Methods
 		case *ast.InterfaceDecl:
 			for _, method := range candidate.Methods {

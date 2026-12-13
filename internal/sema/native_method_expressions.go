@@ -275,7 +275,17 @@ func (c *Checker) recordNativeMethodExpressionType(span source.Span, receiver Ty
 	}
 	sort.Slice(members, func(i, j int) bool { return members[i].Name < members[j].Name })
 	set := ast.NativeTypeMethodSet{Methods: members}
-	set.IncludeClassStatics = c.classes[ref.Name] != nil && len(ref.GenericArguments) == 0
+	set.IncludeSourceStatics = c.classes[ref.Name] != nil && len(ref.GenericArguments) == 0
+	if s := c.structs[ref.Name]; s != nil && len(s.variantIndices) > 0 && !ref.IsPointer() && len(ref.GenericArguments) == 0 {
+		set.IncludeSourceStatics = true
+		visible := set.Methods[:0]
+		for _, method := range set.Methods {
+			if _, variant := s.variantIndices[method.Name]; !variant {
+				visible = append(visible, method)
+			}
+		}
+		set.Methods = visible
+	}
 	// Only the enum declaration's namespace exposes its constants; aliases
 	// share the method set, but do not create new enum constant namespaces.
 	if enumeration := c.enums[ref.Name]; enumeration != nil && !ref.IsPointer() {

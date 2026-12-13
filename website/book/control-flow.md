@@ -254,7 +254,8 @@ function route(request: Request): string {
 | Pattern | Meaning |
 | --- | --- |
 | `1`, `"text"`, `true` | Compare a literal with a value of a compatible type |
-| `Status.Ready` | Match a declared enum member by its integer value |
+| `Status.Ready` | Match a declared enum member by its integer or string value |
+| `Message.Move(x, y)` | Test the [data enum](./types-and-values#data-enums) variant and bind its fields in declaration order |
 | `re"^/items/\d+$"` | Match a [regular expression](./types-and-values#regular-expressions) against a `string` |
 | `_`, `const name` | Accept any value and optionally give it a name |
 | `const name as Type` | Bind a value when a checked type assertion succeeds |
@@ -315,9 +316,14 @@ function beforeLast(values: int[]): int[] {
 }
 ```
 
-For an enum subject or an enum inside a pattern, unguarded arms covering each
+For a data enum, cover each variant and all of its possible payloads.
+For example, `Option.None`, `Option.Some(true)`, and `Option.Some(false)`
+cover `Option<boolean>`. A single `Option.Some(_)` covers both boolean values.
+Guarded patterns still need unguarded coverage.
+
+For a scalar enum subject or a scalar enum inside a pattern, unguarded arms covering each
 distinct declared value satisfy the exhaustiveness check. Members that share
-an integer value are covered by the same arm.
+an integer or string value are covered by the same arm.
 
 ```ts
 enum Status { Waiting, Ready, Failed }
@@ -332,7 +338,7 @@ function label(status: Status): string {
 }
 ```
 
-Integer conversions and Go callers can supply an enum value outside its
+Explicit conversions and Go callers can supply an enum value outside its
 declared members. If no arm accepts an undeclared value, the exhaustive match
 panics with its `.km` location. A `default` arm handles those values in an
 ordinary match. Use an unguarded `case ok(_)` after more specific success

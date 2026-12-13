@@ -98,6 +98,9 @@ func generateDeclaration(decl kinmokuseiAST.Declaration) ([]goast.Decl, error) {
 			typeSpec.TypeParams = &goast.FieldList{List: typeFields}
 		}
 		declarations := []goast.Decl{&goast.GenDecl{Tok: token.TYPE, Specs: []goast.Spec{typeSpec}}}
+		for index := range decl.Variants {
+			declarations = append(declarations, generateVariantConstructor(decl, index)...)
+		}
 		receiverArguments := make([]goast.Expr, len(decl.TypeParameters))
 		for index, parameter := range decl.TypeParameters {
 			receiverArguments[index] = goast.NewIdent(parameter.Name)
@@ -151,10 +154,16 @@ func generateDeclaration(decl kinmokuseiAST.Declaration) ([]goast.Decl, error) {
 		}}}
 		constants := make([]goast.Spec, 0, len(decl.Members))
 		for _, member := range decl.Members {
+			var value goast.Expr
+			if member.IsString() {
+				value = &goast.BasicLit{Kind: token.STRING, Value: member.ResolvedValue}
+			} else {
+				value = goIntegerConstant(member.ResolvedValue)
+			}
 			constants = append(constants, &goast.ValueSpec{
 				Names:  []*goast.Ident{goast.NewIdent(enumMemberGoName(decl.Name, member.Name))},
 				Type:   goast.NewIdent(decl.Name),
-				Values: []goast.Expr{goIntegerConstant(member.ResolvedValue)},
+				Values: []goast.Expr{value},
 			})
 		}
 		return []goast.Decl{typeDeclaration, &goast.GenDecl{Tok: token.CONST, Specs: constants}}, nil

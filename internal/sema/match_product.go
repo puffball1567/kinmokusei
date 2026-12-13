@@ -67,6 +67,8 @@ func (c *Checker) collectMatchProductTests(pattern *ast.MatchPattern, value Type
 		if enum := c.matchEnum(value); enum != nil {
 			return c.collectMatchProductEnum(pattern.Literal, enum, path, row, enums)
 		}
+	case ast.MatchVariant:
+		return c.collectVariantTests(pattern, value, path, row, enums)
 	case ast.MatchRecord:
 		if shape, native := c.nativeDefinedShape(value); native {
 			value = shape

@@ -711,6 +711,9 @@ func collectTypeMemberCompletions(program *ast.Program, ref ast.TypeRef, owner s
 		}
 	case *ast.StructDecl:
 		if static {
+			for _, v := range declaration.Variants {
+				add(completionItem{Label: v.Name, Kind: 20, Detail: variantDetail(declaration, v), SortText: "0_" + v.Name})
+			}
 			return
 		}
 		bindings := genericStructTypeRefBindings(declaration, ref)
@@ -726,7 +729,7 @@ func collectTypeMemberCompletions(program *ast.Program, ref ast.TypeRef, owner s
 			add(completionItem{Label: member.Name, Kind: kind, Detail: member.Name + ": " + formatTypeRef(memberType), SortText: "0_" + member.Name})
 		}
 		for _, field := range declaration.Fields {
-			if memberVisible(program, owner, declaration.Name, field.Visibility) {
+			if len(declaration.Variants) == 0 && memberVisible(program, owner, declaration.Name, field.Visibility) {
 				fieldType := substituteTypeRefParameters(field.Type, bindings)
 				add(completionItem{Label: field.Name, Kind: 5, Detail: visibilityName(field.Visibility) + " " + field.Name + ": " + formatTypeRef(fieldType), SortText: "0_" + field.Name})
 			}

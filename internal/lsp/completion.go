@@ -45,7 +45,7 @@ func (s *Server) completion(id json.RawMessage, raw json.RawMessage) error {
 		receiverOffset := memberReceiverEnd(doc.Path, doc.Text, dot, qualifier)
 		if members, ok := nativeMethodExpressionSetAt(result.Program, doc.Path, doc.Text, dot); ok {
 			items = nativeMethodExpressionCompletions(members, prefix)
-			if members.IncludeClassStatics {
+			if members.IncludeSourceStatics {
 				if receiver, found := completionReceiverAt(result.Program, doc.Path, receiverOffset, qualifier); found && receiver.static {
 					items = append(items, sourceMemberCompletions(result.Program, receiver, prefix)...)
 					sortCompletionItems(items)
@@ -248,6 +248,10 @@ func lexicalCompletions(program *ast.Program, path string, offset int, prefix st
 			}
 			add(completionItem{Label: declaration.Name, Kind: 7, Detail: detail, SortText: "1_" + declaration.Name})
 		case *ast.StructDecl:
+			if len(declaration.Variants) > 0 {
+				add(completionItem{Label: declaration.Name, Kind: 13, Detail: dataEnumDetail(declaration), SortText: "1_" + declaration.Name})
+				continue
+			}
 			detail := "struct " + declaration.Name
 			if len(declaration.TypeParameters) != 0 {
 				detail += formatTypeParameters(declaration.TypeParameters)

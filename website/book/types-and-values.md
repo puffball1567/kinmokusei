@@ -590,7 +590,76 @@ enum Priority: uint8 {
 }
 ```
 
-An enum is a nominal integer type. The first implicit member is zero; later implicit members increment the previous value. Initializers must be integer constant expressions representable by the underlying type. Convert explicitly between enum and integer.
+An integer enum is a nominal type. Its default underlying type is `int`. The first implicit member is zero; later implicit members increment the previous value. Initializers must be integer constant expressions representable by the underlying type. Convert explicitly between enum and integer.
+
+### String enums
+
+Use a string enum when a protocol or configuration file uses stable text
+values. The first member can supply the type with a string literal.
+
+```ts
+enum Status: string { Pending = "pending", Running = "running", Done = "done" }
+enum Color { Red = "red", Blue = "blue" }
+
+function wireValue(s: Status): string {
+  return string(s)
+}
+```
+
+Every member needs an explicit UTF-8 string constant. Write `: string` if
+the first initializer is a constant expression such as `"in" + "box"`.
+Members with the same value count as one case for exhaustive matching.
+
+### Data enums
+
+Give a variant named, typed parameters to carry data. Pass the arguments in
+declaration order. A variant declared without parentheses, such as `Quit`,
+is a value on a non-generic enum.
+
+```ts
+enum Message { Quit, Move(x: int, y: int), Text(value: string) }
+
+function score(m: Message): int {
+  return match (m) {
+    case Message.Quit => 0
+    case Message.Move(x, y) if (x < 0) => y - x
+    case Message.Move(x, y) => x + y
+    case Message.Text(value) => len(value)
+  }
+}
+
+const distance = score(Message.Move(1, 2))
+```
+
+Use a type parameter to reuse a variant with different payload types.
+Constructors on a generic enum are functions, including variants with no
+payload. Supply the type argument when the arguments cannot establish it.
+
+```ts
+enum Option<T> { None, Some(value: T) }
+
+function unwrap<T>(o: Option<T>, fallback: T): T {
+  return match (o) {
+    case Option.Some(value) => value
+    case Option.None => fallback
+  }
+}
+
+const five = unwrap(Option.Some(5), 0)
+const nine = unwrap(Option.None<int>(), 9)
+```
+
+In [match patterns](./control-flow#match-expressions), use the variant name
+without type arguments. Each position accepts a binding, `_`, or another
+pattern. Use constructors to create values. A data enum cannot specify an
+underlying type or constant initializers. Its zero value is available for
+operations such as `new<Option<int>>()` only if the first variant has no
+payload.
+
+Generated Go stores a private tag and fields for all variants in one value
+struct. Copies include those fields and retain any shared references in them.
+For large payloads, take the size of the entire struct into account. Define a
+separate wire format for JSON because the stored fields are private.
 
 ### Enum methods
 
