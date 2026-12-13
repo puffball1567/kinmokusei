@@ -152,11 +152,16 @@ If `keeper` has a method `id<T>(value: T): T`, write `native.Accept(keeper.id)`.
 The same call works with a generic static method, such as
 `native.Accept(Keeper.same)`. Neither call needs to spell `hidden`.
 
-Call the non-generic Go package function directly. A mutable function variable
-or a call such as `native.Factory()(keeper.id)` cannot supply this method
-context. The receiver itself may be an expression. In
-`defer native.Accept(makeKeeper().id)`, `makeKeeper()` runs once when the
-defer is registered.
+The receiving function can also come from a variable or another call.
+In `native.Factory()(makeKeeper().id)`, the factory runs once, before
+`makeKeeper()`. If evaluating the receiver reassigns a function variable,
+the current call still uses its original value. With `defer` or `go`, both
+expressions run when you register the defer or launch the work.
+
+For a computed or mutable callee, the compiler must be able to name the
+result type in the generated Go expression or Task. If the result is private,
+use a Go wrapper that returns a public type. Plain `go` and `defer` statements
+discard the result and do not need to name it.
 
 Ordinary `values[index]` remains indexing when `values` is a collection, even if
 it shadows a generic function. Constraints are checked when the function is

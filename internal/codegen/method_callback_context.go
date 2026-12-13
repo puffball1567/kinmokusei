@@ -70,3 +70,27 @@ func addMethodCallbackBinders(file *goast.File, contexts map[ast.MethodCallbackC
 	}
 	return nil
 }
+
+const callbackCalleeName = "__kinmokuseiCallbackCallee"
+
+// The binder uses the same value as the invocation. Capture before the first
+// argument, since a receiver expression can itself reassign the callee.
+func saveCallbackCallee(call *goast.CallExpr) goast.Stmt {
+	original := call.Fun
+	call.Fun = goast.NewIdent(callbackCalleeName)
+	return &goast.AssignStmt{Lhs: []goast.Expr{goast.NewIdent(callbackCalleeName)}, Tok: token.DEFINE, Rhs: []goast.Expr{original}}
+}
+
+// A normal expression needs a local scope. For go, defer and Task the
+// surrounding capture code saves the callee before scheduling the call.
+func scopedCallbackCall(call *goast.CallExpr, result ast.TypeRef) goast.Expr {
+	results := functionResults(result)
+	var invoke goast.Stmt = &goast.ExprStmt{X: call}
+	if results != nil {
+		invoke = &goast.ReturnStmt{Results: []goast.Expr{call}}
+	}
+	return &goast.CallExpr{Fun: &goast.FuncLit{
+		Type: &goast.FuncType{Params: &goast.FieldList{}, Results: results},
+		Body: &goast.BlockStmt{List: []goast.Stmt{saveCallbackCallee(call), invoke}},
+	}}
+}

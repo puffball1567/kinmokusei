@@ -336,7 +336,11 @@ func generateUncheckedExpression(expr kinmokuseiAST.Expression) (goast.Expr, err
 			var generated goast.Expr
 			var err error
 			if index, ok := arg.(*kinmokuseiAST.IndexExpr); ok && index.MethodCallback != nil {
-				generated, err = generateInstantiatedValue(index, callee)
+				witness := callee
+				if !expr.StaticCallee {
+					witness = goast.NewIdent(callbackCalleeName)
+				}
+				generated, err = generateInstantiatedValue(index, witness)
 			} else {
 				generated, err = generateExpression(arg)
 			}
@@ -350,9 +354,9 @@ func generateUncheckedExpression(expr kinmokuseiAST.Expression) (goast.Expr, err
 			for i := 0; i < len(args)-len(expr.Arguments); i++ {
 				args[i] = evaluatedValue(args[i])
 			}
-		}
-		if !expr.StaticCallee && !expr.GenericCall && !expr.Conversion && expr.Builtin == kinmokuseiAST.NotBuiltinCall && expressionListMayHaveEffects(expr.Arguments) {
-			callee = evaluatedValue(callee)
+			if !expr.StaticCallee && !expr.GenericCall && !expr.Conversion && expr.Builtin == kinmokuseiAST.NotBuiltinCall && !expr.CapturesCallbackCallee() {
+				callee = evaluatedValue(callee)
+			}
 		}
 		call := &goast.CallExpr{Fun: callee, Args: args}
 		if expr.NonNullConversion {
@@ -366,6 +370,9 @@ func generateUncheckedExpression(expr kinmokuseiAST.Expression) (goast.Expr, err
 		}
 		if expr.Expanded {
 			call.Ellipsis = token.Pos(1)
+		}
+		if expr.CallbackResult != nil {
+			return scopedCallbackCall(call, *expr.CallbackResult), nil
 		}
 		return call, nil
 	case *kinmokuseiAST.ArrowExpr:

@@ -312,9 +312,10 @@ An imported Go function can accept a callback whose parameter type is
 private to its package. Since v0.4.16, a generic Go function or a top-level
 Kinmokusei function with fixed type contracts can use the receiving call to
 infer that private type. Development builds extend this to bound and static
-generic methods passed directly to non-generic Go package functions.
-For example, `native.Accept(keeper.id)` can infer the parameter of
-`id<T>(value: T): T`. Storing `keeper.id` separately loses the context.
+generic methods passed to non-generic Go functions. For example, both
+`native.Accept(keeper.id)` and `native.Factory()(keeper.id)` can infer
+the parameter of `id<T>(value: T): T`. You can store the receiving function
+in a variable first. Storing `keeper.id` separately loses the context.
 See [function values](../guide/functions-and-generics.md) for the limits.
 Constraints are checked at instantiation, and native text/nullability and
 Result contracts remain visible through the callable. Concrete non-null

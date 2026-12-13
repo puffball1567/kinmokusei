@@ -65,7 +65,7 @@ type Checker struct {
 	nativeTypeIndirectionDepth int
 	taskOperandDepth           int
 	taskLaunchCall             *ast.CallExpr
-	deferCaptureCall           *ast.CallExpr
+	callControl                *ast.CallControlStmt
 	directCallCallee           ast.Expression
 	optionalReceiver           Type
 	typeParameterScopes        []map[string]Type
@@ -562,12 +562,10 @@ func (c *Checker) checkStatement(stmt ast.Statement) {
 			return
 		}
 		diagnosticCount := len(c.diagnostics)
-		previousDefer := c.deferCaptureCall
-		if stmt.Kind == ast.DeferCall {
-			c.deferCaptureCall = call
-		}
+		previousControl := c.callControl
+		c.callControl = stmt
 		value := c.checkExpression(call)
-		c.deferCaptureCall = previousDefer
+		c.callControl = previousControl
 		if name := unusedBuiltinResult(call); name != "" && value.Kind != Invalid && len(c.diagnostics) == diagnosticCount {
 			keyword := "defer"
 			if stmt.Kind == ast.GoCall {

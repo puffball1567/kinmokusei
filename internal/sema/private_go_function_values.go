@@ -10,8 +10,8 @@ import (
 	"github.com/puffball1567/kinmokusei/internal/ast"
 )
 
-// Only an immutable Go function can be reused as a type witness without
-// reevaluating the callee or observing a later assignment to it.
+// A Go function's underlying signature supplies the callback slot even when
+// the function value has a defined type or is produced by another call.
 type goCallbackContext struct {
 	signature *gotypes.Signature
 	index     int
