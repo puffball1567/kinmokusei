@@ -267,7 +267,8 @@ import { console } from "kinmokusei/console";
 They are embedded, compiler-versioned Kinmokusei source modules—not remote
 packages. Unknown, differently cased, or noncanonical reserved paths are rejected.
 Implemented modules include `kinmokusei/console`, `kinmokusei/http`, and
-`kinmokusei/input`. See the
+`kinmokusei/input`. Development builds also include `kinmokusei/wasm`
+and `kinmokusei/browser`. See the
 [standard-module reference](../reference/standard-library).
 
 ## External Kinmokusei packages

@@ -42,7 +42,7 @@ func TestSourcePackageProbeUsesPublicSourceGraph(t *testing.T) {
 				t.Fatal(err)
 			}
 			destination := t.TempDir()
-			if err := writeDependencyProbe(root, destination, graph); err != nil {
+			if err := writeDependencyProbe(root, destination, lock.Target, graph); err != nil {
 				t.Fatal(err)
 			}
 			contents, err := os.ReadFile(filepath.Join(destination, "kinmokusei_dependencies.go"))
@@ -98,5 +98,58 @@ func TestSourcePackageProbeValidatesReachableFiles(t *testing.T) {
 				t.Fatal("failed package addition broke previous graph", err)
 			}
 		})
+	}
+}
+
+func TestDependencyProbeUsesConsumerTargetBranches(t *testing.T) {
+	t.Parallel()
+	root := filepath.Join(t.TempDir(), "app")
+	packageFiles(t, root, map[string]string{
+		"kinmokusei.toml": packageManifest("app.test/main") + `[target]
+goos = "js"
+goarch = "wasm"
+cgo = "disabled"
+tags = "preview"
+[dependencies]
+"pkg.test/library" = "v0.1.0"
+[replace]
+"pkg.test/library" = "../library"
+`,
+		"index.km": `//km:if cgo || !preview
+import go missing from "missing.test/desktop"
+//km:else
+import {value} from "pkg.test/library"
+//km:endif
+`,
+	})
+	packageFiles(t, filepath.Join(root, "../library"), map[string]string{
+		"kinmokusei.toml": packageManifest("pkg.test/library"),
+		"index.km": `//km:if js && wasm && preview
+export {value} from "./web"
+//km:else
+export {value} from "./not-available"
+//km:endif`,
+		"web.km": `import go js from "syscall/js"
+export function value():int{return 1}`,
+	})
+	lock, err := LockDependencies(root, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest, err := ReadManifest(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	graph, err := ReadPackageGraph(manifest, lock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dest := t.TempDir()
+	if err := writeDependencyProbe(root, dest, lock.Target, graph); err != nil {
+		t.Fatal(err)
+	}
+	contents, err := os.ReadFile(filepath.Join(dest, "kinmokusei_dependencies.go"))
+	if err != nil || !strings.Contains(string(contents), "syscall/js") || strings.Contains(string(contents), "missing.test") {
+		t.Fatalf("probe %s, %v", contents, err)
 	}
 }

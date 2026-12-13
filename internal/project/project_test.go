@@ -117,7 +117,7 @@ function main(): void {}
 		}
 	}
 	destination := t.TempDir()
-	if err := writeDependencyProbe(root, destination); err != nil {
+	if err := writeDependencyProbe(root, destination, BuildTarget{}, nil); err != nil {
 		t.Fatal(err)
 	}
 	contents, err := os.ReadFile(filepath.Join(destination, "kinmokusei_dependencies.go"))

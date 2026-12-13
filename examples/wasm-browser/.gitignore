@@ -1,0 +1,4 @@
+app.wasm
+app.wasm-licenses/
+wasm_exec.js
+.kinmokusei/

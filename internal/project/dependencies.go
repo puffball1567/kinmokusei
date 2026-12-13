@@ -71,7 +71,7 @@ func LockDependencies(root string, offline bool) (Lock, error) {
 	if err = os.WriteFile(filepath.Join(temporary, "go.mod"), goMod, 0o644); err != nil {
 		return Lock{}, err
 	}
-	if err = writeDependencyProbe(manifest.Root, temporary, packages); err != nil {
+	if err = writeDependencyProbe(manifest.Root, temporary, target, packages); err != nil {
 		return Lock{}, fmt.Errorf("cannot inspect project Go imports: %w", err)
 	}
 	if err = runGo(temporary, offline, target, "mod", "tidy"); err != nil {

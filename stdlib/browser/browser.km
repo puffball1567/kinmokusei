@@ -1,0 +1,13 @@
+import go js from "syscall/js"
+
+// Wait from the application goroutine. The JS callback must return promptly.
+export function nextFrame(): float64 {
+  const ready = goChannel<float64>(1)
+  const callback = js.FuncOf((receiver: js.Value, args: js.Value[]): interface{} => {
+    ready <- args[0].Float()
+    return nil
+  })
+  defer callback.Release()
+  js.Global().Call("requestAnimationFrame", callback)
+  return <-ready
+}

@@ -1,0 +1,10 @@
+[project]
+name = "wasm-browser"
+version = "0.1.0"
+go-module = "example.com/wasm-browser"
+go-version = "1.24"
+
+[target]
+goos = "js"
+goarch = "wasm"
+cgo = "disabled"

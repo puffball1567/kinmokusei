@@ -7,9 +7,35 @@ description: Public API reference for compiler-managed Kinmokusei console, HTTP,
 
 `kinmokusei/*` is reserved for compiler-managed source modules. The implemented
 modules are the exact paths `kinmokusei/console`, `kinmokusei/http` (since
-v0.2.0), `kinmokusei/input` (since v0.4.10), and `kinmokusei/wasm` (unreleased). Unknown,
+v0.2.0), `kinmokusei/input` (since v0.4.10), `kinmokusei/wasm` and `kinmokusei/browser` (unreleased). Unknown,
 differently cased, traversal-like, or otherwise noncanonical reserved paths are
 rejected.
+
+## Waiting for a browser frame
+
+**Unreleased.** On `js/wasm`, `nextFrame(): float64` waits for one
+`requestAnimationFrame` callback. It returns the browser timestamp in
+milliseconds. Each call registers a fresh callback and releases it after use.
+
+```ts
+import { nextFrame } from "kinmokusei/browser"
+import { console } from "kinmokusei/console"
+
+function main(): void {
+  for (let i = 0; i < 3; i++) {
+    const time = nextFrame()
+    console.log(time)
+  }
+}
+```
+
+Call this from the application's main loop or a separate goroutine.
+The waiting goroutine yields so the browser can deliver the frame. A
+synchronous JavaScript-to-Go callback must return before the next frame can
+run. Calling `nextFrame()` directly inside that callback can deadlock.
+Background tabs may pause delivery. A host such as Node.js must supply
+`requestAnimationFrame` itself. Use [target branches](./project-files#target-branches-in-source)
+to isolate the browser import.
 
 ## Reading Wasm host data
 

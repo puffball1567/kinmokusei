@@ -98,6 +98,36 @@ For WASI Preview 1, use `goos = "wasip1"` with the same architecture and
 CGO settings. See [running Wasm](./cli#running-webassembly) and
 [building a reusable reactor](./cli#building-a-wasi-reactor).
 
+### Target branches in source
+
+**Unreleased.** Use a directive on its own line to select imports,
+re-exports or declarations in a `.km` module. Both implementations can
+provide the same name.
+
+```ts
+//km:if js && wasm
+//go:wasmimport screen width
+export function width(): int32
+//km:else
+export function width(): int32 { return 800 }
+//km:endif
+```
+
+Conditions accept tag names, `!`, `&&`, `||` and parentheses. Tags match the
+exact GOOS, GOARCH, enabled `cgo`, or explicit `[target].tags` values. Use
+`js && wasm` for browser builds and `wasip1 && wasm` for WASI. Avoid using
+platform names as custom tags. Branches can nest. Each `//km:if` needs a
+matching `//km:endif` and allows one optional `//km:else`.
+
+The compiler lexes the whole file and parses only the selected tokens.
+The lock probe, compiler and editor use the consumer's target when reading
+dependencies. A standalone file outside a project uses the compiler host.
+After changing the manifest target, run `keika deps lock` again.
+
+Manifest dependencies and package-level requirements still apply. A library
+supporting both desktop cgo and Web should omit a global `cgo = "enabled"`
+requirement and select the native import inside the appropriate branch.
+
 ## `[go.interop]`
 
 `unsafe` is `deny` by default and may be set to `allow` project-wide. Allowing it permits use of supported unsafe boundary shapes; it does not add memory-safety guarantees.

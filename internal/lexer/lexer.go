@@ -12,6 +12,8 @@ import (
 )
 
 type Lexer struct {
+	matchTag    func(string) bool
+	branches    []targetBranch
 	path        string
 	input       string
 	offset      int
@@ -21,16 +23,7 @@ type Lexer struct {
 }
 
 func Lex(path, input string) ([]token.Token, []diagnostic.Diagnostic) {
-	l := &Lexer{path: path, input: input, line: 1, column: 1}
-	var tokens []token.Token
-	for {
-		tok := l.next()
-		tokens = append(tokens, tok)
-		if tok.Kind == token.EOF {
-			break
-		}
-	}
-	return tokens, l.diagnostics
+	return LexForTarget(path, input, nil)
 }
 
 func (l *Lexer) next() token.Token {
@@ -308,6 +301,10 @@ func (l *Lexer) skipTrivia() *token.Token {
 				l.advance()
 			}
 			comment := l.input[start.Offset:l.offset]
+			if l.matchTag != nil && strings.HasPrefix(comment, "//km:") {
+				l.targetDirective(comment, start)
+				continue
+			}
 			for _, kind := range []token.Kind{token.WasmImport, token.WasmExport} {
 				rest, directive := strings.CutPrefix(comment, string(kind))
 				if directive && (rest == "" || rest[0] == ' ' || rest[0] == '\t' || rest[0] == '\r') {

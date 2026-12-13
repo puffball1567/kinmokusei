@@ -443,7 +443,12 @@ func CheckFilesWithOverlayInProject(paths []string, overlay map[string]string, p
 			linkBase = filepath.Dir(absolute)
 		}
 	}
+	target := project.BuildTarget{GOOS: runtime.GOOS, GOARCH: runtime.GOARCH, CGOEnabled: build.Default.CgoEnabled}
+	if lockedTarget != nil {
+		target = *lockedTarget
+	}
 	loader := &moduleLoader{
+		target:   target,
 		states:   map[string]int{},
 		programs: map[string]*ast.Program{},
 		paths:    map[string]string{},
@@ -458,10 +463,7 @@ func CheckFilesWithOverlayInProject(paths []string, overlay map[string]string, p
 		}
 	}
 	goImporter := goImporterForProgram(loader.merged, ordered, lockedRoot, lockedTarget)
-	goos, goarch := runtime.GOOS, runtime.GOARCH
-	if lockedTarget != nil {
-		goos, goarch = lockedTarget.GOOS, lockedTarget.GOARCH
-	}
+	goos, goarch := target.GOOS, target.GOARCH
 	sizes := gotypes.SizesFor("gc", goarch)
 	if sizes == nil {
 		return Result{}, fmt.Errorf("unsupported Go target architecture %q", goarch)
@@ -507,6 +509,7 @@ func goImporterForProgram(program *ast.Program, rootPaths []string, lockedRoot s
 }
 
 type moduleLoader struct {
+	target       project.BuildTarget
 	exports      map[string]map[string]sourceExportBinding
 	states       map[string]int
 	programs     map[string]*ast.Program
@@ -559,7 +562,7 @@ func (l *moduleLoader) loadSource(key, path, input string, importedBy *ast.Impor
 		l.sourceInputs = map[string]sourceMapInput{}
 	}
 	l.sourceInputs[path] = sourceMapInput{contents: input, embedded: embedded}
-	tokens, lexerDiagnostics := lexer.Lex(path, input)
+	tokens, lexerDiagnostics := lexer.LexForTarget(path, input, l.target.MatchesTag)
 	program, parserDiagnostics := parser.Parse(tokens)
 	l.diagnostics = append(l.diagnostics, lexerDiagnostics...)
 	l.diagnostics = append(l.diagnostics, parserDiagnostics...)
