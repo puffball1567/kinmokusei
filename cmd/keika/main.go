@@ -21,6 +21,15 @@ func main() {
 	if filepath.Base(os.Args[0]) == "keika-use" {
 		os.Exit(runUse(os.Args[1:]))
 	}
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "check", "build", "run", "new", "emit-go", "emit-c-abi", "abi", "interop", "lsp", "deps", "install", "target":
+			if err := configureGoToolchain(); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+		}
+	}
 	os.Exit(run(os.Args[1:]))
 }
 

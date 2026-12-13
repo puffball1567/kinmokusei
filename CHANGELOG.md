@@ -11,6 +11,9 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Honor the installed Go toolchain selected by `GOTOOLCHAIN` or
+  `go env -w` in keika. A missing version now produces an offline error
+  instead of silently using the launcher's bundled Go.
 - Pass a generic callback that uses an enclosing type parameter to a Go
   function whose callback signature includes a private type. The callback
   retains distinctions such as `string` and `bstring` at invocation.
