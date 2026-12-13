@@ -1,0 +1,31 @@
+//km:if js && wasm
+import go structs from "structs"
+import { nextFrame } from "kinmokusei/browser"
+
+struct Point {
+  structs.HostLayout
+  public x: float32
+  public y: float32
+}
+
+//go:wasmimport screen draw
+function draw(label: string, points: *[2]Point, timestamp: float64): void
+
+function main(): void {
+  const points = new<[2]Point>()
+  points[0].x = 1.5
+  points[0].y = -2.25
+  points[1].x = 3
+  points[1].y = 4.5
+  for (let frame = 0; frame < 3; frame++) {
+    const time = nextFrame()
+    draw("金木犀", points, time)
+  }
+}
+//km:else
+import { console } from "kinmokusei/console"
+
+function main(): void {
+  console.log("This example uses a browser on js/wasm.")
+}
+//km:endif

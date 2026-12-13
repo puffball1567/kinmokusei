@@ -1,0 +1,15 @@
+{
+  "lockVersion": 4,
+  "manifestHash": "sha256:85f3179baf19083a203e8bbf023893132982b76dbf836d7cb8f01535ed59e1e5",
+  "goVersion": "1.24",
+  "target": {
+    "goos": "js",
+    "goarch": "wasm",
+    "cgoEnabled": false,
+    "tags": []
+  },
+  "goModHash": "sha256:7069e6f1f3e88f1f67ac065684379fcb6d610d90ef452e1d39f701acfa165c51",
+  "goSumHash": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "modules": null,
+  "goMod": "module example.com/wasm-browser\n\ngo 1.24\n"
+}

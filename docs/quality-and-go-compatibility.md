@@ -44,7 +44,7 @@ nondeterministic choice.
 ## Compatibility contract gate
 
 The compiler maintains a registry of implemented Go-equivalent runtime
-contracts. The current registry covers 117 of 117 contract groups. Automated
+contracts. The current registry covers 118 of 118 contract groups. Automated
 checks require every registered contract to have an isolated handwritten-Go
 scenario and reject unregistered differential scenarios.
 

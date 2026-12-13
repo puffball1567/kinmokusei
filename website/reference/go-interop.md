@@ -163,6 +163,33 @@ before returning or calling back into Go. Never store the offset for a
 later frame. For incoming bytes or text, use the
 [checked host readers](./standard-library#reading-wasm-host-data).
 
+### Copying to a second Wasm memory
+
+A byte offset only identifies data in its own memory. In a synchronous
+browser import, copy a string into a destination buffer owned by the
+receiving module. This example assumes a wasm32 C API that reads a
+NUL-terminated UTF-8 string during the call.
+
+```js
+function copyLabel(ptr, length, destination) {
+  if (length < 0 || length + 1 > destination.byteLength) throw new RangeError()
+  const bytes = new Uint8Array(instance.exports.mem.buffer, ptr >>> 0, length)
+  if (bytes.includes(0)) throw new TypeError("Embedded NUL")
+  destination.set(bytes)
+  destination[length] = 0
+}
+```
+
+Pass a bounded `Uint8Array` over the library allocation. Refresh views after
+memory growth. For a `*[2]Point` argument from the example above, copy exactly
+16 bytes with no terminator if both layouts agree. For variable lengths,
+pass the count alongside a pointer to the first element and handle empty
+input before taking its address.
+
+See the [browser example](https://github.com/puffball1567/kinmokusei/tree/devel/examples/wasm-browser)
+for a runnable host, Emscripten allocation notes, and
+[frame waits](./standard-library#waiting-for-a-browser-frame).
+
 ## Type shapes
 
 | Shape | Status | Notes |

@@ -253,3 +253,72 @@ cgo = "disabled"
 	}
 	return code, output
 }
+
+func TestBuildBrowserFrameExample(t *testing.T) {
+	if version.Compare(runtime.Version(), "go1.24") < 0 {
+		t.Skip("Wasm string and pointer imports require Go 1.24")
+	}
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("Node.js is required for the Wasm browser harness")
+	}
+	root := t.TempDir()
+	for _, file := range []string{"main.km", "memory.mjs", "kinmokusei.toml", "kinmokusei.lock"} {
+		data, err := os.ReadFile(filepath.Join("..", "..", "examples", "wasm-browser", file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, file), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	module := filepath.Join(root, "app.wasm")
+	for _, args := range [][]string{{"deps", "fetch", "--offline", root}, {"build", "-o", module, filepath.Join(root, "main.km")}} {
+		if code, out, errout := captureRun(t, args...); code != 0 {
+			t.Fatalf("%v: %s%s", args, out, errout)
+		}
+	}
+	const runner = `import { createRequire } from "node:module"
+import { readFileSync } from "node:fs"
+import assert from "node:assert/strict"
+import { copyFromGuest } from "./memory.mjs"
+globalThis.crypto ??= createRequire(import.meta.url)("node:crypto").webcrypto
+createRequire(import.meta.url)(process.argv[2])
+const go = new Go()
+const target = new WebAssembly.Memory({initial: 1})
+let count = 0
+globalThis.requestAnimationFrame = cb => setImmediate(() => cb((count + 1)*16))
+go.importObject.screen = {
+  draw(p, n, points, time) {
+    const src = instance.exports.mem
+    assert.equal(time, ++count*16)
+    target.grow(1)
+    const text = new Uint8Array(target.buffer, 128, n+1).fill(255)
+    copyFromGuest(src, p, n, text, {cString:true})
+    assert.deepEqual(Buffer.from(text), Buffer.from("金木犀\x00"))
+    const dst = new Uint8Array(target.buffer, 256, 16)
+    copyFromGuest(src, points, 16, dst)
+    const view = new DataView(target.buffer,256,16)
+    assert.deepEqual([0,4,8,12].map(i=>view.getFloat32(i,true)),[1.5,-2.25,3,4.5])
+    assert.throws(()=>copyFromGuest(src,p,n,text.subarray(0,n),{cString:true}), RangeError)
+    assert.throws(()=>copyFromGuest(src,-1,16,dst), RangeError)
+    assert.throws(()=>copyFromGuest(src,points,16,text), RangeError)
+    assert.throws(()=>copyFromGuest(target,128,n+1,dst,{cString:true}), TypeError)
+    copyFromGuest(src,0,0,text,{cString:true})
+    assert.equal(text[0],0)
+  }
+}
+const instance = new WebAssembly.Instance(new WebAssembly.Module(readFileSync(process.argv[3])),go.importObject)
+go.exit = code => {process.exitCode=code}
+const timeout = setTimeout(()=>{throw Error("no frame delivered")},15000)
+await go.run(instance)
+clearTimeout(timeout)
+assert.equal(count,3)
+`
+	script := filepath.Join(root, "runner.mjs")
+	if err := os.WriteFile(script, []byte(runner), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("node", script, filepath.Join(runtime.GOROOT(), "lib", "wasm", "wasm_exec.js"), module).CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+}

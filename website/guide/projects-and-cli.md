@@ -19,7 +19,8 @@ Each source file has its own scope. Only local declarations and explicitly impor
 
 `kinmokusei/*` is reserved for compiler-managed standard modules.
 The compiler embeds `kinmokusei/console`, `kinmokusei/http`, and
-`kinmokusei/input`. Use the exact import path from the
+`kinmokusei/input`. Development builds also include `kinmokusei/wasm`
+and `kinmokusei/browser`. Use the exact import path from the
 [standard-module reference](../reference/standard-library).
 
 ## Project layout
