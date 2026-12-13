@@ -15,6 +15,7 @@ const (
 	String     Kind = "string"
 	ByteString Kind = "byte string"
 	Regex      Kind = "regular expression"
+	WasmImport Kind = "//go:wasmimport"
 
 	Function    Kind = "function"
 	Const       Kind = "const"

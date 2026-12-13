@@ -24,6 +24,13 @@ func generateDeclaration(decl kinmokuseiAST.Declaration) ([]goast.Decl, error) {
 			fnType.TypeParams = &goast.FieldList{List: typeParameters}
 		}
 		fnType.Results = functionResults(decl.ReturnType)
+		if imp := decl.WasmImport; imp != nil {
+			directive := &goast.Comment{Text: "//go:wasmimport " + imp.Module + " " + imp.Name}
+			return []goast.Decl{&goast.FuncDecl{
+				Doc:  &goast.CommentGroup{List: []*goast.Comment{directive}},
+				Name: goast.NewIdent(goName(decl.Name)), Type: fnType,
+			}}, nil
+		}
 		body, err := generateCallableBlock(decl.Body, decl.Parameters, decl.ReturnType)
 		if err != nil {
 			return nil, err

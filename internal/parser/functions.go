@@ -15,10 +15,11 @@ func (p *Parser) parseFunction(start token.Token) *ast.FunctionDecl {
 }
 
 func (p *Parser) parseFunctionAfterName(start, name token.Token) *ast.FunctionDecl {
-	return p.parseFunctionTail(start, name, false)
+	return p.parseFunctionTail(start, name, "")
 }
 
-func (p *Parser) parseFunctionTail(start, name token.Token, abstract bool) *ast.FunctionDecl {
+// A nonempty signatureKind identifies declarations that have no implementation.
+func (p *Parser) parseFunctionTail(start, name token.Token, signatureKind string) *ast.FunctionDecl {
 	typeParameters, typeParametersValid := p.parseTypeParameters("function")
 	if _, ok := p.expect(token.LeftParen, "expected '(' after function name"); !ok {
 		p.synchronizeDeclaration()
@@ -94,17 +95,16 @@ func (p *Parser) parseFunctionTail(start, name token.Token, abstract bool) *ast.
 		return nil
 	}
 	var body *ast.BlockStmt
-	if abstract && !p.at(token.LeftBrace) {
-		end, valid := p.expectTerminator("expected ';' after abstract method signature")
+	if signatureKind != "" && !p.at(token.LeftBrace) {
+		end, valid := p.expectTerminator("expected ';' after " + signatureKind + " signature")
 		if !valid {
 			return nil
 		}
-		// Keep a nonnil empty body for AST visitors; Abstract distinguishes it
-		// from a concrete method with an empty implementation.
+		// Keep a nonnil empty body for AST visitors.
 		body = &ast.BlockStmt{Span: end.Span}
 	} else {
-		if abstract {
-			p.report(p.peek(), "abstract methods cannot have a body")
+		if signatureKind != "" {
+			p.report(p.peek(), signatureKind+"s cannot have a body")
 		}
 		body = p.parseBlock()
 	}

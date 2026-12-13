@@ -34,7 +34,9 @@ func Lex(path, input string) ([]token.Token, []diagnostic.Diagnostic) {
 }
 
 func (l *Lexer) next() token.Token {
-	l.skipTrivia()
+	if directive := l.skipTrivia(); directive != nil {
+		return *directive
+	}
 	start := l.position()
 	if l.eof() {
 		return l.makeToken(token.EOF, start)
@@ -289,7 +291,7 @@ func (l *Lexer) scanString(start source.Position, kind token.Kind) token.Token {
 	return tok
 }
 
-func (l *Lexer) skipTrivia() {
+func (l *Lexer) skipTrivia() *token.Token {
 	for !l.eof() {
 		r, _ := l.peek()
 		if unicode.IsSpace(r) {
@@ -297,12 +299,23 @@ func (l *Lexer) skipTrivia() {
 			continue
 		}
 		if r == '/' && l.peekNext('/') {
+			start := l.position()
 			for !l.eof() {
 				r, _ = l.peek()
 				if r == '\n' {
 					break
 				}
 				l.advance()
+			}
+			comment := l.input[start.Offset:l.offset]
+			rest, directive := strings.CutPrefix(comment, string(token.WasmImport))
+			if directive && (rest == "" || rest[0] == ' ' || rest[0] == '\t' || rest[0] == '\r') {
+				lineStart := strings.LastIndexByte(l.input[:start.Offset], '\n') + 1
+				if strings.TrimSpace(l.input[lineStart:start.Offset]) != "" {
+					l.diagnostics = append(l.diagnostics, diagnostic.Diagnostic{Message: "//go:wasmimport must start on its own line", Span: l.span(start)})
+				}
+				tok := l.makeToken(token.WasmImport, start)
+				return &tok
 			}
 			continue
 		}
@@ -327,6 +340,7 @@ func (l *Lexer) skipTrivia() {
 		}
 		break
 	}
+	return nil
 }
 
 func (l *Lexer) eof() bool { return l.offset >= len(l.input) }

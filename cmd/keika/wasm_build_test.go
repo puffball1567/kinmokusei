@@ -8,10 +8,76 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/puffball1567/kinmokusei/internal/attribution"
 )
+
+func TestBuildDirectWasmImports(t *testing.T) {
+	root := t.TempDir()
+	for name, contents := range map[string]string{
+		"kinmokusei.toml": `
+[project]
+name = "web"
+version = "0.1.0"
+go-module = "example.com/web"
+go-version = "1.23"
+
+[target]
+goos = "js"
+goarch = "wasm"
+cgo = "disabled"
+`,
+		"screen.km": `//go:wasmimport canvas get-width
+export function width(): int32;
+`,
+		"main.km": `import { width } from "./screen"
+//go:wasmimport host report
+function report(x: int32): void
+
+function main(): void { report(width()) }
+`,
+	} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(contents), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	source := filepath.Join(root, "main.km")
+	generated := filepath.Join(root, "output.go")
+	output := filepath.Join(root, "app.wasm")
+	for _, args := range [][]string{
+		{"deps", "lock", "--offline", root},
+		{"check", source},
+		{"emit-go", "-o", generated, "-source-map", generated + ".map.json", source},
+		{"build", "-o", output, source},
+	} {
+		if status, stdout, stderr := captureRun(t, args...); status != 0 {
+			t.Fatalf("%v: %s%s", args, stdout, stderr)
+		}
+	}
+	code, err := os.ReadFile(generated)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, declaration := range []string{
+		"//go:wasmimport canvas get-width\nfunc width() int32\n",
+		"//go:wasmimport host report\nfunc report(x int32)\n",
+	} {
+		if !strings.Contains(string(code), declaration) {
+			t.Errorf("missing %q in generated code:\n%s", declaration, code)
+		}
+	}
+	module, err := os.ReadFile(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"\x06canvas\x09get-width", "\x04host\x06report"} {
+		if !bytes.Contains(module, []byte(name)) {
+			t.Errorf("missing host import %q in compiled module", name)
+		}
+	}
+}
 
 func TestBuildWebAssemblyWithGoImport(t *testing.T) {
 	root := t.TempDir()

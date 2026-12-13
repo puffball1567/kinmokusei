@@ -27,6 +27,10 @@ func Parse(tokens []token.Token) (*ast.Program, []diagnostic.Diagnostic) {
 	program := &ast.Program{}
 	for !p.at(token.EOF) {
 		start := p.current
+		if p.match(token.WasmImport) {
+			p.parseWasmImport(program, p.previous())
+			continue
+		}
 		if p.match(token.Import) {
 			if imported, ok := p.parseImport(p.previous()); ok {
 				program.Imports = append(program.Imports, imported)

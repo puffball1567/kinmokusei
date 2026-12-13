@@ -44,6 +44,15 @@ func TestReportsUnterminatedStringAndContinues(t *testing.T) {
 	}
 }
 
+func TestWasmImportNeedsItsOwnLine(t *testing.T) {
+	for _, prefix := range []string{"function f(): void {} ", "/* note */ "} {
+		_, diagnostics := Lex("test.km", prefix+"//go:wasmimport host name\nfunction g(): void;")
+		if len(diagnostics) != 1 || diagnostics[0].Span.Start.Offset != len(prefix) {
+			t.Errorf("%q: unexpected diagnostics: %v", prefix, diagnostics)
+		}
+	}
+}
+
 func TestSkipsComments(t *testing.T) {
 	tokens, diagnostics := Lex("comments.km", "/* header */ // line\nfunction main(): void {}")
 	if len(diagnostics) != 0 {

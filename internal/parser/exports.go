@@ -70,13 +70,22 @@ func (p *Parser) parseSourceExport(start token.Token) (ast.ExportDecl, ast.Decla
 	if declaration == nil {
 		return exported, nil
 	}
+	exported = p.inlineExport(start, declaration)
+	if !exported.Inline {
+		return exported, nil
+	}
+	return exported, declaration
+}
+
+func (p *Parser) inlineExport(start token.Token, declaration ast.Declaration) ast.ExportDecl {
+	exported := ast.ExportDecl{Span: start.Span}
 	name, span := ast.DeclarationBinding(declaration)
 	if name == "" {
 		p.report(start, "export requires a local top-level binding")
-		return exported, nil
+		return exported
 	}
 	exported.Inline = true
 	exported.Names = []ast.ExportName{{Name: name, NameSpan: span}}
 	exported.Span = start.Span.Merge(declaration.GetSpan())
-	return exported, declaration
+	return exported
 }

@@ -10,5 +10,5 @@ func (p *Parser) parseAbstractMethod(start token.Token) *ast.FunctionDecl {
 	if !ok {
 		return nil
 	}
-	return p.parseFunctionTail(start, name, true)
+	return p.parseFunctionTail(start, name, "abstract method")
 }

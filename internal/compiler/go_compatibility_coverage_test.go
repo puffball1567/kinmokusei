@@ -128,9 +128,11 @@ var implementedGoCompatibilityContracts = []string{
 	"embedded native distinct types with nominal field identity, aliases, value and pointer methods, generic receiver contracts, underlying struct fields, and nested promotion",
 	"checked regular expressions and match expressions with capture groups, replacement, single evaluation, arm guards, record and sequence destructuring, shallow rest copies, checked type patterns, literal, slice length, record and array product, nullable, enum coverage in direct and nested patterns, Result coverage and returns, and linked bindings",
 	"zero-value and initialized allocation with distinct pointers, evaluation order, copy and aliasing, fixed arrays, native and imported struct fields, nullable and raw Go references, linked types, and generic functions and methods",
+	"WebAssembly host imports with fixed-width numeric arguments, results, and side effects",
 }
 
 var differentialGoCompatibilityScenarios = map[string][]string{
+	"wasm-import.test":                    {implementedGoCompatibilityContracts[112]},
 	"new-value.test":                      {implementedGoCompatibilityContracts[111]},
 	"regex-match.test":                    {implementedGoCompatibilityContracts[110]},
 	"enum-match.test":                     {implementedGoCompatibilityContracts[72], implementedGoCompatibilityContracts[110]},

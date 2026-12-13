@@ -217,6 +217,12 @@ const (
 	Public
 )
 
+type WasmImport struct {
+	Module string
+	Name   string
+	Span   source.Span
+}
+
 type FunctionDecl struct {
 	Name           string
 	NameSpan       source.Span
@@ -224,6 +230,7 @@ type FunctionDecl struct {
 	Parameters     []Parameter
 	ReturnType     TypeRef
 	Body           *BlockStmt
+	WasmImport     *WasmImport
 	CABIExport     bool
 	CABISymbol     string
 	CABIExportSpan source.Span
