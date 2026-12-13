@@ -1,7 +1,6 @@
 # Browser frames and Wasm memory
 
-Use a build of keika with target branches and `kinmokusei/browser`, and Go
-1.24 or newer. Run these commands in this directory.
+Use keika v0.4.18 or newer and Go 1.24 or newer. Run these commands in this directory.
 
 ```sh
 keika deps fetch --offline

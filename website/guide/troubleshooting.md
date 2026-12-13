@@ -72,7 +72,7 @@ Look for `unsupported`, `requires_unsafe`, and package-load failures separately.
 
 ## Build works, run does not
 
-`build` can cross-compile. For [Wasm targets](../reference/cli#running-webassembly), `run` requires Node.js or an explicit runner (unreleased). Other cross targets require a matching host. Compare `keika target` with the current host, and use the emitted executable on its intended target.
+`build` can cross-compile. For [Wasm targets](../reference/cli#running-webassembly), `run` requires Node.js or an explicit runner (since v0.4.18). Other cross targets require a matching host. Compare `keika target` with the current host, and use the emitted executable on its intended target.
 
 ## Generated Go fails validation
 

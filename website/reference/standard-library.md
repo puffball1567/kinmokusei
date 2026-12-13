@@ -7,13 +7,13 @@ description: Public API reference for compiler-managed Kinmokusei console, HTTP,
 
 `kinmokusei/*` is reserved for compiler-managed source modules. The implemented
 modules are the exact paths `kinmokusei/console`, `kinmokusei/http` (since
-v0.2.0), `kinmokusei/input` (since v0.4.10), `kinmokusei/wasm` and `kinmokusei/browser` (unreleased). Unknown,
+v0.2.0), `kinmokusei/input` (since v0.4.10), `kinmokusei/wasm` and `kinmokusei/browser` (since v0.4.18). Unknown,
 differently cased, traversal-like, or otherwise noncanonical reserved paths are
 rejected.
 
 ## Waiting for a browser frame
 
-**Unreleased.** On `js/wasm`, `nextFrame(): float64` waits for one
+**Since v0.4.18.** On `js/wasm`, `nextFrame(): float64` waits for one
 `requestAnimationFrame` callback. It returns the browser timestamp in
 milliseconds. Each call registers a fresh callback and releases it after use.
 
@@ -39,7 +39,7 @@ to isolate the browser import.
 
 ## Reading Wasm host data
 
-**Unreleased.** The `kinmokusei/wasm` helpers accept a nonempty `byte[]`
+**Since v0.4.18.** The `kinmokusei/wasm` helpers accept a nonempty `byte[]`
 and a synchronous callback of type `(dst: *byte, capacity: uint32) => uint32`.
 With a Go 1.24+ Wasm target, the callback can be a host import.
 

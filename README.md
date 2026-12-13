@@ -87,7 +87,7 @@ intentionally breaking; existing users should follow the
 - `defer`, raw goroutine `go` statements, directional channels, send/receive, checked receive, close, range, and `select`.
 - Structured `Task<T>` values from `go` expressions, single-consumption `await`/`detach`, `Task<Result<T>>` propagation, eager call evaluation, and task-boundary panic transport.
 - Read-only existing Go module graphs, local `replace`, offline checks, strict `kinmokusei.toml`, canonical `kinmokusei.lock`, and dependency/license commands.
-- Locked GOOS, GOARCH, CGO, and build tags; target-aware checking and cross-builds. Development builds add `//km:if` source selection, checked Wasm host buffers, command execution, WASI reactors and [browser frame waits](examples/wasm-browser).
+- Locked GOOS, GOARCH, CGO, and build tags; target-aware checking and cross-builds. v0.4.18 adds `//km:if` source selection, checked Wasm host buffers, command execution, WASI reactors and [browser frame waits](examples/wasm-browser).
 - Default-deny `unsafe` interop with explicit project policy and typed lowering for supported `unsafe` built-ins.
 - Source multiple-result signatures, forwarding and sole-call argument expansion; local destructuring, blank bindings, multiple-result reassignment and Go-compatible checked map lookups with `[value, present]`.
 - Explicit `Result<T>`/`Result<void>` returns with `ok`, `fail`, postfix `?` propagation, and explicit split bindings across both Kinmokusei results and Go `(T, error)` APIs.
@@ -107,6 +107,10 @@ Type inference must determine a single static type; supply annotations when it
 cannot. Nullable flow and constructor initialization are checked conservatively,
 and structured tasks require explicit consumption. A JSON API using direct
 `net/http` and `encoding/json` interop already compiles and runs.
+
+v0.4.18 adds string and generic data enums, target branches, browser frame
+waits, Wasm exports, host buffers and Wasm command execution.
+[v0.4.18 release summary](website/project/releases.md#v0418-highlights)
 
 v0.4.17 lets you declare WebAssembly host functions directly in `.km` files
 with `//go:wasmimport`. [v0.4.17 release summary](website/project/releases.md#v0417-highlights)
