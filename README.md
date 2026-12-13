@@ -107,6 +107,9 @@ cannot. Nullable flow and constructor initialization are checked conservatively,
 and structured tasks require explicit consumption. A JSON API using direct
 `net/http` and `encoding/json` interop already compiles and runs.
 
+v0.4.17 lets you declare WebAssembly host functions directly in `.km` files
+with `//go:wasmimport`. [v0.4.17 release summary](website/project/releases.md#v0417-highlights)
+
 v0.4.16 adds WebAssembly builds, pointer allocation with `new`, and inference
 for generic callbacks that use private Go types. It also fixes write ordering
 in `select` receive assignments. [v0.4.16 release summary](website/project/releases.md#v0416-highlights)

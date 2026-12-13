@@ -11,6 +11,8 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+## [0.4.17] - 2026-12-13
+
 - Declare numeric WebAssembly host functions directly in `.km` files using
   `//go:wasmimport` and a bodyless function signature on a Wasm target.
 

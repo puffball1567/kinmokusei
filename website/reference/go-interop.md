@@ -27,7 +27,7 @@ source import aliases never rewrite Go package paths.
 
 ## WebAssembly host functions
 
-**Unreleased.** With a [locked Wasm target](./project-files#target), place
+**Since v0.4.17.** With a [locked Wasm target](./project-files#target), place
 `//go:wasmimport` on its own line immediately above a top-level function
 signature in a `.km` file.
 
