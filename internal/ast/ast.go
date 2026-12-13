@@ -1239,6 +1239,7 @@ type MemberExpr struct {
 
 	// MethodExpressionReceiver is a checked native type, not a runtime value.
 	MethodExpressionReceiver    *TypeRef
+	MethodExpressionTarget      *TypeRef // Receiver after projection to the declaring type.
 	MethodExpressionSignature   *TypeRef
 	MethodExpressionBoundary    *FunctionValueBoundary
 	ReceiverContractArguments   []NativeContract
@@ -1291,7 +1292,8 @@ const (
 	CallbackNoReceiver CallbackReceiver = iota
 	CallbackBoundReceiver
 	CallbackExplicitReceiver
-	CallbackIndirectReceiver // (*T).method for a value receiver T.
+	CallbackIndirectReceiver  // (*T).method for a value receiver T.
+	CallbackProjectedReceiver // Convert the first argument at each invocation.
 )
 
 // CallbackBinding identifies a generic function or method and the shape of the Go

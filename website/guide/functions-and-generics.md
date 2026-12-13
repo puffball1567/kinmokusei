@@ -166,9 +166,17 @@ expression. For a callback of type `func(Counter, hidden) int`, pass
 `Counter.add`. For `func(*Counter, hidden) int`, pass `(*Counter).add`.
 If `add` has a value receiver, Go copies the pointed-to value on each
 invocation. A pointer method such as `(*Counter).change` can update the
-original counter. This inference currently requires a directly declared
-method and a signature that needs no extra non-null checks. For a promoted
-method, use the declaring receiver type if the Go API accepts it.
+original counter.
+
+This also works for promoted methods. If `struct Outer { Counter; }`
+embeds the counter by value, pass `Outer.add` for a callback of type
+`func(Outer, hidden) int`, or `(*Outer).change` to update the embedded
+counter through a pointer. If `struct Link { *Counter; }` embeds a pointer,
+`Link.change` can update the original counter even when Go passes `Link` by
+value. Each invocation selects the embedded field again. A nil embedded
+pointer reaches a pointer method unchanged, while calling a value method
+through it panics. Private-type inference still requires a signature that
+needs no additional non-null checks.
 
 The receiving function can also come from a variable or another call.
 In `native.Factory()(makeKeeper().id)`, the factory runs once, before

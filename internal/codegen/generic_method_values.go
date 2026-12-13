@@ -78,6 +78,8 @@ func generateInstantiatedValue(expr *ast.IndexExpr, callee goast.Expr) (goast.Ex
 					return nil, err
 				}
 				args = append(args, receiver)
+			} else if expr.CallbackBinding.Receiver == ast.CallbackProjectedReceiver {
+				args = append(args, callbackReceiverProjection(member))
 			}
 		}
 		value = &goast.CallExpr{Fun: indexedGoType(goast.NewIdent(binder), typeArguments), Args: args}
@@ -102,6 +104,21 @@ func generateInstantiatedValue(expr *ast.IndexExpr, callee goast.Expr) (goast.Ex
 		}
 	}
 	return generateFunctionValueBoundary(expr.ResolvedType, expr.FunctionBoundary, expr.Span, value)
+}
+
+// Project on invocation so pointer dereferences and value copies observe
+// the receiver passed by Go, even if the callback is stored for later.
+func callbackReceiverProjection(member *ast.MemberExpr) *goast.FuncLit {
+	receiver := goast.NewIdent("__kinmokuseiReceiver")
+	return &goast.FuncLit{
+		Type: &goast.FuncType{
+			Params:  &goast.FieldList{List: []*goast.Field{{Names: []*goast.Ident{receiver}, Type: goType(*member.MethodExpressionReceiver)}}},
+			Results: &goast.FieldList{List: []*goast.Field{{Type: goType(*member.MethodExpressionTarget)}}},
+		},
+		Body: &goast.BlockStmt{List: []goast.Stmt{
+			&goast.ReturnStmt{Results: []goast.Expr{projectGenericMethodReceiver(member, receiver)}},
+		}},
+	}
 }
 
 func genericMethodExpression(member *ast.MemberExpr, signature ast.TypeRef, typeArguments []ast.TypeRef, proofs []goast.Expr) goast.Expr {
