@@ -36,6 +36,24 @@ with independent runtime comparisons and documented deliberate language
 differences. Statement coverage and package import counts are not measures of
 complete language compatibility. OOP improvements continue during v0.4.x.
 
+## v0.4.18 highlights
+
+- Use [string enums and typed data variants](../book/types-and-values#string-enums).
+  The compiler checks nested `match` coverage. The editor understands
+  variant constructors, references and renames.
+- Select declarations and imports with [target branches](../reference/project-files#target-branches-in-source).
+  The consumer's locked platform controls selection in dependencies.
+- Call [`nextFrame()`](../reference/standard-library#waiting-for-a-browser-frame)
+  in a browser loop. [Run Wasm commands](../reference/cli#running-webassembly)
+  with Node.js or a custom host.
+- Set `[project].go-version` to `"1.24"` or higher, use a matching or newer
+  toolchain and run `keika deps lock` to use [Wasm exports, strings and
+  buffers](../reference/go-interop#calling-kinmokusei-from-the-host) or
+  [WASI reactors](../reference/cli#building-a-wasi-reactor).
+
+On supported Linux and macOS installations, run
+`keika update --version v0.4.18`. Install the matching VSIX separately.
+
 ## v0.4.17 highlights
 
 Declare a WebAssembly host function in a `.km` file with `//go:wasmimport`

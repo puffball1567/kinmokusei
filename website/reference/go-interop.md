@@ -71,7 +71,7 @@ The `gojs` module is reserved for the Go runtime.
 
 ### Calling Kinmokusei from the host
 
-**Unreleased.** Set `go-version = "1.24"` or later under `[project]` and
+**Since v0.4.18.** Set `go-version = "1.24"` or later under `[project]` and
 refresh the lock with `keika deps lock`. Use a matching or newer Go toolchain.
 The numeric imports above continue to work with Go 1.23.
 
@@ -128,7 +128,7 @@ and before the program exits.
 
 ### Sharing buffers and structures
 
-**Unreleased.** With Go 1.24 or later, a synchronous import can read or
+**Since v0.4.18.** With Go 1.24 or later, a synchronous import can read or
 write memory owned by the caller. For example, the host can fill an array
 of two points in one call.
 
@@ -186,7 +186,7 @@ memory growth. For a `*[2]Point` argument from the example above, copy exactly
 pass the count alongside a pointer to the first element and handle empty
 input before taking its address.
 
-See the [browser example](https://github.com/puffball1567/kinmokusei/tree/devel/examples/wasm-browser)
+See the [browser example](https://github.com/puffball1567/kinmokusei/tree/v0.4.18/examples/wasm-browser)
 for a runnable host, Emscripten allocation notes, and
 [frame waits](./standard-library#waiting-for-a-browser-frame).
 

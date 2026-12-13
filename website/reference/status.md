@@ -20,9 +20,9 @@ Since v0.4.1, [external Kinmokusei packages](/guide/external-packages) support t
 
 ## Release availability
 
-The current compiler and editor release is v0.4.17. It supports declaring
-numeric WebAssembly host functions directly in Kinmokusei with
-`//go:wasmimport`. See the [release overview](../project/releases#v0417-highlights)
+The current compiler and editor release is v0.4.18. It adds string and
+generic data enums, target branches, browser frame waits, Wasm exports and
+host buffers. See the [release overview](../project/releases#v0418-highlights)
 for upgrade notes.
 
 Compiler self-update and the scalar-union, object-order and generated-name

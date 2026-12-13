@@ -32,7 +32,7 @@ target and dependencies without updating them.
 
 ## Running WebAssembly
 
-**Unreleased.** Set the [project target](./project-files#target) to
+**Since v0.4.18.** Set the [project target](./project-files#target) to
 `js/wasm` or `wasip1/wasm`, lock it with `keika deps lock`, and run
 `keika run`. Both default runners require Node.js (Node 22+ recommended).
 The JS runner loads the selected Go toolchain's `wasm_exec_node.js`. The
@@ -55,7 +55,7 @@ APIs such as the DOM require a browser host.
 
 ## Building a WASI reactor
 
-**Unreleased.** With `go-version = "1.24"` or newer and a locked
+**Since v0.4.18.** With `go-version = "1.24"` or newer and a locked
 `wasip1/wasm` target, use a reactor to call exports repeatedly on one
 module instance.
 

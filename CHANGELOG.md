@@ -11,17 +11,17 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+## [0.4.18] - 2026-12-13
+
 - Select imports and declarations at compile time with `//km:if`,
   `//km:else` and `//km:endif` using the consuming project's target.
 - Wait for `requestAnimationFrame` with `nextFrame()` from
   `kinmokusei/browser`. The [browser example](examples/wasm-browser)
   copies UTF-8 strings and point arrays between independent Wasm memories.
-
 - Define string enums and generic enums with typed payloads. Construct a
   value with `Message.Move(1, 2)`, destructure it with `case Message.Move(x, y)`,
   and check coverage across nested variants. The language server provides
   constructor completion, signature help, navigation and rename.
-
 - Export functions to a WebAssembly host with `//go:wasmexport`. Projects
   targeting Go 1.24 or later can also exchange booleans and pass `string`
   and `bstring` arguments to imported host functions.

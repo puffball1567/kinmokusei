@@ -93,14 +93,14 @@ build. The browser host also supplies the imports declared by any
 `//go:wasmimport` directives in Go dependencies. Since v0.4.17, you can also
 [declare host functions in Kinmokusei](./go-interop#webassembly-host-functions).
 For [host callbacks and string arguments](./go-interop#calling-kinmokusei-from-the-host)
-(unreleased), set `[project].go-version` to at least `"1.24"` before locking.
+(since v0.4.18), set `[project].go-version` to at least `"1.24"` before locking.
 For WASI Preview 1, use `goos = "wasip1"` with the same architecture and
 CGO settings. See [running Wasm](./cli#running-webassembly) and
 [building a reusable reactor](./cli#building-a-wasi-reactor).
 
 ### Target branches in source
 
-**Unreleased.** Use a directive on its own line to select imports,
+**Since v0.4.18.** Use a directive on its own line to select imports,
 re-exports or declarations in a `.km` module. Both implementations can
 provide the same name.
 
