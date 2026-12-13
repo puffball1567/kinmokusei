@@ -36,7 +36,8 @@ func addCallbackBinders(file *goast.File, contexts map[ast.CallbackBinding]bool)
 		if binder == nil {
 			return fmt.Errorf("missing binder for generic declaration %s", context.Target)
 		}
-		if context.Receiver == ast.CallbackExplicitReceiver || context.Receiver == ast.CallbackIndirectReceiver {
+		switch context.Receiver {
+		case ast.CallbackExplicitReceiver, ast.CallbackIndirectReceiver, ast.CallbackProjectedReceiver:
 			// The ordinary binder captures the receiver after its contracts.
 			// Rebuild it from the full method signature without that capture.
 			wrapper := binders[target]

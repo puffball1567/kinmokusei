@@ -5,6 +5,7 @@ import (
 	goast "go/ast"
 	"go/parser"
 	"go/token"
+	"slices"
 	"strconv"
 
 	"github.com/puffball1567/kinmokusei/internal/ast"
@@ -180,6 +181,7 @@ func nativeBinder(name string, signature *goast.FuncType, contracts []*goast.Fie
 	for i, field := range contracts {
 		proofs[i] = goast.NewIdent(field.Names[0].Name)
 	}
+	typeParams := signature.TypeParams
 	boundType := *signature
 	boundType.TypeParams = nil
 	call := nativeForwardCall(name, signature, proofs)
@@ -187,17 +189,34 @@ func nativeBinder(name string, signature *goast.FuncType, contracts []*goast.Fie
 	case ast.CallbackBoundReceiver:
 		contracts = append(contracts, signature.Params.List[0])
 		boundType.Params = &goast.FieldList{List: signature.Params.List[1:]}
-	case ast.CallbackIndirectReceiver:
-		// (*T).method takes *T, but a value receiver must see a fresh copy
-		// each time the callback is invoked. Leave the shared wrapper intact.
+	case ast.CallbackIndirectReceiver, ast.CallbackProjectedReceiver:
+		// Adapt only the callback's first parameter, leaving the implementation
+		// signature and the ordinary bound-method binder intact.
 		first := *signature.Params.List[0]
-		first.Type = &goast.StarExpr{X: first.Type}
+		arg := call.Args[len(proofs)]
+		if receiver == ast.CallbackIndirectReceiver {
+			first.Type = &goast.StarExpr{X: first.Type}
+			call.Args[len(proofs)] = &goast.StarExpr{X: arg}
+		} else {
+			// The same method can be promoted through different embedding paths.
+			// Infer the outer type and take the projection from the call site.
+			outer := goast.NewIdent("__kinmokuseiOuter")
+			param := &goast.Field{Names: []*goast.Ident{outer}, Type: goast.NewIdent("any")}
+			typeParams = &goast.FieldList{List: append(slices.Clone(typeParams.List), param)}
+			project := goast.NewIdent("__kinmokuseiProject")
+			projection := &goast.Field{Names: []*goast.Ident{project}, Type: &goast.FuncType{
+				Params:  &goast.FieldList{List: []*goast.Field{{Type: outer}}},
+				Results: &goast.FieldList{List: []*goast.Field{{Type: first.Type}}},
+			}}
+			contracts = append(slices.Clone(contracts), projection)
+			first.Type = outer
+			call.Args[len(proofs)] = &goast.CallExpr{Fun: project, Args: []goast.Expr{arg}}
+		}
 		boundType.Params = &goast.FieldList{List: append([]*goast.Field{&first}, signature.Params.List[1:]...)}
-		call.Args[len(proofs)] = &goast.StarExpr{X: call.Args[len(proofs)]}
 	}
 	value := &goast.FuncLit{Type: &boundType, Body: nativeForwardBody(signature, call)}
 	return &goast.FuncDecl{Name: goast.NewIdent(nativeBindingName(name)), Type: &goast.FuncType{
-		TypeParams: signature.TypeParams, Params: &goast.FieldList{List: contracts}, Results: &goast.FieldList{List: []*goast.Field{{Type: &boundType}}},
+		TypeParams: typeParams, Params: &goast.FieldList{List: contracts}, Results: &goast.FieldList{List: []*goast.Field{{Type: &boundType}}},
 	}, Body: &goast.BlockStmt{List: []goast.Stmt{&goast.ReturnStmt{Results: []goast.Expr{value}}}}}
 }
 

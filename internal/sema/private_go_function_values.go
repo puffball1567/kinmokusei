@@ -77,13 +77,15 @@ func (c *Checker) nativeCallbackTarget(operand ast.Expression) (ast.CallbackBind
 		target := ast.CallbackBinding{Target: value.ResolvedName}
 		switch {
 		case value.GenericMethod && value.MethodExpressionReceiver != nil:
-			// Promoted methods require a projection from the outer receiver.
-			if len(value.EmbeddedPath) != 0 || value.GenericReceiverAddress || value.GenericReceiverUpcast != "" {
+			switch {
+			case value.MethodExpressionTarget != nil:
+				target.Receiver = ast.CallbackProjectedReceiver
+			case value.GenericReceiverUpcast != "":
 				return ast.CallbackBinding{}, nil
-			}
-			target.Receiver = ast.CallbackExplicitReceiver
-			if value.ReceiverContractDereference {
+			case value.ReceiverContractDereference:
 				target.Receiver = ast.CallbackIndirectReceiver
+			default:
+				target.Receiver = ast.CallbackExplicitReceiver
 			}
 		case value.GenericMethod:
 			target.Receiver = ast.CallbackBoundReceiver
@@ -121,6 +123,11 @@ func (c *Checker) bindNativeCallback(expr *ast.IndexExpr, call *goCallbackContex
 	binding.Results = sig.Results().Len()
 	binding.Index = min(call.index, binding.Parameters-1)
 	binding.Variadic = sig.Variadic()
+	if binding.Receiver == ast.CallbackProjectedReceiver {
+		member := expr.Object.(*ast.MemberExpr)
+		c.checkMethodExpressionTypeShadowing(*member.MethodExpressionReceiver, expr.Span)
+		c.checkMethodExpressionTypeShadowing(*member.MethodExpressionTarget, expr.Span)
+	}
 	c.callbackBindings[binding] = true
 	expr.CallbackBinding = &binding
 	expr.NativeContractArguments = contracts

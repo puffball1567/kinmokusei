@@ -23,6 +23,9 @@ func WithInput[T any]()func(func(T,hidden)bool,T,int)bool{
 func WithReceiver[R any]()func(func(R,hidden)int,R,int)int{
  return func(f func(R,hidden)int,r R,n int)int{return f(r,hidden(n))}
 }
+func Twice[R any]()func(func(R,hidden)int,R,int)int{
+ return func(f func(R,hidden)int,r R,n int)int{f(r,hidden(n));return f(r,hidden(n))}
+}
 func WithValue(f func(hidden)int,n int)int{return f(hidden(n))}
 func Check(f predicate,n int)bool{return f(hidden(n))}
 func Factory(calls []int)func(predicate,int)bool{calls[0]++;return Check}
@@ -30,6 +33,11 @@ func Store(out []bool,f predicate,n int){out[0]=Check(f,n)}
 func Both(n int,fs ...predicate)bool{return Check(fs[0],n)&&Check(fs[1],n)}
 `,
 		"predicates.km": `
+export struct Holder<V>{
+ public value:V;
+ public function read<N>(unused:N):V{return this.value;}
+}
+export alias View<V>=Holder<V>;
 class Base{}
 class Box<T> extends Base{constructor(public value:T){super();}}
 function box<T>(value:T):Base{return new Box<T>(value);}
@@ -48,17 +56,34 @@ export function nested<Marker,N extends Integer>(n:N):boolean{
 }
 `,
 		"entry.km": `import go native from "example.com/native";
-import {matches as check,nested,inspect} from "./predicates";
+import {matches as check,nested,inspect,View,Holder} from "./predicates";
 
 constraint Integer=~int;
 struct Counter{
  public amount:int;
  public function add<N extends Integer>(n:N):int{this.amount+=int(n);return this.amount;}
+ public pointer function optional<N>(n:N):int{if(this==nil){return -1;}return this.amount;}
  public pointer function change<N extends Integer>(n:N):int{this.amount+=int(n);return this.amount;}
 }
-struct Holder<V>{
- public value:V;
- public function read<N>(unused:N):V{return this.value;}
+struct Outer{Counter;}
+struct Deep{Outer;}
+struct Link{*Counter;}
+struct Ints{View<int>;}
+export function Promoted(n:int):int[]{
+ let deep=Deep{Outer:Outer{Counter:Counter{amount:5}}};
+ const copied=native.WithReceiver<Deep>()(Deep.add,deep,n);
+ const updated=native.WithReceiver<*Deep>()((*Deep).change,&deep,n);
+ const link=Link{Counter:&deep.Outer.Counter};
+ const changed=native.WithReceiver<Link>()(Link.change,link,n);
+ const read=native.WithReceiver<Link>()(Link.add,link,n);
+ const ints=Ints{View:Holder<int>{value:n}};
+ const generic=native.WithReceiver<Ints>()(Ints.read,ints,n);
+ const optional=native.WithReceiver<Link>()(Link.optional,Link{Counter:nil},n);
+ const repeated=native.Twice<*Deep>()((*Deep).change,&deep,n);
+ return [copied,updated,changed,read,deep.Outer.Counter.amount,generic,optional,repeated];
+}
+export function FromEmbeddedNil():int{
+ return native.WithReceiver<Link>()(Link.add,Link{Counter:nil},1);
 }
 export function FromNil():int{
  return native.WithReceiver<*Counter>()((*Counter).add,nil,1);
@@ -114,12 +139,15 @@ export function Raw(n:int):boolean[]{return Apply<bstring>(n);}
 		t.Fatalf("mapped emission: %v %v", err, ds)
 	}
 	// Capturing a source contract cannot make a raw Go generic API
-	// preserve UTF-8 or synthesize a method receiver conversion.
+	// preserve UTF-8 or change the method set of a receiver.
 	for _, test := range []struct{ name, source, want string }{
 		{"unrestricted text", `function unsafeInput<T>(x:T):boolean{return native.WithInput<T>()(inspect,x,1);}`, "cannot preserve a verified native text contract"},
-		{"promoted receiver", `struct Item{public function value<T>(n:T):int{return 1;}}
+		{"pointer method on value", `struct Item{public pointer function value<T>(n:T):int{return 1;}}
 struct Outer{Item;}
-function invoke(x:Outer):int{return native.WithReceiver<Outer>()(Outer.value,x,1);}`, "contains a private Go type"},
+function invoke(x:Outer):int{return native.WithReceiver<Outer>()(Outer.value,x,1);}`, "has no instance method"},
+		{"shadowed embedded type", `struct Item{public function value<T>(n:T):int{return 1;}}
+struct Outer{Item;}
+function invoke(x:Outer):int{const Item=1;return native.WithReceiver<Outer>()(Outer.value,x,Item);}`, "shadows generated method expression type"},
 		{"wrong bound", `constraint Text=~bstring;
 function bad<M,N extends Text>(n:N):boolean{return true;}
 function use<T>():boolean{return native.Check(bad<T>,1);}`, "constraint"},
@@ -151,8 +179,28 @@ type holder[V any] struct{value V}
 func(h holder[V])read(_ hidden)V{return h.value}
 type counter struct{amount int}
 func(c counter)add(n hidden)int{c.amount+=int(n);return c.amount}
+func(c *counter)optional(n hidden)int{if c==nil{return -1};return c.amount}
 func(c *counter)change(n hidden)int{c.amount+=int(n);return c.amount}
 func withReceiver[R any](f func(R,hidden)int,r R,n int)int{return f(r,hidden(n))}
+type outer struct{counter}
+type deep struct{outer}
+type link struct{*counter}
+type ints struct{holder[int]}
+func Promoted(n int)[]int{
+ d:=deep{outer{counter{5}}}
+ copied:=withReceiver(deep.add,d,n)
+ updated:=withReceiver((*deep).change,&d,n)
+ l:=link{&d.counter}
+ changed:=withReceiver(link.change,l,n)
+ read:=withReceiver(link.add,l,n)
+ generic:=withReceiver(ints.read,ints{holder[int]{n}},n)
+ optional:=withReceiver(link.optional,link{},n)
+ repeat:=(*deep).change
+ repeat(&d,hidden(n))
+ repeated:=repeat(&d,hidden(n))
+ return []int{copied,updated,changed,read,d.amount,generic,optional,repeated}
+}
+func FromEmbeddedNil()int{return withReceiver(link.add,link{},1)}
 func FromNil()int{return withReceiver((*counter).add,nil,1)}
 func Explicit(n int)[]int{
  c:=counter{5}
@@ -189,8 +237,10 @@ func Run(n int,verified bool)[]bool{
 import ("reflect";"testing";g "callback-contracts.test";r "callback-contracts.test/reference")
 func panics(fn func()int)(result bool){defer func(){result=recover()!=nil}();fn();return false}
 func TestContracts(t *testing.T){
+ if got,want:=panics(g.FromEmbeddedNil),panics(r.FromEmbeddedNil);got!=want||!want{t.Fatalf("nil embedded pointer: got %v want %v",got,want)}
  if got,want:=panics(g.FromNil),panics(r.FromNil);got!=want||!want{t.Fatalf("nil method expression: got %v want %v",got,want)}
  for _,n:=range []int{-1,0,1,17}{
+  if got,want:=g.Promoted(n),r.Promoted(n);!reflect.DeepEqual(got,want){t.Fatalf("promoted %d: got %v want %v",n,got,want)}
   if got,want:=g.Explicit(n),r.Explicit(n);!reflect.DeepEqual(got,want){t.Fatalf("method %d: got %v want %v",n,got,want)}
   if got,want:=g.Input(n),r.Input(n);!reflect.DeepEqual(got,want){t.Fatalf("inferred %d: got %v want %v",n,got,want)}
   if got,want:=g.Verified(n),r.Run(n,true);!reflect.DeepEqual(got,want){t.Fatalf("text %d: got %v want %v",n,got,want)}

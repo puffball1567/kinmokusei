@@ -220,6 +220,7 @@ func (c *Checker) markResolvedTypeRefs(program *ast.Program) {
 			}
 		case *ast.MemberExpr:
 			visitType(expression.MethodExpressionReceiver)
+			visitType(expression.MethodExpressionTarget)
 			visitType(expression.MethodExpressionSignature)
 			visitFunctionBoundary(expression.MethodExpressionBoundary)
 			for i := range expression.GenericReceiverTypeArguments {

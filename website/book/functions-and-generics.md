@@ -317,7 +317,9 @@ argument of `check<Marker, N>` and let the Go function supply `N`.
 
 This inference also works for generic methods passed to non-generic Go
 functions. Use `keeper.id` to capture a receiver, or `Counter.add` if the
-Go callback takes the receiver as its first parameter. Both
+Go callback takes the receiver as its first parameter. If `Outer` embeds
+`Counter` and Go supplies an `Outer`, pass `Outer.add` instead. The callback
+selects the embedded counter each time Go calls it. Both
 `native.Accept(keeper.id)` and `native.Factory()(keeper.id)` can infer
 the parameter of `id<T>(value: T): T`. You can store the receiving function
 in a variable first. Storing `keeper.id` separately loses the context.

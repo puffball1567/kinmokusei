@@ -15,7 +15,8 @@ changes source/public APIs and requires the migration described below.
   function whose callback signature includes a private type. The callback
   retains distinctions such as `string` and `bstring` at invocation.
 - Infer private callback types for method expressions such as `Counter.add`
-  and `(*Counter).change`, including value methods selected on a pointer.
+  and `(*Counter).change`, including value methods selected on a pointer
+  and methods promoted through embedded structs or pointers.
 - Pass a generic instance or static method to a non-generic Go function
   whose callback uses a private type. This also works with function variables
   and functions returned by other calls. Kinmokusei evaluates the callee
