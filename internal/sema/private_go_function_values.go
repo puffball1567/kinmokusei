@@ -10,16 +10,32 @@ import (
 	"github.com/puffball1567/kinmokusei/internal/ast"
 )
 
-func (c *Checker) inferPrivateFunctionValue(expr *ast.IndexExpr, callable, expected Type, arguments []Type, bindings nativeTypeBindings) (Type, bool) {
+// Only an immutable Go function can be reused as a type witness without
+// reevaluating the callee or observing a later assignment to it.
+type goCallbackContext struct {
+	signature *gotypes.Signature
+	index     int
+}
+
+func (c *Checker) inferPrivateFunctionValue(expr *ast.IndexExpr, callable, expected Type, arguments []Type, bindings nativeTypeBindings, call *goCallbackContext) (Type, bool) {
 	signature, _ := callable.GoType.(*gotypes.Signature)
 	var declaration *ast.FunctionDecl
+	var method *ast.MemberExpr
 	if len(callable.TypeParameters) != 0 {
-		name, ok := expr.Object.(*ast.IdentifierExpr)
-		if !ok {
-			return Type{}, false
-		}
-		declaration = c.functions[name.Name].declaration
-		if declaration == nil || declaration.NameSpan != name.ResolvedDeclaration {
+		switch operand := expr.Object.(type) {
+		case *ast.IdentifierExpr:
+			declaration = c.functions[operand.Name].declaration
+			if declaration == nil || declaration.NameSpan != operand.ResolvedDeclaration {
+				return Type{}, false
+			}
+		case *ast.MemberExpr:
+			bound := operand.GenericMethod && operand.MethodExpressionReceiver == nil
+			static := operand.Static && operand.BoundMethod
+			if (!bound && !static) || call.signature == nil {
+				return Type{}, false
+			}
+			method = operand
+		default:
 			return Type{}, false
 		}
 		if !c.validateNativeTypeArguments(callable.TypeParameters, arguments, expr.TypeArguments, expr.Span, "generic function value") {
@@ -36,7 +52,7 @@ func (c *Checker) inferPrivateFunctionValue(expr *ast.IndexExpr, callable, expec
 		return Type{}, false
 	}
 	var actual Type
-	if declaration == nil {
+	if len(callable.TypeParameters) == 0 {
 		var err error
 		actual, err = kinmokuseiFunctionFromGo(applied)
 		if err != nil || c.containsVerifiedText(actual, nil) {
@@ -67,6 +83,16 @@ func (c *Checker) inferPrivateFunctionValue(expr *ast.IndexExpr, callable, expec
 			declaration.InferredCallbacks = append(declaration.InferredCallbacks, contracts)
 		}
 		expr.InferredNativeCallback = index + 1
+	} else if method != nil {
+		sig := call.signature
+		context := ast.MethodCallbackContext{
+			Method:     method.ResolvedName,
+			Parameters: sig.Params().Len(), Results: sig.Results().Len(),
+			Index: min(call.index, sig.Params().Len()-1), Variadic: sig.Variadic(),
+		}
+		c.methodCallbackContexts[context] = true
+		expr.MethodCallback = &context
+		expr.NativeContractArguments = nativeContracts(arguments)
 	}
 	expr.Instantiated = true
 	expr.InferGoTypeArguments = true

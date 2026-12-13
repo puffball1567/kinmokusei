@@ -45,27 +45,40 @@ func upcastGenericMethodReceiver(member *ast.MemberExpr, receiver goast.Expr) go
 	return receiver
 }
 
-func generateInstantiatedValue(expr *ast.IndexExpr) (goast.Expr, error) {
+func generateInstantiatedValue(expr *ast.IndexExpr, callee goast.Expr) (goast.Expr, error) {
 	typeArguments := expr.TypeArguments
 	if len(expr.ResolvedTypeArguments) != 0 {
 		typeArguments = expr.ResolvedTypeArguments
 	}
 	var value goast.Expr
 	proofs := nativeContractExpressions(expr.NativeContractArguments)
-	if member := expr.InstantiatedGenericMethod(); member != nil {
-		if member.MethodExpressionReceiver != nil {
+	if member := expr.InstantiatedGenericMethod(); member != nil || expr.MethodCallback != nil {
+		if member != nil && member.MethodExpressionReceiver != nil {
 			value := genericMethodExpression(member, expr.ResolvedType, typeArguments, proofs)
 			return generateFunctionValueBoundary(expr.ResolvedType, expr.FunctionBoundary, expr.Span, value)
 		}
-		receiver, err := generateGenericMethodReceiver(member)
-		if err != nil {
-			return nil, err
+		args := proofs
+		var binder string
+		if context := expr.MethodCallback; context != nil {
+			if callee == nil {
+				return nil, fmt.Errorf("inferred method callback requires a receiving Go function")
+			}
+			binder = methodCallbackName(*context)
+			args = append([]goast.Expr{callee}, args...)
+		} else {
+			binder = nativeBindingName(goName(member.ResolvedName))
 		}
-		proofs = append(proofs, nativeContractExpressions(member.ReceiverContractArguments)...)
-		binder := goast.NewIdent(nativeBindingName(goName(member.ResolvedName)))
-		// The binder receives the value or pointer now. Its returned function
-		// uses that receiver on every invocation.
-		value = &goast.CallExpr{Fun: indexedGoType(binder, typeArguments), Args: append(proofs, receiver)}
+		// Static methods need only the type contracts. Bound methods also
+		// capture the receiver here, before any subsequent argument runs.
+		if member != nil {
+			receiver, err := generateGenericMethodReceiver(member)
+			if err != nil {
+				return nil, err
+			}
+			args = append(args, nativeContractExpressions(member.ReceiverContractArguments)...)
+			args = append(args, receiver)
+		}
+		value = &goast.CallExpr{Fun: indexedGoType(goast.NewIdent(binder), typeArguments), Args: args}
 	} else {
 		object, err := generateExpression(expr.Object)
 		if err != nil {

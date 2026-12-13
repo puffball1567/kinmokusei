@@ -11,6 +11,10 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Pass a generic instance or static method directly to a non-generic Go
+  package function whose callback uses a private type. The compiler infers
+  the type and captures the receiver once, including in `defer` and `go` calls.
+
 ## [0.4.18] - 2026-12-13
 
 - Select imports and declarations at compile time with `//km:if`,

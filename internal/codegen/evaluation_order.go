@@ -18,7 +18,7 @@ func evaluatedValue(value goast.Expr) goast.Expr {
 // call when its instantiation needs that call's type context.
 func usesGoCallbackContext(expression ast.Expression) bool {
 	value, ok := expression.(*ast.IndexExpr)
-	return ok && value.InferGoTypeArguments
+	return ok && value.InferGoTypeArguments && value.MethodCallback == nil
 }
 
 // A Go call boundary fixes an earlier value before subsequent calls/receives.

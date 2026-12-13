@@ -305,8 +305,17 @@ including named imports. v0.4.12 builds also infer missing arguments from
 assignment, return, collection/field and callback function types. A leading
 explicit list can fix some arguments while the context supplies the rest.
 Higher-order calls use other arguments to establish a generic declaration
-callback's context, without changing evaluation order. Unresolved cycles,
-conflicting contracts and unnameable private Go type arguments are rejected.
+callback's context, without changing evaluation order. Unresolved cycles
+and conflicting contracts are rejected.
+
+An imported Go function can accept a callback whose parameter type is
+private to its package. Since v0.4.16, a generic Go function or a top-level
+Kinmokusei function with fixed type contracts can use the receiving call to
+infer that private type. Development builds extend this to bound and static
+generic methods passed directly to non-generic Go package functions.
+For example, `native.Accept(keeper.id)` can infer the parameter of
+`id<T>(value: T): T`. Storing `keeper.id` separately loses the context.
+See [function values](../guide/functions-and-generics.md) for the limits.
 Constraints are checked at instantiation, and native text/nullability and
 Result contracts remain visible through the callable. Concrete non-null
 parameters and results receive invocation checks when needed, including for Go

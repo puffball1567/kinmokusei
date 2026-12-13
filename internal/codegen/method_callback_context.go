@@ -1,0 +1,72 @@
+package codegen
+
+import (
+	"fmt"
+	goast "go/ast"
+	"go/token"
+	"sort"
+
+	"github.com/puffball1567/kinmokusei/internal/ast"
+)
+
+func methodCallbackName(context ast.MethodCallbackContext) string {
+	return fmt.Sprintf("__kinmokuseiMethodCallback_%d_%d_%d_%t_%s", context.Parameters, context.Results, context.Index, context.Variadic, goName(context.Method))
+}
+
+// A bound method needs its type arguments before it can capture its receiver.
+// Give the binder an unused argument of the receiving Go function's shape.
+// For example, Accept(bind(Accept, proof, k)) can infer T from
+// bind[T any, F ~func(T) T, R any](_ func(F) R, proof string, k *Keeper).
+// The ~ also admits named callbacks, including unexported ones.
+func addMethodCallbackBinders(file *goast.File, contexts map[ast.MethodCallbackContext]bool) error {
+	if len(contexts) == 0 {
+		return nil
+	}
+	binders := make(map[string]*goast.FuncDecl)
+	for _, decl := range file.Decls {
+		if fn, ok := decl.(*goast.FuncDecl); ok && fn.Recv == nil {
+			binders[fn.Name.Name] = fn
+		}
+	}
+	var helpers []*goast.FuncDecl
+	for context := range contexts {
+		binder := binders[nativeBindingName(goName(context.Method))]
+		if binder == nil {
+			return fmt.Errorf("missing binder for generic method %s", context.Method)
+		}
+		signature := *binder.Type
+		parameters := append([]*goast.Field(nil), signature.TypeParams.List...)
+		witness := &goast.FuncType{Params: &goast.FieldList{}}
+		if context.Results > 0 {
+			witness.Results = &goast.FieldList{}
+		}
+		for i := 0; i < context.Parameters+context.Results; i++ {
+			name := goast.NewIdent(fmt.Sprintf("__kinmokuseiSlot%d", i))
+			var constraint goast.Expr = goast.NewIdent("any")
+			if i == context.Index {
+				constraint = &goast.UnaryExpr{Op: token.TILDE, X: signature.Results.List[0].Type}
+			}
+			parameters = append(parameters, &goast.Field{Names: []*goast.Ident{name}, Type: constraint})
+			field := &goast.Field{Type: name}
+			if i < context.Parameters {
+				if context.Variadic && i == context.Parameters-1 {
+					field.Type = &goast.Ellipsis{Elt: name}
+				}
+				witness.Params.List = append(witness.Params.List, field)
+			} else {
+				witness.Results.List = append(witness.Results.List, field)
+			}
+		}
+		signature.TypeParams = &goast.FieldList{List: parameters}
+		extra := &goast.Field{Names: []*goast.Ident{goast.NewIdent("_")}, Type: witness}
+		signature.Params = &goast.FieldList{List: append([]*goast.Field{extra}, signature.Params.List...)}
+		helpers = append(helpers, &goast.FuncDecl{Name: goast.NewIdent(methodCallbackName(context)), Type: &signature, Body: binder.Body})
+	}
+	sort.Slice(helpers, func(i, j int) bool {
+		return helpers[i].Name.Name < helpers[j].Name.Name
+	})
+	for _, helper := range helpers {
+		file.Decls = append(file.Decls, helper)
+	}
+	return nil
+}
