@@ -44,7 +44,9 @@ func captureTaskCall(source *ast.CallExpr) (*goast.BlockStmt, *goast.CallExpr, e
 	// Generic methods already lower to a capture factory followed by invocation.
 	// Capture that factory's result now; run only its invocation in the worker.
 	method := source.MultipleArgumentResult != nil
-	if !source.GenericCall || method {
+	if source.CapturesCallbackCallee() {
+		body.List = append(body.List, saveCallbackCallee(call))
+	} else if !source.GenericCall || method {
 		name := fresh()
 		body.List = append(body.List, &goast.AssignStmt{Lhs: []goast.Expr{name}, Tok: token.DEFINE, Rhs: []goast.Expr{call.Fun}})
 		call.Fun = name

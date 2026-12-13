@@ -11,9 +11,10 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
-- Pass a generic instance or static method directly to a non-generic Go
-  package function whose callback uses a private type. The compiler infers
-  the type and captures the receiver once, including in `defer` and `go` calls.
+- Pass a generic instance or static method to a non-generic Go function
+  whose callback uses a private type. This also works with function variables
+  and functions returned by other calls. Kinmokusei evaluates the callee
+  and receiver once in source order, including in `defer` and `go` calls.
 
 ## [0.4.18] - 2026-12-13
 

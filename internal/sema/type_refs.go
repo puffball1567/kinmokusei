@@ -172,6 +172,7 @@ func (c *Checker) markResolvedTypeRefs(program *ast.Program) {
 				visitType(expression.DeferSignature)
 			}
 			visitType(expression.MultipleArgumentResult)
+			visitType(expression.CallbackResult)
 			for i := range expression.ResolvedTypeArguments {
 				visitType(&expression.ResolvedTypeArguments[i])
 			}

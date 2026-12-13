@@ -388,14 +388,18 @@ func generateStatement(stmt kinmokuseiAST.Statement) (goast.Stmt, error) {
 		if !ok {
 			return nil, fmt.Errorf("call-control statement at %v does not contain a call", stmt.Span.Start)
 		}
-		if stmt.Kind == kinmokuseiAST.GoCall {
-			return &goast.GoStmt{Call: call}, nil
-		}
 		source, ok := stmt.Value.(*kinmokuseiAST.CallExpr)
 		if !ok {
-			return nil, fmt.Errorf("defer at %v does not contain a source call", stmt.Span.Start)
+			return nil, fmt.Errorf("call-control statement at %v does not contain a source call", stmt.Span.Start)
 		}
-		return markSourceDefer(source, call), nil
+		var control goast.Stmt = &goast.GoStmt{Call: call}
+		if stmt.Kind == kinmokuseiAST.DeferCall {
+			control = markSourceDefer(source, call)
+		}
+		if source.CapturesCallbackCallee() {
+			return &goast.BlockStmt{List: []goast.Stmt{saveCallbackCallee(call), control}}, nil
+		}
+		return control, nil
 	case *kinmokuseiAST.DetachStmt:
 		value, err := generateExpression(stmt.Value)
 		if err != nil {

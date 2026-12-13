@@ -9,6 +9,7 @@ import (
 
 func (c *Checker) checkCall(expr *ast.CallExpr) Type {
 	expr.StaticCallee = false
+	expr.CallbackResult = nil
 	expr.NonNullConversion = false
 	// Re-resolve direct callee identity on each flow-analysis pass. Contracts
 	// are not callable types and never follow mutable/unknown function values.
@@ -239,11 +240,12 @@ func (c *Checker) checkCall(expr *ast.CallExpr) Type {
 	// Capture metadata depends on which callback arguments keep the call's
 	// type context. Record it after the non-generic call's arguments check.
 	defer c.recordCallSignature(expr, callable)
+	var signature *gotypes.Signature
+	if callable.GoType != nil {
+		signature, _ = callable.GoType.Underlying().(*gotypes.Signature)
+	}
 	checkArgument := func(i int, expected Type) Type {
-		context := goCallbackContext{index: i}
-		if expr.StaticCallee {
-			context.signature, _ = callable.GoType.(*gotypes.Signature)
-		}
+		context := goCallbackContext{index: i, signature: signature}
 		return c.checkExpectedSlot(&expr.Arguments[i], expected, &context)
 	}
 	// Go permits a multi-result call as the sole, unspread argument. Check
@@ -363,7 +365,20 @@ func (c *Checker) recordCallSignature(expr *ast.CallExpr, callable Type) {
 		return
 	}
 	expr.GenericCall = expr.GenericCall || callable.Generic
-	if c.deferCaptureCall == expr && !callable.Generic {
+	controlled := c.callControl != nil && c.callControl.Value == expr
+	if !controlled && expr.CapturesCallbackCallee() {
+		// Both the local function scope and Task storage need to name the
+		// result. Plain go and defer statements discard it at the call site.
+		result := *callable.Result
+		if !typeNameableForEmission(result) {
+			c.report(expr.Span, "dynamic call with a method callback returns a private Go type; use a wrapper with a public result type")
+		} else if c.taskLaunchCall != expr {
+			c.prepareGoTypeForEmission(&result, expr.Span)
+			ref := typeRefFromType(result, expr.Span)
+			expr.CallbackResult = &ref
+		}
+	}
+	if controlled && c.callControl.Kind == ast.DeferCall && !callable.Generic {
 		ref := typeRefFromType(callable, expr.Span)
 		expr.DeferSignature = &ref
 		for i, argument := range expr.Arguments {

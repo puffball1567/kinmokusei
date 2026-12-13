@@ -1060,8 +1060,11 @@ type CallExpr struct {
 	// MultipleArgumentCount records sole-call result expansion for capture lowering.
 	MultipleArgumentCount  int
 	MultipleArgumentResult *TypeRef
-	GenericCall            bool      // Generic functions cannot be captured uninstantiated.
-	CaptureArgumentTypes   []TypeRef // Contextual types for Task captures and deferred runtime shifts.
+	// CallbackResult is the result signature of a direct call that must save
+	// its dynamic callee. Statement and Task captures use their own scope.
+	CallbackResult       *TypeRef
+	GenericCall          bool      // Generic functions cannot be captured uninstantiated.
+	CaptureArgumentTypes []TypeRef // Contextual types for Task captures and deferred runtime shifts.
 	// DeferSignature provides call-context types for runtime shifts captured by
 	// function-scoped defer lowering. It is metadata, never a source annotation.
 	DeferSignature *TypeRef
@@ -1082,6 +1085,19 @@ type CallExpr struct {
 	SuperConstructor       bool
 	SuperBase              string
 	Span                   source.Span
+}
+
+// CapturesCallbackCallee reports whether the method binder and the invocation
+// must share a snapshot of a computed or mutable function value.
+func (e *CallExpr) CapturesCallbackCallee() bool {
+	if !e.StaticCallee {
+		for _, arg := range e.Arguments {
+			if index, ok := arg.(*IndexExpr); ok && index.MethodCallback != nil {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 type CallableSignature struct {
