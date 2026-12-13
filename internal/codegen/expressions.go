@@ -335,7 +335,7 @@ func generateUncheckedExpression(expr kinmokuseiAST.Expression) (goast.Expr, err
 		for _, arg := range expr.Arguments {
 			var generated goast.Expr
 			var err error
-			if index, ok := arg.(*kinmokuseiAST.IndexExpr); ok && index.MethodCallback != nil {
+			if index, ok := arg.(*kinmokuseiAST.IndexExpr); ok && index.CallbackBinding != nil {
 				witness := callee
 				if !expr.StaticCallee {
 					witness = goast.NewIdent(callbackCalleeName)

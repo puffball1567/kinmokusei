@@ -20,22 +20,10 @@ type goCallbackContext struct {
 func (c *Checker) inferPrivateFunctionValue(expr *ast.IndexExpr, callable, expected Type, arguments []Type, bindings nativeTypeBindings, call *goCallbackContext) (Type, bool) {
 	signature, _ := callable.GoType.(*gotypes.Signature)
 	var declaration *ast.FunctionDecl
-	var method *ast.MemberExpr
+	var binding ast.CallbackBinding
 	if len(callable.TypeParameters) != 0 {
-		switch operand := expr.Object.(type) {
-		case *ast.IdentifierExpr:
-			declaration = c.functions[operand.Name].declaration
-			if declaration == nil || declaration.NameSpan != operand.ResolvedDeclaration {
-				return Type{}, false
-			}
-		case *ast.MemberExpr:
-			bound := operand.GenericMethod && operand.MethodExpressionReceiver == nil
-			static := operand.Static && operand.BoundMethod
-			if (!bound && !static) || call.signature == nil {
-				return Type{}, false
-			}
-			method = operand
-		default:
+		binding, declaration = c.nativeCallbackTarget(expr.Object)
+		if binding.Target == "" {
 			return Type{}, false
 		}
 		if !c.validateNativeTypeArguments(callable.TypeParameters, arguments, expr.TypeArguments, expr.Span, "generic function value") {
@@ -68,31 +56,8 @@ func (c *Checker) inferPrivateFunctionValue(expr *ast.IndexExpr, callable, expec
 	if c.functionValueBoundary(actual, expr.Span) != nil {
 		return Type{}, false
 	}
-	if declaration != nil {
-		contracts := nativeContracts(arguments)
-		for _, contract := range contracts {
-			if !isFixedCallbackContract(contract) {
-				return Type{}, false
-			}
-		}
-		index := 0
-		for index < len(declaration.InferredCallbacks) && !reflect.DeepEqual(declaration.InferredCallbacks[index], contracts) {
-			index++
-		}
-		if index == len(declaration.InferredCallbacks) {
-			declaration.InferredCallbacks = append(declaration.InferredCallbacks, contracts)
-		}
-		expr.InferredNativeCallback = index + 1
-	} else if method != nil {
-		sig := call.signature
-		context := ast.MethodCallbackContext{
-			Method:     method.ResolvedName,
-			Parameters: sig.Params().Len(), Results: sig.Results().Len(),
-			Index: min(call.index, sig.Params().Len()-1), Variadic: sig.Variadic(),
-		}
-		c.methodCallbackContexts[context] = true
-		expr.MethodCallback = &context
-		expr.NativeContractArguments = nativeContracts(arguments)
+	if binding.Target != "" && !c.bindNativeCallback(expr, call, binding, declaration, nativeContracts(arguments)) {
+		return Type{}, false
 	}
 	expr.Instantiated = true
 	expr.InferGoTypeArguments = true
@@ -101,12 +66,70 @@ func (c *Checker) inferPrivateFunctionValue(expr *ast.IndexExpr, callable, expec
 	return actual, true
 }
 
-func isFixedCallbackContract(contract ast.NativeContract) bool {
-	if contract.Parameter != "" || contract.Tag == "" {
+func (c *Checker) nativeCallbackTarget(operand ast.Expression) (ast.CallbackBinding, *ast.FunctionDecl) {
+	switch value := operand.(type) {
+	case *ast.IdentifierExpr:
+		decl := c.functions[value.Name].declaration
+		if decl != nil && decl.NameSpan == value.ResolvedDeclaration {
+			return ast.CallbackBinding{Target: decl.Name}, decl
+		}
+	case *ast.MemberExpr:
+		target := ast.CallbackBinding{Target: value.ResolvedName}
+		switch {
+		case value.GenericMethod && value.MethodExpressionReceiver != nil:
+			// Promoted methods require a projection from the outer receiver.
+			if len(value.EmbeddedPath) != 0 || value.GenericReceiverAddress || value.GenericReceiverUpcast != "" {
+				return ast.CallbackBinding{}, nil
+			}
+			target.Receiver = ast.CallbackExplicitReceiver
+			if value.ReceiverContractDereference {
+				target.Receiver = ast.CallbackIndirectReceiver
+			}
+		case value.GenericMethod:
+			target.Receiver = ast.CallbackBoundReceiver
+		case value.Static && value.BoundMethod:
+			target.Receiver = ast.CallbackNoReceiver
+		default:
+			return ast.CallbackBinding{}, nil
+		}
+		return target, nil
+	}
+	return ast.CallbackBinding{}, nil
+}
+
+func (c *Checker) bindNativeCallback(expr *ast.IndexExpr, call *goCallbackContext, binding ast.CallbackBinding, declaration *ast.FunctionDecl, contracts []ast.NativeContract) bool {
+	if declaration != nil && fixedCallbackContracts(contracts) {
+		// A closed contract can live in a reusable package-level wrapper.
+		// Keep this path even when the receiving call has a private result.
+		index := 0
+		for index < len(declaration.InferredCallbacks) && !reflect.DeepEqual(declaration.InferredCallbacks[index], contracts) {
+			index++
+		}
+		if index == len(declaration.InferredCallbacks) {
+			declaration.InferredCallbacks = append(declaration.InferredCallbacks, contracts)
+		}
+		expr.InferredNativeCallback = index + 1
+		return true
+	}
+	// Capture caller-dependent contracts at the use site, just like a
+	// bound receiver. A package-level wrapper cannot refer to them.
+	sig := call.signature
+	if sig == nil || sig.Params().Len() == 0 {
 		return false
 	}
-	for _, part := range contract.Parts {
-		if !isFixedCallbackContract(part) {
+	binding.Parameters = sig.Params().Len()
+	binding.Results = sig.Results().Len()
+	binding.Index = min(call.index, binding.Parameters-1)
+	binding.Variadic = sig.Variadic()
+	c.callbackBindings[binding] = true
+	expr.CallbackBinding = &binding
+	expr.NativeContractArguments = contracts
+	return true
+}
+
+func fixedCallbackContracts(contracts []ast.NativeContract) bool {
+	for _, contract := range contracts {
+		if contract.Parameter != "" || contract.Tag == "" || !fixedCallbackContracts(contract.Parts) {
 			return false
 		}
 	}

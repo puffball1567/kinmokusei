@@ -147,10 +147,28 @@ Storing the callback separately needs a public function-type context or
 wrapper. Mutually dependent generic callbacks without a concrete context
 are rejected.
 
-**Unreleased.** Suppose a Go package exports `Accept(f func(hidden) hidden) int`.
+**Unreleased.** A top-level callback can now use a type parameter from
+its caller. Suppose a Go package declares `Check(f func(hidden) bool, n int) bool`.
+Inside `run<T>`, you can write `native.Check(matches<T>, n)` for a callback
+`matches<Marker, N>(value: N): boolean`. The compiler takes `Marker` from
+`T` and infers `N` from the private Go parameter. A type check inside
+`matches` can still distinguish `Box<string>` from `Box<bstring>` even
+though Go stores both kinds of text as strings. The same applies to a
+composite argument such as `matches<T[]>`.
+
+Suppose the package also exports `Accept(f func(hidden) hidden) int`.
 If `keeper` has a method `id<T>(value: T): T`, write `native.Accept(keeper.id)`.
 The same call works with a generic static method, such as
 `native.Accept(Keeper.same)`. Neither call needs to spell `hidden`.
+
+When the callback expects a receiver as its first argument, use a method
+expression. For a callback of type `func(Counter, hidden) int`, pass
+`Counter.add`. For `func(*Counter, hidden) int`, pass `(*Counter).add`.
+If `add` has a value receiver, Go copies the pointed-to value on each
+invocation. A pointer method such as `(*Counter).change` can update the
+original counter. This inference currently requires a directly declared
+method and a signature that needs no extra non-null checks. For a promoted
+method, use the declaring receiver type if the Go API accepts it.
 
 The receiving function can also come from a variable or another call.
 In `native.Factory()(makeKeeper().id)`, the factory runs once, before

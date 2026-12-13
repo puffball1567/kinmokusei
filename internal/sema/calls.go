@@ -371,7 +371,7 @@ func (c *Checker) recordCallSignature(expr *ast.CallExpr, callable Type) {
 		// result. Plain go and defer statements discard it at the call site.
 		result := *callable.Result
 		if !typeNameableForEmission(result) {
-			c.report(expr.Span, "dynamic call with a method callback returns a private Go type; use a wrapper with a public result type")
+			c.report(expr.Span, "dynamic call with a bound callback returns a private Go type; use a wrapper with a public result type")
 		} else if c.taskLaunchCall != expr {
 			c.prepareGoTypeForEmission(&result, expr.Span)
 			ref := typeRefFromType(result, expr.Span)

@@ -121,47 +121,19 @@ func lowerNativeGenericDeclarations(function *goast.FuncDecl, parameters []ast.T
 	implementationType.Params = &goast.FieldList{List: append(contractParameters(parameters), originalType.Params.List...)}
 	function.Name = goast.NewIdent(nativeImplementationName(name))
 	function.Type = &implementationType
-	var forwarded []goast.Expr
-	for _, field := range forwardType.Params.List {
-		for _, name := range field.Names {
-			forwarded = append(forwarded, goast.NewIdent(name.Name))
-		}
+	unknown := make([]goast.Expr, len(parameters))
+	for i := range parameters {
+		unknown[i] = stringLiteral("")
 	}
 	delegate := func(proofs []goast.Expr) *goast.BlockStmt {
-		var typeArguments []ast.TypeRef
-		for _, field := range originalType.TypeParams.List {
-			for _, name := range field.Names {
-				typeArguments = append(typeArguments, ast.TypeRef{Name: name.Name, TypeParameter: true})
-			}
-		}
-		call := &goast.CallExpr{Fun: indexedGoType(goast.NewIdent(function.Name.Name), typeArguments), Args: append(proofs, forwarded...)}
-		if len(originalType.Params.List) != 0 {
-			if _, variadic := originalType.Params.List[len(originalType.Params.List)-1].Type.(*goast.Ellipsis); variadic {
-				call.Ellipsis = token.Pos(1)
-			}
-		}
-		if originalType.Results == nil || len(originalType.Results.List) == 0 {
-			return &goast.BlockStmt{List: []goast.Stmt{&goast.ExprStmt{X: call}, &goast.ReturnStmt{}}}
-		}
-		return &goast.BlockStmt{List: []goast.Stmt{&goast.ReturnStmt{Results: []goast.Expr{call}}}}
-	}
-	unknown := make([]goast.Expr, len(parameters))
-	provided := make([]goast.Expr, len(parameters))
-	for i, parameter := range parameters {
-		unknown[i] = stringLiteral("")
-		provided[i] = goast.NewIdent(nativeContractName(parameter.Name))
+		return nativeForwardBody(&forwardType, nativeForwardCall(name, &forwardType, proofs))
 	}
 	wrapper := &goast.FuncDecl{Name: goast.NewIdent(name), Type: &forwardType, Body: delegate(unknown)}
-	boundType := forwardType
-	boundType.TypeParams = nil
-	binderParameters := contractParameters(parameters)
+	receiver := ast.CallbackNoReceiver
 	if bindReceiver {
-		binderParameters = append(binderParameters, forwardType.Params.List[0])
-		boundType.Params = &goast.FieldList{List: forwardType.Params.List[1:]}
+		receiver = ast.CallbackBoundReceiver
 	}
-	binder := &goast.FuncDecl{Name: goast.NewIdent(nativeBindingName(name)), Type: &goast.FuncType{
-		TypeParams: originalType.TypeParams, Params: &goast.FieldList{List: binderParameters}, Results: &goast.FieldList{List: []*goast.Field{{Type: &boundType}}},
-	}, Body: &goast.BlockStmt{List: []goast.Stmt{&goast.ReturnStmt{Results: []goast.Expr{&goast.FuncLit{Type: &boundType, Body: delegate(provided)}}}}}}
+	binder := nativeBinder(name, &forwardType, contractParameters(parameters), receiver)
 	declarations := []goast.Decl{function, wrapper, binder}
 	for index, contracts := range callbacks {
 		// Keep the generic signature so the receiving Go call can infer the
@@ -172,6 +144,61 @@ func lowerNativeGenericDeclarations(function *goast.FuncDecl, parameters []ast.T
 		})
 	}
 	return declarations
+}
+
+func nativeForwardCall(name string, signature *goast.FuncType, proofs []goast.Expr) *goast.CallExpr {
+	var typeArguments []ast.TypeRef
+	for _, field := range signature.TypeParams.List {
+		for _, parameter := range field.Names {
+			typeArguments = append(typeArguments, ast.TypeRef{Name: parameter.Name, TypeParameter: true})
+		}
+	}
+	call := &goast.CallExpr{Fun: indexedGoType(goast.NewIdent(nativeImplementationName(name)), typeArguments), Args: proofs}
+	for _, field := range signature.Params.List {
+		for _, parameter := range field.Names {
+			call.Args = append(call.Args, goast.NewIdent(parameter.Name))
+		}
+		if _, variadic := field.Type.(*goast.Ellipsis); variadic {
+			call.Ellipsis = token.Pos(1)
+		}
+	}
+	return call
+}
+
+func nativeForwardBody(signature *goast.FuncType, call *goast.CallExpr) *goast.BlockStmt {
+	if signature.Results == nil || len(signature.Results.List) == 0 {
+		return &goast.BlockStmt{List: []goast.Stmt{&goast.ExprStmt{X: call}, &goast.ReturnStmt{}}}
+	}
+	return &goast.BlockStmt{List: []goast.Stmt{&goast.ReturnStmt{Results: []goast.Expr{call}}}}
+}
+
+// Both bound and explicit-receiver callbacks forward to the same implementation.
+// A bound receiver is captured alongside the proofs. A method expression leaves
+// it as the first parameter of the returned function.
+func nativeBinder(name string, signature *goast.FuncType, contracts []*goast.Field, receiver ast.CallbackReceiver) *goast.FuncDecl {
+	proofs := make([]goast.Expr, len(contracts))
+	for i, field := range contracts {
+		proofs[i] = goast.NewIdent(field.Names[0].Name)
+	}
+	boundType := *signature
+	boundType.TypeParams = nil
+	call := nativeForwardCall(name, signature, proofs)
+	switch receiver {
+	case ast.CallbackBoundReceiver:
+		contracts = append(contracts, signature.Params.List[0])
+		boundType.Params = &goast.FieldList{List: signature.Params.List[1:]}
+	case ast.CallbackIndirectReceiver:
+		// (*T).method takes *T, but a value receiver must see a fresh copy
+		// each time the callback is invoked. Leave the shared wrapper intact.
+		first := *signature.Params.List[0]
+		first.Type = &goast.StarExpr{X: first.Type}
+		boundType.Params = &goast.FieldList{List: append([]*goast.Field{&first}, signature.Params.List[1:]...)}
+		call.Args[len(proofs)] = &goast.StarExpr{X: call.Args[len(proofs)]}
+	}
+	value := &goast.FuncLit{Type: &boundType, Body: nativeForwardBody(signature, call)}
+	return &goast.FuncDecl{Name: goast.NewIdent(nativeBindingName(name)), Type: &goast.FuncType{
+		TypeParams: signature.TypeParams, Params: &goast.FieldList{List: contracts}, Results: &goast.FieldList{List: []*goast.Field{{Type: &boundType}}},
+	}, Body: &goast.BlockStmt{List: []goast.Stmt{&goast.ReturnStmt{Results: []goast.Expr{value}}}}}
 }
 
 // Struct/defined-type layouts stay unchanged. Native direct calls carry the

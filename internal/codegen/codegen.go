@@ -212,7 +212,7 @@ func generateWithTarget(program *kinmokuseiAST.Program, packageName string, goIm
 		}
 		file.Decls = append(file.Decls, generated...)
 	}
-	if err := addMethodCallbackBinders(file, program.MethodCallbackContexts); err != nil {
+	if err := addCallbackBinders(file, program.CallbackBindings); err != nil {
 		return nil, nil, err
 	}
 	decoratorInit, err := generateDecoratorInit(program)
