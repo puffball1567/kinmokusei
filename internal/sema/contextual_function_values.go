@@ -45,7 +45,7 @@ func (c *Checker) checkContextualFunctionValue(slot *ast.Expression, expected Ty
 	}
 	instantiation.ResolvedTypeArguments = nil
 	instantiation.InferGoTypeArguments = false
-	instantiation.MethodCallback = nil
+	instantiation.CallbackBinding = nil
 	instantiation.InferredNativeCallback = 0
 	parameters := callable.TypeParameters
 	inference := callable

@@ -9,16 +9,17 @@ import (
 	"github.com/puffball1567/kinmokusei/internal/ast"
 )
 
-func methodCallbackName(context ast.MethodCallbackContext) string {
-	return fmt.Sprintf("__kinmokuseiMethodCallback_%d_%d_%d_%t_%s", context.Parameters, context.Results, context.Index, context.Variadic, goName(context.Method))
+func callbackBinderName(context ast.CallbackBinding) string {
+	return fmt.Sprintf("__kinmokuseiBindCallback_%d_%d_%d_%t_%d_%s", context.Parameters, context.Results, context.Index, context.Variadic, context.Receiver, goName(context.Target))
 }
 
-// A bound method needs its type arguments before it can capture its receiver.
+// A callback needs its type arguments before it can capture a receiver or
+// the enclosing function's runtime contracts.
 // Give the binder an unused argument of the receiving Go function's shape.
 // For example, Accept(bind(Accept, proof, k)) can infer T from
 // bind[T any, F ~func(T) T, R any](_ func(F) R, proof string, k *Keeper).
 // The ~ also admits named callbacks, including unexported ones.
-func addMethodCallbackBinders(file *goast.File, contexts map[ast.MethodCallbackContext]bool) error {
+func addCallbackBinders(file *goast.File, contexts map[ast.CallbackBinding]bool) error {
 	if len(contexts) == 0 {
 		return nil
 	}
@@ -30,9 +31,20 @@ func addMethodCallbackBinders(file *goast.File, contexts map[ast.MethodCallbackC
 	}
 	var helpers []*goast.FuncDecl
 	for context := range contexts {
-		binder := binders[nativeBindingName(goName(context.Method))]
+		target := goName(context.Target)
+		binder := binders[nativeBindingName(target)]
 		if binder == nil {
-			return fmt.Errorf("missing binder for generic method %s", context.Method)
+			return fmt.Errorf("missing binder for generic declaration %s", context.Target)
+		}
+		if context.Receiver == ast.CallbackExplicitReceiver || context.Receiver == ast.CallbackIndirectReceiver {
+			// The ordinary binder captures the receiver after its contracts.
+			// Rebuild it from the full method signature without that capture.
+			wrapper := binders[target]
+			params := binder.Type.Params.List
+			if wrapper == nil || len(params) == 0 {
+				return fmt.Errorf("missing generic method signature for %s", target)
+			}
+			binder = nativeBinder(target, wrapper.Type, params[:len(params)-1], context.Receiver)
 		}
 		signature := *binder.Type
 		parameters := append([]*goast.Field(nil), signature.TypeParams.List...)
@@ -60,7 +72,7 @@ func addMethodCallbackBinders(file *goast.File, contexts map[ast.MethodCallbackC
 		signature.TypeParams = &goast.FieldList{List: parameters}
 		extra := &goast.Field{Names: []*goast.Ident{goast.NewIdent("_")}, Type: witness}
 		signature.Params = &goast.FieldList{List: append([]*goast.Field{extra}, signature.Params.List...)}
-		helpers = append(helpers, &goast.FuncDecl{Name: goast.NewIdent(methodCallbackName(context)), Type: &signature, Body: binder.Body})
+		helpers = append(helpers, &goast.FuncDecl{Name: goast.NewIdent(callbackBinderName(context)), Type: &signature, Body: binder.Body})
 	}
 	sort.Slice(helpers, func(i, j int) bool {
 		return helpers[i].Name.Name < helpers[j].Name.Name

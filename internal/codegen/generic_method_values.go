@@ -52,31 +52,33 @@ func generateInstantiatedValue(expr *ast.IndexExpr, callee goast.Expr) (goast.Ex
 	}
 	var value goast.Expr
 	proofs := nativeContractExpressions(expr.NativeContractArguments)
-	if member := expr.InstantiatedGenericMethod(); member != nil || expr.MethodCallback != nil {
-		if member != nil && member.MethodExpressionReceiver != nil {
+	if member := expr.InstantiatedGenericMethod(); member != nil || expr.CallbackBinding != nil {
+		if member != nil && member.MethodExpressionReceiver != nil && expr.CallbackBinding == nil {
 			value := genericMethodExpression(member, expr.ResolvedType, typeArguments, proofs)
 			return generateFunctionValueBoundary(expr.ResolvedType, expr.FunctionBoundary, expr.Span, value)
 		}
 		args := proofs
 		var binder string
-		if context := expr.MethodCallback; context != nil {
+		if context := expr.CallbackBinding; context != nil {
 			if callee == nil {
-				return nil, fmt.Errorf("inferred method callback requires a receiving Go function")
+				return nil, fmt.Errorf("contextual callback binding requires a receiving Go function")
 			}
-			binder = methodCallbackName(*context)
+			binder = callbackBinderName(*context)
 			args = append([]goast.Expr{callee}, args...)
 		} else {
 			binder = nativeBindingName(goName(member.ResolvedName))
 		}
-		// Static methods need only the type contracts. Bound methods also
+		// Functions and static methods need only type contracts. Bound methods
 		// capture the receiver here, before any subsequent argument runs.
 		if member != nil {
-			receiver, err := generateGenericMethodReceiver(member)
-			if err != nil {
-				return nil, err
-			}
 			args = append(args, nativeContractExpressions(member.ReceiverContractArguments)...)
-			args = append(args, receiver)
+			if member.MethodExpressionReceiver == nil {
+				receiver, err := generateGenericMethodReceiver(member)
+				if err != nil {
+					return nil, err
+				}
+				args = append(args, receiver)
+			}
 		}
 		value = &goast.CallExpr{Fun: indexedGoType(goast.NewIdent(binder), typeArguments), Args: args}
 	} else {

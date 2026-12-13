@@ -311,8 +311,13 @@ and conflicting contracts are rejected.
 An imported Go function can accept a callback whose parameter type is
 private to its package. Since v0.4.16, a generic Go function or a top-level
 Kinmokusei function with fixed type contracts can use the receiving call to
-infer that private type. Development builds extend this to bound and static
-generic methods passed to non-generic Go functions. For example, both
+infer that private type. Development builds also let the callback retain
+its caller's type arguments. For example, `check<T>` can fix the first
+argument of `check<Marker, N>` and let the Go function supply `N`.
+
+This inference also works for generic methods passed to non-generic Go
+functions. Use `keeper.id` to capture a receiver, or `Counter.add` if the
+Go callback takes the receiver as its first parameter. Both
 `native.Accept(keeper.id)` and `native.Factory()(keeper.id)` can infer
 the parameter of `id<T>(value: T): T`. You can store the receiving function
 in a variable first. Storing `keeper.id` separately loses the context.
