@@ -308,14 +308,16 @@ func (l *Lexer) skipTrivia() *token.Token {
 				l.advance()
 			}
 			comment := l.input[start.Offset:l.offset]
-			rest, directive := strings.CutPrefix(comment, string(token.WasmImport))
-			if directive && (rest == "" || rest[0] == ' ' || rest[0] == '\t' || rest[0] == '\r') {
-				lineStart := strings.LastIndexByte(l.input[:start.Offset], '\n') + 1
-				if strings.TrimSpace(l.input[lineStart:start.Offset]) != "" {
-					l.diagnostics = append(l.diagnostics, diagnostic.Diagnostic{Message: "//go:wasmimport must start on its own line", Span: l.span(start)})
+			for _, kind := range []token.Kind{token.WasmImport, token.WasmExport} {
+				rest, directive := strings.CutPrefix(comment, string(kind))
+				if directive && (rest == "" || rest[0] == ' ' || rest[0] == '\t' || rest[0] == '\r') {
+					lineStart := strings.LastIndexByte(l.input[:start.Offset], '\n') + 1
+					if strings.TrimSpace(l.input[lineStart:start.Offset]) != "" {
+						l.diagnostics = append(l.diagnostics, diagnostic.Diagnostic{Message: string(kind) + " must start on its own line", Span: l.span(start)})
+					}
+					tok := l.makeToken(kind, start)
+					return &tok
 				}
-				tok := l.makeToken(token.WasmImport, start)
-				return &tok
 			}
 			continue
 		}

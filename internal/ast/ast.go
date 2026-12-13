@@ -217,11 +217,13 @@ const (
 	Public
 )
 
-type WasmImport struct {
-	Module string
+type WasmDirective struct {
+	Module string // Required for imports and empty for exports.
 	Name   string
 	Span   source.Span
 }
+
+func (d *WasmDirective) IsImport() bool { return d != nil && d.Module != "" }
 
 type FunctionDecl struct {
 	Name           string
@@ -230,7 +232,7 @@ type FunctionDecl struct {
 	Parameters     []Parameter
 	ReturnType     TypeRef
 	Body           *BlockStmt
-	WasmImport     *WasmImport
+	Wasm           *WasmDirective
 	CABIExport     bool
 	CABISymbol     string
 	CABIExportSpan source.Span

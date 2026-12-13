@@ -393,7 +393,7 @@ func CheckFilesWithOverlay(paths []string, overlay map[string]string) (Result, e
 func CheckFilesWithOverlayInProject(paths []string, overlay map[string]string, projectRoot string) (Result, error) {
 	ordered := append([]string(nil), paths...)
 	sort.Strings(ordered)
-	var lockedRoot string
+	var lockedRoot, goVersion string
 	var lockedTarget *project.BuildTarget
 	var packages *project.PackageGraph
 	allowUnsafeGo := false
@@ -411,6 +411,7 @@ func CheckFilesWithOverlayInProject(paths []string, overlay map[string]string, p
 				return Result{}, lockErr
 			}
 			lockedRoot = root
+			goVersion = lock.GoVersion
 			target := lock.Target
 			lockedTarget = &target
 			allowUnsafeGo = manifest.AllowsUnsafeGoInterop()
@@ -457,9 +458,9 @@ func CheckFilesWithOverlayInProject(paths []string, overlay map[string]string, p
 		}
 	}
 	goImporter := goImporterForProgram(loader.merged, ordered, lockedRoot, lockedTarget)
-	goarch := runtime.GOARCH
+	goos, goarch := runtime.GOOS, runtime.GOARCH
 	if lockedTarget != nil {
-		goarch = lockedTarget.GOARCH
+		goos, goarch = lockedTarget.GOOS, lockedTarget.GOARCH
 	}
 	sizes := gotypes.SizesFor("gc", goarch)
 	if sizes == nil {
@@ -468,7 +469,7 @@ func CheckFilesWithOverlayInProject(paths []string, overlay map[string]string, p
 	if len(loader.diagnostics) == 0 {
 		allowed := loader.linkModules(ordered)
 		if len(loader.diagnostics) == 0 {
-			policy := sema.GoInteropPolicy{AllowUnsafe: allowUnsafeGo, Sizes: sizes, GOARCH: goarch}
+			policy := sema.GoInteropPolicy{AllowUnsafe: allowUnsafeGo, Sizes: sizes, GOARCH: goarch, GOOS: goos, GoVersion: goVersion}
 			loader.diagnostics = append(loader.diagnostics, sema.CheckScopedWithGoImporterAndPolicy(loader.merged, allowed, goImporter, policy)...)
 			result := Result{Program: loader.merged, Diagnostics: loader.diagnostics, goImporter: goImporter, goSizes: sizes, sourceInputs: loader.sourceInputs}
 			if err := result.checkInstantiationCycles(); err != nil {

@@ -35,3 +35,50 @@ function call(): uint32 { return read(1, 2, 3, 4, 5, 6) }`
 		}
 	}
 }
+
+func TestWasmHostContracts(t *testing.T) {
+	t.Parallel()
+	js := GoInteropPolicy{GOARCH: "wasm", GOOS: "js", GoVersion: "1.24"}
+	wasi := GoInteropPolicy{GOARCH: "wasm", GOOS: "wasip1", GoVersion: "1.24.1"}
+	old := GoInteropPolicy{GOARCH: "wasm", GOOS: "js", GoVersion: "1.23.12"}
+	const exp = "//go:wasmexport callback\n"
+	const imp = "//go:wasmimport host print\n"
+	const valid = imp + `function printLabel(text: string, raw: bstring, active: boolean): boolean
+//go:wasmexport callback
+export function update(active: boolean): boolean {
+  return printLabel("text", b"\xff", active)
+}`
+	for _, policy := range []GoInteropPolicy{js, wasi} {
+		if got := checkSourceWithPolicy(t, valid, policy); len(got) > 0 {
+			t.Fatal(got)
+		}
+	}
+	for _, test := range []struct {
+		policy      GoInteropPolicy
+		input, want string
+	}{
+		{GoInteropPolicy{GoVersion: "1.24"}, exp + "function f(): void {}", "requires a wasm target"},
+		{old, exp + "function f(): void {}", "requires go-version 1.24"},
+		{old, imp + "function f(text: string): void", "requires go-version 1.24"},
+		{old, imp + "function f(): boolean", "requires go-version 1.24"},
+		{js, imp + "function f(): bstring", "result type bstring"},
+		{js, exp + "function f(text: string): void {}", "parameter type string"},
+		{js, exp + "function f(raw: bstring): void {}", "parameter type bstring"},
+		{js, exp + "function f(): string { return \"x\" }", "result type string"},
+		{js, exp + "function f(x: *int32): void {}", "parameter type *int32"},
+		{js, exp + "function f(): int32 {}", "may complete without returning"},
+		{js, exp + "function f<T>(x: T): T { return x }", "cannot be generic"},
+		{js, exp + "function f(this: int32): void {}", "receivers"},
+		{js, exp + "function main(): void {}", "cannot be WebAssembly exports"},
+		{js, exp + "function f(): void {}\n" + exp + "function g(): void {}", "duplicate WebAssembly export callback"},
+		{js, "//go:wasmexport run\nfunction f(): void {}", "reserved for the Go runtime"},
+		{js, "//go:wasmexport mem\nfunction f(): void {}", "reserved for the Go runtime"},
+		{wasi, "//go:wasmexport _start\nfunction f(): void {}", "reserved for the Go runtime"},
+		{wasi, "//go:wasmexport memory\nfunction f(): void {}", "reserved for the Go runtime"},
+	} {
+		got := strings.Join(checkSourceWithPolicy(t, test.input, test.policy), "\n")
+		if !strings.Contains(got, test.want) {
+			t.Errorf("%s: got %q, want %q", test.input, got, test.want)
+		}
+	}
+}

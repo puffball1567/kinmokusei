@@ -5,8 +5,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"go/version"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -15,51 +18,15 @@ import (
 )
 
 func TestBuildDirectWasmImports(t *testing.T) {
-	root := t.TempDir()
-	for name, contents := range map[string]string{
-		"kinmokusei.toml": `
-[project]
-name = "web"
-version = "0.1.0"
-go-module = "example.com/web"
-go-version = "1.23"
-
-[target]
-goos = "js"
-goarch = "wasm"
-cgo = "disabled"
-`,
-		"screen.km": `//go:wasmimport canvas get-width
+	code, output := buildJSWasmFixture(t, "1.23", `//go:wasmimport canvas get-width
 export function width(): int32;
 `,
-		"main.km": `import { width } from "./screen"
+		`import { width } from "./screen"
 //go:wasmimport host report
 function report(x: int32): void
 
 function main(): void { report(width()) }
-`,
-	} {
-		if err := os.WriteFile(filepath.Join(root, name), []byte(contents), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	source := filepath.Join(root, "main.km")
-	generated := filepath.Join(root, "output.go")
-	output := filepath.Join(root, "app.wasm")
-	for _, args := range [][]string{
-		{"deps", "lock", "--offline", root},
-		{"check", source},
-		{"emit-go", "-o", generated, "-source-map", generated + ".map.json", source},
-		{"build", "-o", output, source},
-	} {
-		if status, stdout, stderr := captureRun(t, args...); status != 0 {
-			t.Fatalf("%v: %s%s", args, stdout, stderr)
-		}
-	}
-	code, err := os.ReadFile(generated)
-	if err != nil {
-		t.Fatal(err)
-	}
+`)
 	for _, declaration := range []string{
 		"//go:wasmimport canvas get-width\nfunc width() int32\n",
 		"//go:wasmimport host report\nfunc report(x int32)\n",
@@ -196,4 +163,93 @@ func Draw(value int32)
 			t.Errorf("%s is missing from the attribution index", modulePath)
 		}
 	}
+}
+
+func TestBuildWasmHostCallback(t *testing.T) {
+	if version.Compare(runtime.Version(), "go1.24") < 0 {
+		t.Skip("WebAssembly exports require Go 1.24")
+	}
+	code, output := buildJSWasmFixture(t, "1.24", `//go:wasmexport canvasWidth
+export function width(scale: int32): int32 { return 320 * scale }
+`,
+		`import { width } from "./screen"
+//go:wasmimport host show
+function show(label: string, value: int32): void
+
+function main(): void { show("金木犀", width(1)) }
+`)
+	if !strings.Contains(string(code), "//go:wasmexport canvasWidth\nfunc width(scale int32) int32 {") {
+		t.Fatalf("missing export in generated code:\n%s", code)
+	}
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Log("skipping js/wasm execution without Node.js")
+		return
+	}
+	const runner = `
+globalThis.crypto ??= require("node:crypto").webcrypto
+require(process.argv[1])
+const assert = require("node:assert/strict")
+const go = new Go()
+let calls = 0
+go.importObject.host = {
+  show(ptr, len, width) {
+    const label = Buffer.from(instance.exports.mem.buffer, ptr, len).toString("utf8")
+    assert.equal(label, "金木犀")
+    assert.equal(width, 320)
+    assert.equal(instance.exports.canvasWidth(2), 640)
+    calls++
+  }
+}
+const bytes = require("node:fs").readFileSync(process.argv[2])
+const instance = new WebAssembly.Instance(new WebAssembly.Module(bytes), go.importObject)
+go.exit = code => { process.exitCode = code }
+go.run(instance).then(() => assert.equal(calls, 1))
+`
+	script := filepath.Join(runtime.GOROOT(), "lib", "wasm", "wasm_exec.js")
+	if out, err := exec.Command("node", "-e", runner, script, output).CombinedOutput(); err != nil {
+		t.Fatalf("run js/wasm: %v\n%s", err, out)
+	}
+}
+
+func buildJSWasmFixture(t *testing.T, goVersion, screen, main string) ([]byte, string) {
+	t.Helper()
+	root := t.TempDir()
+	for name, contents := range map[string]string{
+		"kinmokusei.toml": `
+[project]
+name = "web"
+version = "0.1.0"
+go-module = "example.com/web"
+go-version = "` + goVersion + `"
+
+[target]
+goos = "js"
+goarch = "wasm"
+cgo = "disabled"
+`,
+		"screen.km": screen,
+		"main.km":   main,
+	} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(contents), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	source := filepath.Join(root, "main.km")
+	generated := filepath.Join(root, "output.go")
+	output := filepath.Join(root, "app.wasm")
+	for _, args := range [][]string{
+		{"deps", "lock", "--offline", root},
+		{"check", source},
+		{"emit-go", "-o", generated, "-source-map", generated + ".map.json", source},
+		{"build", "-o", output, source},
+	} {
+		if status, stdout, stderr := captureRun(t, args...); status != 0 {
+			t.Fatalf("%v: %s%s", args, stdout, stderr)
+		}
+	}
+	code, err := os.ReadFile(generated)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return code, output
 }

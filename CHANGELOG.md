@@ -11,6 +11,10 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Export functions to a WebAssembly host with `//go:wasmexport`. Projects
+  targeting Go 1.24 or later can also exchange booleans and pass `string`
+  and `bstring` arguments to imported host functions.
+
 ## [0.4.17] - 2026-12-13
 
 - Declare numeric WebAssembly host functions directly in `.km` files using

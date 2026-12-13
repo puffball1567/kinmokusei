@@ -24,18 +24,23 @@ func generateDeclaration(decl kinmokuseiAST.Declaration) ([]goast.Decl, error) {
 			fnType.TypeParams = &goast.FieldList{List: typeParameters}
 		}
 		fnType.Results = functionResults(decl.ReturnType)
-		if imp := decl.WasmImport; imp != nil {
-			directive := &goast.Comment{Text: "//go:wasmimport " + imp.Module + " " + imp.Name}
-			return []goast.Decl{&goast.FuncDecl{
-				Doc:  &goast.CommentGroup{List: []*goast.Comment{directive}},
-				Name: goast.NewIdent(goName(decl.Name)), Type: fnType,
-			}}, nil
+		fn := &goast.FuncDecl{Name: goast.NewIdent(goName(decl.Name)), Type: fnType}
+		if wasm := decl.Wasm; wasm != nil {
+			text := "//go:wasmexport " + wasm.Name
+			if wasm.IsImport() {
+				text = "//go:wasmimport " + wasm.Module + " " + wasm.Name
+			}
+			fn.Doc = &goast.CommentGroup{List: []*goast.Comment{{Text: text}}}
+			if wasm.IsImport() {
+				return []goast.Decl{fn}, nil
+			}
 		}
 		body, err := generateCallableBlock(decl.Body, decl.Parameters, decl.ReturnType)
 		if err != nil {
 			return nil, err
 		}
-		return nativeGenericDeclarations(&goast.FuncDecl{Name: goast.NewIdent(goName(decl.Name)), Type: fnType, Body: body}, decl.TypeParameters, decl.InferredCallbacks...), nil
+		fn.Body = body
+		return nativeGenericDeclarations(fn, decl.TypeParameters, decl.InferredCallbacks...), nil
 	case *kinmokuseiAST.MethodDecl:
 		generated, err := generateNativeStructMethod(decl, decl.ReceiverName, goType(decl.ReceiverType))
 		if err != nil {
