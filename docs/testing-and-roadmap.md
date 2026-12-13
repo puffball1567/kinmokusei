@@ -85,12 +85,12 @@ mean that a larger count is not necessarily faster.
 The compiler maintains an explicit registry of every implemented, accepted
 runtime contract that has a direct Go equivalent. Coverage is complete only
 when each registered contract is connected to an isolated handwritten-Go
-differential scenario. The current registry covers 113 of 113 contract groups
+differential scenario. The current registry covers 118 of 118 contract groups
 (100%), including core language behavior, collections, nullability, results,
 control flow, concurrency, standard/external Go interop, locked targets, CGO,
 unsafe operations, string conversion, native generic functions, classes, structs, and interfaces,
 native defined types and aliases including distinct native-struct definitions, source-declared and standard/external Go type-set
-constraints, stable generic struct/class JSON, native integer enums, the HTTP/JSON
+constraints, stable generic struct/class JSON, integer, string and data enums, the HTTP/JSON
 dogfood application, the bounded fetch adapter, integer and iterator ranges,
 type-parameter conversions, and generic interface inheritance. This measures the implemented surface, not all Go or
 OOP features. The [v0.5 implementation audit](language-remaining-work.md#go-compatibility-areas)

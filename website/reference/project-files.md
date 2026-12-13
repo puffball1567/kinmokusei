@@ -75,7 +75,7 @@ identifiers are rejected. Build identifiers may contain leading zeros.
 | `cgo` | `auto`, `enabled`, or `disabled` |
 | `tags` | Canonicalized unique build tags |
 
-Omitted GOOS/GOARCH resolve to compiler-host values, not ambient process overrides. Cross-target `auto` CGO becomes disabled. The lock controls package loading, checking, building, and cross-run rejection.
+Omitted GOOS/GOARCH resolve to compiler-host values, not ambient process overrides. Cross-target `auto` CGO becomes disabled. The lock controls package loading, checking, building, and execution.
 
 **Since v0.4.16.** To build a WebAssembly application for the browser, set the target in the project manifest.
 
@@ -92,6 +92,41 @@ directory. Use the `wasm_exec.js` that matches the Go toolchain used for the
 build. The browser host also supplies the imports declared by any
 `//go:wasmimport` directives in Go dependencies. Since v0.4.17, you can also
 [declare host functions in Kinmokusei](./go-interop#webassembly-host-functions).
+For [host callbacks and string arguments](./go-interop#calling-kinmokusei-from-the-host)
+(since v0.4.18), set `[project].go-version` to at least `"1.24"` before locking.
+For WASI Preview 1, use `goos = "wasip1"` with the same architecture and
+CGO settings. See [running Wasm](./cli#running-webassembly) and
+[building a reusable reactor](./cli#building-a-wasi-reactor).
+
+### Target branches in source
+
+**Since v0.4.18.** Use a directive on its own line to select imports,
+re-exports or declarations in a `.km` module. Both implementations can
+provide the same name.
+
+```ts
+//km:if js && wasm
+//go:wasmimport screen width
+export function width(): int32
+//km:else
+export function width(): int32 { return 800 }
+//km:endif
+```
+
+Conditions accept tag names, `!`, `&&`, `||` and parentheses. Tags match the
+exact GOOS, GOARCH, enabled `cgo`, or explicit `[target].tags` values. Use
+`js && wasm` for browser builds and `wasip1 && wasm` for WASI. Avoid using
+platform names as custom tags. Branches can nest. Each `//km:if` needs a
+matching `//km:endif` and allows one optional `//km:else`.
+
+The compiler lexes the whole file and parses only the selected tokens.
+The lock probe, compiler and editor use the consumer's target when reading
+dependencies. A standalone file outside a project uses the compiler host.
+After changing the manifest target, run `keika deps lock` again.
+
+Manifest dependencies and package-level requirements still apply. A library
+supporting both desktop cgo and Web should omit a global `cgo = "enabled"`
+requirement and select the native import inside the appropriate branch.
 
 ## `[go.interop]`
 

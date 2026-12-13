@@ -4,6 +4,8 @@ package stdlib
 
 import _ "embed"
 
+const BrowserImportPath = "kinmokusei/browser"
+const WasmImportPath = "kinmokusei/wasm"
 const HTTPImportPath = "kinmokusei/http"
 const InputImportPath = "kinmokusei/input"
 const ConsoleImportPath = "kinmokusei/console"
@@ -14,6 +16,12 @@ type Source struct {
 	VirtualPath string
 	Contents    string
 }
+
+//go:embed browser/browser.km
+var browserSource string
+
+//go:embed wasm/wasm.km
+var wasmSource string
 
 //go:embed http/fetch.km
 var httpSource string
@@ -29,6 +37,10 @@ var consoleSource string
 // compiler-managed package.
 func Lookup(importPath string) (Source, bool) {
 	switch importPath {
+	case BrowserImportPath:
+		return Source{ImportPath: BrowserImportPath, VirtualPath: "@stdlib/kinmokusei/browser/browser.km", Contents: browserSource}, true
+	case WasmImportPath:
+		return Source{ImportPath: WasmImportPath, VirtualPath: "@stdlib/kinmokusei/wasm/wasm.km", Contents: wasmSource}, true
 	case ConsoleImportPath:
 		return Source{
 			ImportPath:  ConsoleImportPath,

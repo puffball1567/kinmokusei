@@ -56,6 +56,9 @@ func (s *zeroValueCheck) check(value Type, depth int) bool {
 		if structure == nil {
 			return false
 		}
+		if decl := structure.declaration; decl != nil && len(decl.Variants) > 0 {
+			return len(decl.Variants[0].Parameters) == 0
+		}
 		if len(structure.typeParameters) == 0 {
 			if memo := s.records[value.Name]; memo != 0 {
 				return memo == 2

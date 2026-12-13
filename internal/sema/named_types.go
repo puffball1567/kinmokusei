@@ -5,9 +5,12 @@ import (
 	gotoken "go/token"
 	gotypes "go/types"
 	"math/big"
+	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/puffball1567/kinmokusei/internal/ast"
+	"github.com/puffball1567/kinmokusei/internal/source"
 )
 
 func (c *Checker) predeclareNamedTypes(program *ast.Program) {
@@ -397,8 +400,8 @@ func (c *Checker) checkEnum(declaration *ast.EnumDecl) {
 	symbol := c.nativeTypes[declaration.Name]
 	typeInfo := c.resolveNativeType(symbol)
 	underlying := c.resolveType(declaration.Underlying)
-	if underlying.Kind != Invalid && !underlying.IsInteger() {
-		c.report(declaration.Underlying.Span, fmt.Sprintf("enum underlying type must be an integer type, got %s", underlying.String()))
+	if underlying.Kind != Invalid && underlying.Kind != String && !underlying.IsInteger() {
+		c.report(declaration.Underlying.Span, fmt.Sprintf("enum underlying type must be an integer type or string, got %s", underlying.String()))
 	}
 	if len(declaration.Members) == 0 {
 		c.report(declaration.Span, "enum must declare at least one member")
@@ -407,6 +410,21 @@ func (c *Checker) checkEnum(declaration *ast.EnumDecl) {
 	previous := big.NewInt(-1)
 	for index := range declaration.Members {
 		member := &declaration.Members[index]
+		if underlying.Kind == String {
+			if member.Value == nil {
+				c.report(member.Span, "string enum members require explicit constant values")
+				continue
+			}
+			actual := c.checkExpressionExpectedSlot(&member.Value, typeInfo)
+			c.requireAssignable(typeInfo, actual, member.Value.GetSpan())
+			value, known := c.resolvedStringConstantValue(member.Value, map[source.Span]bool{})
+			if !known || !utf8.ValidString(value) {
+				c.report(member.Span, "string enum initializer must be a UTF-8 string constant")
+				continue
+			}
+			member.ResolvedValue = strconv.Quote(value)
+			continue
+		}
 		value := new(big.Int)
 		if member.Value == nil {
 			value.Add(previous, big.NewInt(1))

@@ -106,7 +106,7 @@ Empty collections, `nil`, and `null` need an expected or explicit type when no e
 - Go named types preserve package identity and Go assignability.
 - `alias Name = T` is transparent.
 - `type Name = distinct T` is nominal and requires an explicit conversion except for compatible untyped constants.
-- Distinct enum types are not interchangeable with their underlying runtime integer.
+- Scalar enum types require explicit conversion from a runtime integer or string.
 - Generic instantiations with different arguments are different types.
 
 Go values use `go/types` assignability, addressability, method-set, and constraint rules where possible.
@@ -333,7 +333,7 @@ Slices support two-index and full three-index slicing. The result aliases the or
 - `struct Name` creates a nominal Go-style value type.
 - `class Name` creates a pointer-backed reference type.
 - `interface Name` creates an explicitly implemented interface contract.
-- `enum Name` creates a nominal integer type and typed constants.
+- `enum Name` supports integer and string constants or [variants with typed payloads](../book/types-and-values#data-enums).
 - Enum values have [value and pointer receiver methods](../book/types-and-values#enum-methods)
   declared at the top level of the enum's module.
 - `type Name = distinct T` creates a Go-compatible defined type.

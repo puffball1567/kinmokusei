@@ -38,7 +38,7 @@ Expected output:
 Hello from Kinmokusei
 ```
 
-`run` generates a project-local Go module, invokes the selected Go toolchain, and executes the program. A locked cross-target project is rejected before execution; use `build` for cross-compilation.
+`run` generates a project-local Go module, invokes the selected Go toolchain, and executes the program. [Wasm commands](../reference/cli#running-webassembly) can also run under Node.js (since v0.4.18). Use `build` for other cross targets.
 
 ## 4. Build an executable
 

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Kinmokusei browser frames</title>
+<h1>Browser frames</h1>
+<ol id="frames"></ol>
+<script src="./wasm_exec.js"></script>
+<script type="module">
+import { copyFromGuest } from "./memory.mjs"
+
+// Simulate a second module with a 64-byte C string and two 8-byte points.
+const target = new WebAssembly.Memory({ initial: 1 })
+const decoder = new TextDecoder("utf-8", { fatal: true })
+const go = new Go()
+go.importObject.screen = {
+  draw(ptr, length, points, timestamp) {
+    const memory = instance.exports.mem
+    const text = new Uint8Array(target.buffer, 0, 64)
+    copyFromGuest(memory, ptr, length, text, { cString: true })
+    copyFromGuest(memory, points, 16, new Uint8Array(target.buffer, 64, 16))
+    const label = decoder.decode(text.subarray(0, length))
+    const data = new DataView(target.buffer, 64, 16)
+    const coords = [0, 4, 8, 12].map(i => data.getFloat32(i, true))
+    const row = document.createElement("li")
+    row.textContent = label + " at " + timestamp.toFixed(1) + " ms — " + coords.join(", ")
+    document.querySelector("#frames").append(row)
+  }
+}
+const { instance } = await WebAssembly.instantiateStreaming(fetch("./app.wasm"), go.importObject)
+await go.run(instance)
+</script>
+</html>

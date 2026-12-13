@@ -62,7 +62,7 @@ struct Visit {
 }
 ```
 
-An enum is a distinct integer type. A `struct` is a nominal Go-style value: assignment, argument passing, and return copy the outer value. A `class`, by contrast, is a reference with identity. Structural object types are convenient anonymous data shapes with deterministic JSON tags.
+The enum here has a distinct integer type. [Enums](../book/types-and-values#enums) can also use strings or carry typed data. A `struct` is a nominal Go-style value: assignment, argument passing, and return copy the outer value. A `class`, by contrast, is a reference with identity. Structural object types are convenient anonymous data shapes with deterministic JSON tags.
 
 Choose the form based on value versus reference behavior, not only syntax. [Types and data](../guide/types-and-data) gives the full matrix.
 

@@ -703,7 +703,7 @@ diagnostics instead of approximate Go.
 
 ### Native integer enums
 
-An enum is a distinct integer type with members selected through its type
+An integer enum is a distinct integer type with members selected through its type
 namespace:
 
 ```ts
@@ -765,6 +765,27 @@ Generated Go uses a named integer type and typed constants. For example,
 package readable and lets ordinary Go consumers use the enum without the
 Kinmokusei compiler. `enum` is contextual, so it remains usable as an ordinary
 identifier outside declaration position.
+
+### String and data enums
+
+`enum Status: string { Ready = "ready", Done = "done" }` produces a named Go
+string type and typed constants. A first string literal infers the base.
+Every member needs an explicit UTF-8 string constant. Exhaustiveness uses
+distinct values, including the empty string.
+
+A parameterized variant or generic declaration selects the data form,
+for example `enum Option<T> { None, Some(value: T) }`. Constructors such as
+`Option.Some(1)` and `Option.None<int>()` return nominal Go value structs
+with a private tag and separate payload fields. A first fieldless variant
+represents zero. Otherwise zero is reserved and source zero initialization
+is rejected. Generic constructors support the same inference and constraints
+as generic functions. A non-generic unit variant declared without parentheses
+uses a bare selector such as `Message.Quit`.
+
+`case Option.Some(value)` matches the tag before reading the payload.
+Payloads accept nested patterns and positional bindings. Only unguarded arms
+count toward exhaustiveness. Scalar base types and explicit member values
+are invalid on data enums.
 
 ### Structural object types
 

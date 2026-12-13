@@ -53,9 +53,9 @@ type Program struct {
 // NativeTypeMethodSet keeps callable expressions separate from constants in
 // the same source namespace. Pointer receivers have no enum constants.
 type NativeTypeMethodSet struct {
-	IncludeClassStatics bool
-	Methods             []ObjectTypeField
-	Constants           []ObjectTypeField
+	IncludeSourceStatics bool
+	Methods              []ObjectTypeField
+	Constants            []ObjectTypeField
 }
 
 type ImportDecl struct {
@@ -217,11 +217,13 @@ const (
 	Public
 )
 
-type WasmImport struct {
-	Module string
+type WasmDirective struct {
+	Module string // Required for imports and empty for exports.
 	Name   string
 	Span   source.Span
 }
+
+func (d *WasmDirective) IsImport() bool { return d != nil && d.Module != "" }
 
 type FunctionDecl struct {
 	Name           string
@@ -230,7 +232,7 @@ type FunctionDecl struct {
 	Parameters     []Parameter
 	ReturnType     TypeRef
 	Body           *BlockStmt
-	WasmImport     *WasmImport
+	Wasm           *WasmDirective
 	CABIExport     bool
 	CABISymbol     string
 	CABIExportSpan source.Span
@@ -359,6 +361,9 @@ func (d *ClassDecl) GetSpan() source.Span { return d.Span }
 // StructDecl is a nominal Go-style value type. Unlike ClassDecl it has no
 // implicit reference identity or constructor allocation.
 type StructDecl struct {
+	// A data enum uses the same nominal value storage as a struct. Fields
+	// hold the tag followed by the payload slots in declaration order.
+	Variants        []EnumVariant
 	PromotedMembers []PromotedStructMember // Checked member completion metadata.
 	Name            string
 	NameSpan        source.Span
@@ -393,7 +398,7 @@ type TypeDecl struct {
 func (*TypeDecl) declaration()           {}
 func (d *TypeDecl) GetSpan() source.Span { return d.Span }
 
-// EnumDecl is a nominal integer type whose members are referenced through the
+// EnumDecl is a nominal integer or string type whose members are referenced through the
 // source-level Type.Member namespace and lowered to ordinary typed Go constants.
 type EnumDecl struct {
 	Name       string
@@ -403,11 +408,41 @@ type EnumDecl struct {
 	Span       source.Span
 }
 
+type EnumVariant struct {
+	Name       string
+	NameSpan   source.Span
+	Span       source.Span
+	FirstField int
+	Parameters []Parameter
+	Callable   bool
+}
+
+// Reserve zero for an invalid tag when the first variant requires data.
+func (d *StructDecl) VariantTag(index int) int {
+	if len(d.Variants[0].Parameters) > 0 {
+		return index + 1
+	}
+	return index
+}
+
+// VariantParameters restores the linked field types for a constructor signature.
+func (d *StructDecl) VariantParameters(v EnumVariant) []Parameter {
+	params := append([]Parameter(nil), v.Parameters...)
+	for i := range params {
+		params[i].Type = d.Fields[v.FirstField+i].Type
+	}
+	return params
+}
+
+func (m EnumMember) IsString() bool {
+	return len(m.ResolvedValue) > 0 && m.ResolvedValue[0] == '"'
+}
+
 type EnumMember struct {
 	Name          string
 	NameSpan      source.Span
 	Value         Expression
-	ResolvedValue string
+	ResolvedValue string // Canonical decimal integer or quoted string literal.
 	Span          source.Span
 }
 
@@ -1159,6 +1194,7 @@ func (*GoCompositeLiteralExpr) expression()            {}
 func (e *GoCompositeLiteralExpr) GetSpan() source.Span { return e.Span }
 
 type MemberExpr struct {
+	UnitVariant            bool
 	EmbeddedPath           []string // Go field selectors to the declaring struct.
 	BoundMethod            bool     // A resolved method value is always a non-nil callable.
 	NonNullRead            *TypeRef // Validate a source reference when this value is read.

@@ -760,9 +760,12 @@ func (s *Server) symbolOccurrencesWithText(program *ast.Program, textByPath map[
 				declare(parameter.NameSpan)
 			}
 			walkTypeParameters(declaration.TypeParameters)
+			for _, v := range declaration.Variants {
+				declare(v.NameSpan)
+			}
 			for index := range declaration.Fields {
 				field := &declaration.Fields[index]
-				if !field.Embedded {
+				if len(declaration.Variants) == 0 && !field.Embedded {
 					declare(field.NameSpan)
 				}
 				walkType(&field.Type)

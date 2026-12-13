@@ -19,7 +19,8 @@ Each source file has its own scope. Only local declarations and explicitly impor
 
 `kinmokusei/*` is reserved for compiler-managed standard modules.
 The compiler embeds `kinmokusei/console`, `kinmokusei/http`, and
-`kinmokusei/input`. Use the exact import path from the
+`kinmokusei/input`. v0.4.18 adds `kinmokusei/wasm`
+and `kinmokusei/browser`. Use the exact import path from the
 [standard-module reference](../reference/standard-library).
 
 ## Project layout
@@ -99,7 +100,7 @@ dependency. See the [complete offline two-project example](./external-packages#c
 
 ## Targets
 
-The lock records the resolved GOOS, GOARCH, CGO mode, tags, and Go version. Omitted target values resolve from the compiler host, not ambient overrides. Cross-build is supported; `run` rejects a non-host target before execution.
+The lock records the resolved GOOS, GOARCH, CGO mode, tags, and Go version. Omitted target values resolve from the compiler host, not ambient overrides. Cross-build is supported. In addition to native execution, `run` supports [Wasm commands](../reference/cli#running-webassembly) (since v0.4.18).
 
 Inspect the effective target:
 

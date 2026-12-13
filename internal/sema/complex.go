@@ -107,6 +107,9 @@ func (c *Checker) scalarConstant(expr ast.Expression) (gotypes.TypeAndValue, boo
 					if native := c.nativeTypes[id.Name]; native != nil {
 						typeInfo := c.resolveNativeType(native)
 						if goType, ok := goTypeOf(typeInfo); ok {
+							if value.IsString() {
+								return gotypes.TypeAndValue{Type: goType, Value: constant.MakeFromLiteral(value.ResolvedValue, gotoken.STRING, 0)}, true
+							}
 							if parsed, ok := new(big.Int).SetString(value.ResolvedValue, 10); ok {
 								return gotypes.TypeAndValue{Type: goType, Value: constant.Make(parsed)}, true
 							}

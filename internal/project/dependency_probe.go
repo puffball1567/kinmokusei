@@ -15,12 +15,8 @@ import (
 	"github.com/puffball1567/kinmokusei/stdlib"
 )
 
-func writeDependencyProbe(root, directory string, graphs ...*PackageGraph) error {
+func writeDependencyProbe(root, directory string, target BuildTarget, graph *PackageGraph) error {
 	imports := map[string]bool{}
-	var graph *PackageGraph
-	if len(graphs) != 0 {
-		graph = graphs[0]
-	}
 	// Preserve the application's existing all-source discovery. Dependencies
 	// nested inside it still use their public source boundary, not this walk.
 	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
@@ -41,7 +37,7 @@ func writeDependencyProbe(root, directory string, graphs ...*PackageGraph) error
 			return err
 		}
 		// Local source may be unfinished while adding dependencies.
-		tokens, _ := lexer.Lex(path, string(contents))
+		tokens, _ := lexer.LexForTarget(path, string(contents), target.MatchesTag)
 		program, _ := parser.Parse(tokens)
 		for _, imported := range program.Imports {
 			if imported.Go {
@@ -54,7 +50,7 @@ func writeDependencyProbe(root, directory string, graphs ...*PackageGraph) error
 		return err
 	}
 	if graph != nil {
-		if err := graph.collectPackageGoImports(imports); err != nil {
+		if err := graph.collectPackageGoImports(imports, target); err != nil {
 			return err
 		}
 	}
@@ -73,7 +69,7 @@ func writeDependencyProbe(root, directory string, graphs ...*PackageGraph) error
 // A source package's entry and every public submodule are supported APIs, even
 // if the current consumer imports only one. Follow their source dependencies;
 // unrelated examples, tests and nested projects are not part of the API.
-func (g *PackageGraph) collectPackageGoImports(imports map[string]bool) error {
+func (g *PackageGraph) collectPackageGoImports(imports map[string]bool, target BuildTarget) error {
 	states := map[string]int{}
 	var visit func(string, *stdlib.Source) error
 	visit = func(file string, embedded *stdlib.Source) error {
@@ -97,7 +93,7 @@ func (g *PackageGraph) collectPackageGoImports(imports map[string]bool) error {
 			}
 			contents = string(data)
 		}
-		tokens, diagnostics := lexer.Lex(file, contents)
+		tokens, diagnostics := lexer.LexForTarget(file, contents, target.MatchesTag)
 		program, parseDiagnostics := parser.Parse(tokens)
 		diagnostics = append(diagnostics, parseDiagnostics...)
 		if len(diagnostics) != 0 {

@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -75,6 +76,11 @@ func validateBuildTags(tags []string) error {
 		}
 	}
 	return nil
+}
+
+// MatchesTag tests the exact target and user tags used for .km source selection.
+func (target BuildTarget) MatchesTag(tag string) bool {
+	return tag == target.GOOS || tag == target.GOARCH || tag == "cgo" && target.CGOEnabled || slices.Contains(target.Tags, tag)
 }
 
 func ResolveTarget(config TargetConfig) (BuildTarget, error) {

@@ -62,12 +62,133 @@ const { instance } = await WebAssembly.instantiateStreaming(
 await go.run(instance)
 ```
 
-Parameters and the single optional result use the numeric types supported
-across Go versions starting with Go 1.23. Use `int32`, `uint32`, `int64`,
+Go 1.23 supports numeric parameters and one optional numeric result.
+Use `int32`, `uint32`, `int64`,
 `uint64`, `float32` or `float64`. Use `void` for a function with no result.
 JavaScript represents Wasm 64-bit integers as `BigInt`. Imports require
 fixed signatures without type parameters, receivers or rest parameters.
 The `gojs` module is reserved for the Go runtime.
+
+### Calling Kinmokusei from the host
+
+**Since v0.4.18.** Set `go-version = "1.24"` or later under `[project]` and
+refresh the lock with `keika deps lock`. Use a matching or newer Go toolchain.
+The numeric imports above continue to work with Go 1.23.
+
+Place `//go:wasmexport` immediately above a top-level function with a body.
+The directive names the function in `instance.exports`. The separate
+Kinmokusei `export` keyword controls visibility to other `.km` files.
+
+```ts
+//go:wasmexport canvasWidth
+function width(scale: int32): int32 { return 320 * scale }
+
+//go:wasmimport host show
+function show(label: string, value: int32): void
+
+function main(): void { show("金木犀", width(1)) }
+```
+
+For `js/wasm`, the host can call back while the Go runtime is running.
+This example logs `金木犀 320 640`. Load the matching `wasm_exec.js` first.
+
+```js
+const go = new Go()
+const decoder = new TextDecoder()
+go.importObject.host = {
+  show(ptr, len, value) {
+    const bytes = new Uint8Array(instance.exports.mem.buffer, ptr >>> 0, len >>> 0)
+    const label = decoder.decode(bytes)
+    console.log(label, value, instance.exports.canvasWidth(2))
+  }
+}
+const { instance } = await WebAssembly.instantiateStreaming(
+  fetch("app.wasm"), go.importObject
+)
+await go.run(instance)
+```
+
+| Type | Import parameter | Export parameter | Single result | Wasm representation |
+| --- | --- | --- | --- | --- |
+| Numeric types listed above | Yes | Yes | Yes | `i32`, `i64`, `f32` or `f64` |
+| `boolean` | Yes | Yes | Yes | `i32` with value 0 or 1 |
+| `string`, `bstring` | Yes | No | No | Two `i32` values for byte offset and byte length |
+| Pointer to supported guest storage | Yes | No | No | `i32` byte offset in guest memory |
+
+Read string arguments synchronously from the module's current memory.
+Decode `string` as UTF-8 and treat `bstring` as arbitrary bytes. Copy bytes
+before retaining them, calling back into the module, or passing them to a
+second Wasm module with its own memory. The memory export is `mem` on
+`js/wasm` and `memory` on `wasip1/wasm`.
+
+Exports require fixed signatures and unique host names across linked files.
+Keika reserves `run`, `resume`, `getsp` and `mem` on JS, and `_start`,
+`_initialize` and `memory` on WASI. Call exports only after runtime startup
+and before the program exits.
+
+### Sharing buffers and structures
+
+**Since v0.4.18.** With Go 1.24 or later, a synchronous import can read or
+write memory owned by the caller. For example, the host can fill an array
+of two points in one call.
+
+```ts
+import go structs from "structs"
+
+struct Point {
+  structs.HostLayout
+  public x: float32
+  public y: float32
+}
+
+//go:wasmimport canvas points
+function fillPoints(out: *[2]Point): void
+
+function firstX(): float32 {
+  const points = new<[2]Point>()
+  fillPoints(points)
+  return points[0].x
+}
+```
+
+The host receives one byte offset. In this example, write four little-endian
+`float32` values in order (`x0`, `y0`, `x1`, `y1`). A pointer can address
+fixed-width integers, floats, booleans, fixed arrays of permitted elements
+or structs whose fields all meet these rules. Each nonempty struct must
+include Go's `structs.HostLayout`. Slices, strings and further pointers
+inside the shared data are rejected.
+
+Use a trusted host that honors the buffer bounds. Finish all accesses
+before returning or calling back into Go. Never store the offset for a
+later frame. For incoming bytes or text, use the
+[checked host readers](./standard-library#reading-wasm-host-data).
+
+### Copying to a second Wasm memory
+
+A byte offset only identifies data in its own memory. In a synchronous
+browser import, copy a string into a destination buffer owned by the
+receiving module. This example assumes a wasm32 C API that reads a
+NUL-terminated UTF-8 string during the call.
+
+```js
+function copyLabel(ptr, length, destination) {
+  if (length < 0 || length + 1 > destination.byteLength) throw new RangeError()
+  const bytes = new Uint8Array(instance.exports.mem.buffer, ptr >>> 0, length)
+  if (bytes.includes(0)) throw new TypeError("Embedded NUL")
+  destination.set(bytes)
+  destination[length] = 0
+}
+```
+
+Pass a bounded `Uint8Array` over the library allocation. Refresh views after
+memory growth. For a `*[2]Point` argument from the example above, copy exactly
+16 bytes with no terminator if both layouts agree. For variable lengths,
+pass the count alongside a pointer to the first element and handle empty
+input before taking its address.
+
+See the [browser example](https://github.com/puffball1567/kinmokusei/tree/v0.4.18/examples/wasm-browser)
+for a runnable host, Emscripten allocation notes, and
+[frame waits](./standard-library#waiting-for-a-browser-frame).
 
 ## Type shapes
 

@@ -60,6 +60,11 @@ func (c *Checker) checkMemberAccess(expr *ast.MemberExpr, write bool) Type {
 				break
 			}
 		}
+		if !shadowed && c.isTopLevelAllowed(identifier.Span, identifier.Name) {
+			if structure, index := c.enumVariant(identifier.Name, expr.Name); structure != nil {
+				return c.variantConstructor(identifier, expr, structure, index)
+			}
+		}
 		if enumeration := c.enums[identifier.Name]; !shadowed && enumeration != nil && c.isTopLevelAllowed(identifier.Span, identifier.Name) {
 			member := enumeration.members[expr.Name]
 			if member == nil {

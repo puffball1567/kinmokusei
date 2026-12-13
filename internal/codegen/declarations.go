@@ -24,18 +24,23 @@ func generateDeclaration(decl kinmokuseiAST.Declaration) ([]goast.Decl, error) {
 			fnType.TypeParams = &goast.FieldList{List: typeParameters}
 		}
 		fnType.Results = functionResults(decl.ReturnType)
-		if imp := decl.WasmImport; imp != nil {
-			directive := &goast.Comment{Text: "//go:wasmimport " + imp.Module + " " + imp.Name}
-			return []goast.Decl{&goast.FuncDecl{
-				Doc:  &goast.CommentGroup{List: []*goast.Comment{directive}},
-				Name: goast.NewIdent(goName(decl.Name)), Type: fnType,
-			}}, nil
+		fn := &goast.FuncDecl{Name: goast.NewIdent(goName(decl.Name)), Type: fnType}
+		if wasm := decl.Wasm; wasm != nil {
+			text := "//go:wasmexport " + wasm.Name
+			if wasm.IsImport() {
+				text = "//go:wasmimport " + wasm.Module + " " + wasm.Name
+			}
+			fn.Doc = &goast.CommentGroup{List: []*goast.Comment{{Text: text}}}
+			if wasm.IsImport() {
+				return []goast.Decl{fn}, nil
+			}
 		}
 		body, err := generateCallableBlock(decl.Body, decl.Parameters, decl.ReturnType)
 		if err != nil {
 			return nil, err
 		}
-		return nativeGenericDeclarations(&goast.FuncDecl{Name: goast.NewIdent(goName(decl.Name)), Type: fnType, Body: body}, decl.TypeParameters, decl.InferredCallbacks...), nil
+		fn.Body = body
+		return nativeGenericDeclarations(fn, decl.TypeParameters, decl.InferredCallbacks...), nil
 	case *kinmokuseiAST.MethodDecl:
 		generated, err := generateNativeStructMethod(decl, decl.ReceiverName, goType(decl.ReceiverType))
 		if err != nil {
@@ -93,6 +98,9 @@ func generateDeclaration(decl kinmokuseiAST.Declaration) ([]goast.Decl, error) {
 			typeSpec.TypeParams = &goast.FieldList{List: typeFields}
 		}
 		declarations := []goast.Decl{&goast.GenDecl{Tok: token.TYPE, Specs: []goast.Spec{typeSpec}}}
+		for index := range decl.Variants {
+			declarations = append(declarations, generateVariantConstructor(decl, index)...)
+		}
 		receiverArguments := make([]goast.Expr, len(decl.TypeParameters))
 		for index, parameter := range decl.TypeParameters {
 			receiverArguments[index] = goast.NewIdent(parameter.Name)
@@ -146,10 +154,16 @@ func generateDeclaration(decl kinmokuseiAST.Declaration) ([]goast.Decl, error) {
 		}}}
 		constants := make([]goast.Spec, 0, len(decl.Members))
 		for _, member := range decl.Members {
+			var value goast.Expr
+			if member.IsString() {
+				value = &goast.BasicLit{Kind: token.STRING, Value: member.ResolvedValue}
+			} else {
+				value = goIntegerConstant(member.ResolvedValue)
+			}
 			constants = append(constants, &goast.ValueSpec{
 				Names:  []*goast.Ident{goast.NewIdent(enumMemberGoName(decl.Name, member.Name))},
 				Type:   goast.NewIdent(decl.Name),
-				Values: []goast.Expr{goIntegerConstant(member.ResolvedValue)},
+				Values: []goast.Expr{value},
 			})
 		}
 		return []goast.Decl{typeDeclaration, &goast.GenDecl{Tok: token.CONST, Specs: constants}}, nil

@@ -54,7 +54,9 @@ Calls, indexing, selectors, operators, and unfinished expressions/types can cont
 | Decorated class/member | `@Register class Name { ... }`, `@Route("/users") public function list(): T { ... }` |
 | Struct | `struct Name { public field: T; ... }` |
 | Interface | `interface Name { function method(): T; }` |
-| Enum | `enum Name: int32 { First, Second = 4 }` |
+| Integer enum | `enum Name: int32 { First, Second = 4 }` |
+| String enum | `enum Status: string { Ready = "ready" }` |
+| Data enum | `enum Option<T> { None, Some(value: T) }` |
 | Transparent alias | `alias Name = T;` |
 | Defined type | `type Name = distinct T;` |
 | Type-set constraint | `constraint Number = ~int \| ~float64;` |
@@ -166,7 +168,15 @@ native struct, including a concrete generic struct; it does not inherit that
 struct's methods. Distinct definitions over native classes and interfaces remain
 unsupported. Generic named types require explicit complete instantiation.
 
-Enum initializers are integer constant expressions. Implicit members start at zero or increment the previous value; range is checked against the declared integer underlying type.
+Integer enum initializers are integer constant expressions. Implicit members start at zero or increment the previous value; range is checked against the declared integer underlying type.
+
+String enums require explicit string constants for every member. A string
+literal on the first member allows omission of `: string`.
+
+An enum with type parameters or a parenthesized variant is a
+[data enum](../book/types-and-values#data-enums). It has no scalar base or
+member initializers. Call `Option.Some(1)` or `Option.None<int>()` and
+match with `case Option.Some(n)` or `case Option.None`.
 
 Declare an [enum method](../book/types-and-values#enum-methods) at the top
 level in the enum's module with `this: EnumName` or `this: *EnumName` as its

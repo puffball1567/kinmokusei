@@ -1,15 +1,71 @@
 ---
 title: Standard modules
-description: Public API reference for compiler-managed Kinmokusei console, HTTP, and checked input modules.
+description: Public API reference for compiler-managed Kinmokusei console, HTTP, Wasm and checked input modules.
 ---
 
 # Standard modules
 
 `kinmokusei/*` is reserved for compiler-managed source modules. The implemented
 modules are the exact paths `kinmokusei/console`, `kinmokusei/http` (since
-v0.2.0), and `kinmokusei/input` (since v0.4.10). Unknown,
+v0.2.0), `kinmokusei/input` (since v0.4.10), `kinmokusei/wasm` and `kinmokusei/browser` (since v0.4.18). Unknown,
 differently cased, traversal-like, or otherwise noncanonical reserved paths are
 rejected.
+
+## Waiting for a browser frame
+
+**Since v0.4.18.** On `js/wasm`, `nextFrame(): float64` waits for one
+`requestAnimationFrame` callback. It returns the browser timestamp in
+milliseconds. Each call registers a fresh callback and releases it after use.
+
+```ts
+import { nextFrame } from "kinmokusei/browser"
+import { console } from "kinmokusei/console"
+
+function main(): void {
+  for (let i = 0; i < 3; i++) {
+    const time = nextFrame()
+    console.log(time)
+  }
+}
+```
+
+Call this from the application's main loop or a separate goroutine.
+The waiting goroutine yields so the browser can deliver the frame. A
+synchronous JavaScript-to-Go callback must return before the next frame can
+run. Calling `nextFrame()` directly inside that callback can deadlock.
+Background tabs may pause delivery. A host such as Node.js must supply
+`requestAnimationFrame` itself. Use [target branches](./project-files#target-branches-in-source)
+to isolate the browser import.
+
+## Reading Wasm host data
+
+**Since v0.4.18.** The `kinmokusei/wasm` helpers accept a nonempty `byte[]`
+and a synchronous callback of type `(dst: *byte, capacity: uint32) => uint32`.
+With a Go 1.24+ Wasm target, the callback can be a host import.
+
+```ts
+import { readHostText } from "kinmokusei/wasm"
+
+//go:wasmimport clipboard read
+function readClipboard(dst: *byte, capacity: uint32): uint32
+
+function paste(): Result<string> {
+  return readHostText(makeSlice[byte](4096), readClipboard)
+}
+```
+
+The host writes at most `capacity` bytes and returns the number written.
+Both helpers reject an empty or oversized buffer before calling the host
+and return an error if the reported count exceeds the supplied length.
+The host may return zero for empty data.
+
+- `readHostBytes` returns a `Result<bstring>` snapshot of the used bytes,
+  including any NUL or non-UTF-8 bytes.
+- `readHostText` returns `Result<string>` and rejects malformed UTF-8.
+
+These checks validate the returned count and data. The host still has
+direct access to guest memory and must respect the
+[memory contract](./go-interop#sharing-buffers-and-structures).
 
 ## `kinmokusei/console` API
 

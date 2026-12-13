@@ -3,6 +3,7 @@ package sema
 import (
 	"fmt"
 	"go/constant"
+	"strconv"
 	"strings"
 
 	"github.com/puffball1567/kinmokusei/internal/ast"
@@ -151,7 +152,7 @@ func (c matchCoverage) exhaustive() bool {
 func (c *matchCoverage) add(pattern *ast.MatchPattern, value Type, total bool) {
 	c.total = c.total || total
 	switch pattern.Kind {
-	case ast.MatchRecord:
+	case ast.MatchRecord, ast.MatchVariant:
 		c.products = append(c.products, pattern)
 	case ast.MatchSequence:
 		if pattern.FixedLength {
@@ -194,6 +195,24 @@ func (c *Checker) checkMatchExhaustiveness(expr *ast.MatchExpr, value Type, prod
 			expr.EnumExhaustive = usesEnums
 			return true
 		}
+		if s := c.structs[value.Name]; value.Kind == Struct && s != nil && s.declaration != nil && len(s.declaration.Variants) > 0 {
+			covered := make([]bool, len(s.declaration.Variants))
+			for _, pattern := range products {
+				if pattern.Kind == ast.MatchVariant && pattern.TagField != "" {
+					covered[pattern.VariantIndex] = true
+				}
+			}
+			var missing []string
+			for i, v := range s.declaration.Variants {
+				if !covered[i] {
+					missing = append(missing, v.Name)
+				}
+			}
+			if len(missing) != 0 {
+				c.report(expr.Span, "non-exhaustive match; missing enum variants: "+strings.Join(missing, ", ")+"; add an unguarded arm or a default")
+				return false
+			}
+		}
 		c.report(expr.Span, "non-exhaustive match; add a default arm or cover every possible value")
 		return false
 	}
@@ -224,6 +243,9 @@ func (c *Checker) checkMatchExhaustiveness(expr *ast.MatchExpr, value Type, prod
 
 func (c *Checker) matchEnumConstant(expr ast.Expression) (string, bool) {
 	if info, known := c.scalarConstant(expr); known {
+		if info.Value.Kind() == constant.String {
+			return strconv.Quote(constant.StringVal(info.Value)), true
+		}
 		if integer := constant.ToInt(info.Value); integer.Kind() == constant.Int {
 			return integer.ExactString(), true
 		}
@@ -254,7 +276,10 @@ func (c *Checker) checkMatchPattern(p *ast.MatchPattern, value Type, extracted b
 		}
 		c.declareMatchBinding(&p.Binding, value, extracted || nonNull)
 		return !nonNull
-	case ast.MatchLiteral:
+	case ast.MatchLiteral, ast.MatchVariant:
+		if c.checkVariantPattern(p, value) {
+			return false
+		}
 		c.checkMatchLiteral(p.Literal, value)
 	case ast.MatchRecord:
 		return c.checkMatchRecord(p, value)

@@ -21,11 +21,60 @@ keika <command> [options] [arguments]
 | --- | --- |
 | `keika version` | Print command name and embedded version |
 | `keika check [--json] [sources...]` | Lex, parse, resolve, and type-check without generation |
-| `keika run [sources...]` | Generate a main module and run it with the selected Go toolchain |
-| `keika build [-o path] [sources...]` | Generate and build a native executable; default output is `keika.out` |
+| `keika run [-exec runner] [-exec-arg arg] [sources...]` | Build and run a native or Wasm command |
+| `keika build [-buildmode=c-shared] [-o path] [sources...]` | Build an executable or Wasm module. Default output is `keika.out` |
 | `keika emit-go [-o file] [-package name] [sources...]` | Emit deterministic formatted Go; defaults to stdout and package `main` |
 
-`run` rejects a locked non-host target before execution. Its positional arguments are all source inputs; it does not forward program arguments. Use `build`, then invoke the resulting executable directly, for programs that read `os.Args`. `build` uses the locked target and supports cross-building. Core compilation commands never resolve or update dependencies implicitly.
+`run` accepts the native target and the two Wasm targets below. Positional
+arguments are source inputs. To pass program arguments, use `build` and
+invoke the output directly. Core compilation commands consume the locked
+target and dependencies without updating them.
+
+## Running WebAssembly
+
+**Since v0.4.18.** Set the [project target](./project-files#target) to
+`js/wasm` or `wasip1/wasm`, lock it with `keika deps lock`, and run
+`keika run`. Both default runners require Node.js (Node 22+ recommended).
+The JS runner loads the selected Go toolchain's `wasm_exec_node.js`. The
+WASI runner uses Preview 1 without preopening host directories. Neither
+default runner forwards the full shell environment to the guest.
+
+For a different runtime or custom imports, pass a runner executable with
+`-exec`. Each `-exec-arg` adds one literal argument. Keika launches the
+runner from your working directory, appends the temporary module path as
+the last argument, and returns the runner's exit status.
+
+```sh
+keika run -exec wasmtime main.km
+keika run -exec node -exec-arg ./host.cjs main.km
+```
+
+The first command runs a WASI command. The second requires a host script
+that loads the file at `process.argv[2]` and supplies its imports. Browser
+APIs such as the DOM require a browser host.
+
+## Building a WASI reactor
+
+**Since v0.4.18.** With `go-version = "1.24"` or newer and a locked
+`wasip1/wasm` target, use a reactor to call exports repeatedly on one
+module instance.
+
+```ts
+let total: int32 = 0
+//go:wasmexport add
+function addValue(x: int32): int32 { total += x; return total }
+function main(): void {}
+```
+
+```sh
+keika build -buildmode=c-shared -o counter.wasm main.km
+```
+
+Keep the Go entry point `main` in the source. The reactor host calls
+`_initialize` once, then calls exports such as `add` as often as needed.
+The reactor skips `main` and has no `_start` export. In Node.js use
+`wasi.initialize(instance)` for the initialization step. Ship the accompanying
+`counter.wasm-licenses/` directory with the module.
 
 ## Compiler updates
 

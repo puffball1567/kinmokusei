@@ -67,6 +67,7 @@ intentionally breaking; existing users should follow the
 - Reference-type classes, including generic classes with explicit instantiation and constrained parameters, constructors, `this`, `new`, public/private/protected visibility, instance/static methods, method-local generics with inference or explicit/partial arguments, idiomatic public Go helper APIs, and explicit single inheritance with `extends`, `virtual`, `override`, `final`, `super`, multi-level dispatch, nil/identity-preserving implicit upcasts, checked/forced class downcasts, and public Go hierarchy conversion APIs. Generic classes support substituted base state, constructors, inherited methods and interfaces, concrete or remapped bases, multi-level hierarchies, virtual dispatch with explicit override and construction-phase safety, and type-safe descendant-aware hierarchy conversions.
 - Nominal value-type `struct` declarations, including generic structs with constrained parameters, with complete named literals, Go-compatible assignment/argument/return copying, explicit pointer sharing, nested or external value/pointer receiver methods, method-local generics, ordinary non-generic method values, shallow reference-field copying, comparability, recursive indirection, and relative-module linking.
 - Native nominal defined types with `type Name = distinct T`, including native-struct underlyings, generic definitions such as `type NamedBox<T> = distinct Box<T>`, and finite recursive definitions through slice, map, pointer, function, or channel indirection; transparent aliases such as `alias Values<T> = T[]`; explicit Go-compatible conversions; inferred `comparable` constraints for map keys; untyped-constant assignment; collection/operator support; generic and non-generic value/pointer receiver methods; method values; JSON field preservation; and relative-module linking. Generic aliases are expanded in generated Go so the minimum Go 1.23 target is preserved.
+- String enums with typed UTF-8 constants, and generic data enums with typed constructors, nested payload patterns and exhaustive `match`.
 - Native integer enums with optional fixed-width underlying types, automatic and explicit constant values, namespaced members such as `Status.Pending`, explicit numeric conversion, switches, map keys, generics, relative-module linking, and ordinary generated-Go type/constant APIs.
 - Interfaces, explicit `implements`, interface inheritance and property contracts; abstract classes/methods/accessors for shared implementations and dependency injection.
 - Instance/static getter/setter properties with separate read/write visibility, virtual and abstract instance accessors, shared typed static fields and class constants.
@@ -86,7 +87,7 @@ intentionally breaking; existing users should follow the
 - `defer`, raw goroutine `go` statements, directional channels, send/receive, checked receive, close, range, and `select`.
 - Structured `Task<T>` values from `go` expressions, single-consumption `await`/`detach`, `Task<Result<T>>` propagation, eager call evaluation, and task-boundary panic transport.
 - Read-only existing Go module graphs, local `replace`, offline checks, strict `kinmokusei.toml`, canonical `kinmokusei.lock`, and dependency/license commands.
-- Locked GOOS, GOARCH, CGO, and build tags; target-aware checking; cross-build; and preflight rejection of cross-run.
+- Locked GOOS, GOARCH, CGO, and build tags; target-aware checking and cross-builds. v0.4.18 adds `//km:if` source selection, checked Wasm host buffers, command execution, WASI reactors and [browser frame waits](examples/wasm-browser).
 - Default-deny `unsafe` interop with explicit project policy and typed lowering for supported `unsafe` built-ins.
 - Source multiple-result signatures, forwarding and sole-call argument expansion; local destructuring, blank bindings, multiple-result reassignment and Go-compatible checked map lookups with `[value, present]`.
 - Explicit `Result<T>`/`Result<void>` returns with `ok`, `fail`, postfix `?` propagation, and explicit split bindings across both Kinmokusei results and Go `(T, error)` APIs.
@@ -96,7 +97,7 @@ intentionally breaking; existing users should follow the
 - `version`, `check` with text or machine-readable JSON diagnostics, plus `build`, `run`, `emit-go`, `emit-c-abi`, checked incoming `ffi generate`, ABI compatibility checks, transactional `install --go-module` and dependency commands, and `interop audit`.
 - Standard output and diagnostics through `console.log`, `console.warn`, `console.error`, `println`, and `print` from the embedded `kinmokusei/console` standard module.
 - An embedded source-written `kinmokusei/http` kernel with bounded context-aware fetch, a Go `ServeMux`-compatible `App`, method routes, path/query/header/context/cookie access, direct `http.Handler` use, and structured-task compatibility.
-- A 113/113 implemented Go-equivalent runtime contract registry backed by isolated handwritten-Go differential tests. New runtime features extend both the registry and its tests.
+- A 118/118 implemented Go-equivalent runtime contract registry backed by isolated handwritten-Go differential tests. New runtime features extend both the registry and its tests.
 - Explicit fixed-width scalar/enum and normalized-boolean C ABI exports with status/out parameters, panic isolation, headers, canonical manifests and fingerprints. Checked incoming C FFI supports ownership-aware scalars, strings, buffers, typed-array results, POD structs, enums, tagged unions, opaque handles and callbacks. See the [C ABI and FFI guide](website/guide/c-ffi.md) for supported combinations, lifetimes and thread policies.
 - `gofmt`-formatted Go AST output, generated-Go validation, and `.kinmokusei/gen/` modules.
 - LSP lifecycle, transactional incremental document synchronization, stale-version suppression, asynchronous semantic requests, explicit request cancellation, content-modified result suppression, UTF-16 diagnostics, hover, semantic definition/references, scope-safe rename for values, types, enums and their members, classes, native structs and their literal fields, methods, interface implementation families, and import aliases, document symbols, lexical/import/Go package and value API completion, visibility-aware Kinmokusei enum/class/struct/interface member completion, and signature help for Kinmokusei callables, constructors, compiler built-ins, Go package functions, and Go value methods.
@@ -106,6 +107,10 @@ Type inference must determine a single static type; supply annotations when it
 cannot. Nullable flow and constructor initialization are checked conservatively,
 and structured tasks require explicit consumption. A JSON API using direct
 `net/http` and `encoding/json` interop already compiles and runs.
+
+v0.4.18 adds string and generic data enums, target branches, browser frame
+waits, Wasm exports, host buffers and Wasm command execution.
+[v0.4.18 release summary](website/project/releases.md#v0418-highlights)
 
 v0.4.17 lets you declare WebAssembly host functions directly in `.km` files
 with `//go:wasmimport`. [v0.4.17 release summary](website/project/releases.md#v0417-highlights)

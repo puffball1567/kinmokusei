@@ -21,6 +21,12 @@ func (c *Checker) declareStruct(decl *ast.StructDecl) {
 		c.structs[decl.Name] = symbol
 	}
 	symbol.declaration = decl
+	if len(decl.Variants) > 0 {
+		symbol.variantIndices = make(map[string]int, len(decl.Variants))
+		for i, v := range decl.Variants {
+			symbol.variantIndices[v.Name] = i
+		}
+	}
 	c.pushTypeParameterScope(symbol.typeParamScope)
 	defer c.popTypeParameterScope()
 	for i := range decl.Fields {
@@ -36,6 +42,9 @@ func (c *Checker) declareStruct(decl *ast.StructDecl) {
 		c.rejectResultValueType(fieldType, field.Type.Span, "struct fields")
 		c.rejectTaskAPIType(fieldType, field.Type.Span, "struct fields")
 		goName := memberGoName(field.Name, field.Visibility)
+		if len(decl.Variants) > 0 {
+			goName = fmt.Sprintf("__kinmokusei%sField%d", decl.Name, i)
+		}
 		declarationSpan := field.NameSpan
 		if field.Embedded {
 			if fieldType.Kind == Invalid || !c.checkStructEmbeddingType(fieldType, field.Type.Span) {
@@ -609,6 +618,13 @@ func (c *Checker) typeContainsStructByValue(value Type, target string, visiting 
 
 func (c *Checker) checkStruct(decl *ast.StructDecl) {
 	symbol := c.structs[decl.Name]
+	if symbol != nil && symbol.declaration == decl {
+		for _, v := range decl.Variants {
+			for i := range v.Parameters {
+				c.checkParameterBoundary(&v.Parameters[i], symbol.fields[decl.Fields[v.FirstField+i].Name].typeInfo)
+			}
+		}
+	}
 	if symbol != nil {
 		c.pushTypeParameterScope(symbol.typeParamScope)
 		defer c.popTypeParameterScope()
