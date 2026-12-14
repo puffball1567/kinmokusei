@@ -221,21 +221,17 @@ func (c *Checker) checkCall(expr *ast.CallExpr) Type {
 	}
 	if callable.Generic {
 		c.recordCallSignature(expr, callable)
-	}
-	if callable.Generic && len(callable.TypeParameters) != 0 {
-		return c.checkNativeGenericCall(expr, callableName, callable)
+		if len(callable.TypeParameters) != 0 {
+			return c.checkNativeGenericCall(expr, callableName, callable)
+		}
+		return c.checkImportedGenericCall(expr, callableName, callable)
 	}
 	if len(expr.TypeArguments) != 0 {
-		if !callable.Generic {
-			c.report(expr.Callee.GetSpan(), fmt.Sprintf("%s is not a generic Go function and cannot receive explicit type arguments", callableName))
-			for _, argument := range expr.Arguments {
-				c.checkExpression(argument)
-			}
-			return Type{Kind: Invalid, Name: "<invalid>"}
+		c.report(expr.Callee.GetSpan(), fmt.Sprintf("%s is not a generic Go function and cannot receive explicit type arguments", callableName))
+		for _, argument := range expr.Arguments {
+			c.checkExpression(argument)
 		}
-		return c.checkExplicitGenericCall(expr, callableName, callable)
-	} else if callable.Generic {
-		return c.checkInferredGenericCall(expr, callableName, callable)
+		return Type{Kind: Invalid, Name: "<invalid>"}
 	}
 	// Capture metadata depends on which callback arguments keep the call's
 	// type context. Record it after the non-generic call's arguments check.
@@ -371,7 +367,7 @@ func (c *Checker) recordCallSignature(expr *ast.CallExpr, callable Type) {
 		result := *callable.Result
 		if !typeNameableForEmission(result) {
 			partial = true
-		} else if c.taskLaunchCall != expr {
+		} else if !c.isTaskLaunch(expr) {
 			c.prepareGoTypeForEmission(&result, expr.Span)
 			ref := typeRefFromType(result, expr.Span)
 			expr.CallbackResult = &ref
@@ -394,7 +390,7 @@ func (c *Checker) recordCallSignature(expr *ast.CallExpr, callable Type) {
 			expr.CaptureArgumentTypes[i] = typeRefFromType(parameter, expr.Span)
 		}
 	}
-	if c.taskLaunchCall == expr && !callable.Generic {
+	if c.isTaskLaunch(expr) && !callable.Generic && c.taskLaunch.Inferred == nil {
 		expr.CaptureArgumentTypes = make([]ast.TypeRef, len(expr.Arguments))
 		for i, argument := range expr.Arguments {
 			if index, ok := argument.(*ast.IndexExpr); ok && index.InferGoTypeArguments {

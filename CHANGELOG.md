@@ -12,8 +12,9 @@ changes source/public APIs and requires the migration described below.
 ## [Unreleased]
 
 - Infer private Go results when calling a computed function with generic
-  callbacks. Non-generic Go calls can also produce a single private value
-  through a Task. Both paths preserve the original Go type.
+  callbacks. Tasks can carry a single private Go result through `await`,
+  including calls to generic Go functions with explicit, partially
+  specified or inferred type arguments.
 - Honor the installed Go toolchain selected by `GOTOOLCHAIN` or
   `go env -w` in keika. A missing version now produces an offline error
   instead of silently using the launcher's bundled Go.

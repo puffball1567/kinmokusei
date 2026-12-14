@@ -10,19 +10,30 @@ import (
 )
 
 func inferredTaskName(shape ast.TaskCallShape) string {
+	if shape.InferCallee {
+		return fmt.Sprintf("__kinmokuseiTaskCall_%d_%t", shape.Parameters, shape.Variadic)
+	}
 	return fmt.Sprintf("__kinmokuseiTaskFor_%d_%t", shape.Parameters, shape.Variadic)
 }
 
 // Turn fn(args...) into taskFor(fn)(args...). Go infers the inaccessible
 // result from fn, and the second call retains the original parameter context
 // for untyped constants, nil, generic functions and variadic arguments.
+// If fn still needs argument context, sema has verified that taskCall(fn,
+// args...) infers the same instantiation as fn(args...).
 func generateInferredTask(expr *ast.TaskStartExpr) (goast.Expr, error) {
 	value, err := generateExpression(expr.Call)
 	if err != nil {
 		return nil, err
 	}
 	call := value.(*goast.CallExpr)
-	call.Fun = &goast.CallExpr{Fun: goast.NewIdent(inferredTaskName(*expr.Inferred)), Args: []goast.Expr{call.Fun}}
+	launcher := goast.NewIdent(inferredTaskName(*expr.Inferred))
+	if expr.Inferred.InferCallee {
+		call.Args = append([]goast.Expr{call.Fun}, call.Args...)
+		call.Fun = launcher
+	} else {
+		call.Fun = &goast.CallExpr{Fun: launcher, Args: []goast.Expr{call.Fun}}
+	}
 	return call, nil
 }
 
@@ -59,6 +70,14 @@ func __kinmokuseiAwait[R any](task *__kinmokuseiTask[R]) R {
 			}
 			params = append(params, fmt.Sprintf("a%d %s", i, typ))
 			args = append(args, arg)
+		}
+		if shape.InferCallee {
+			helpers = append(helpers, fmt.Sprintf(`
+func %s[%s any](fn func(%s) R, %[3]s) *__kinmokuseiTask[R] {
+	return __kinmokuseiStart(func() R { return fn(%[4]s) })
+}
+`, inferredTaskName(shape), strings.Join(types, ","), strings.Join(params, ","), strings.Join(args, ",")))
+			continue
 		}
 		helpers = append(helpers, fmt.Sprintf(`
 func %s[%s any](fn func(%s) R) func(%[3]s) *__kinmokuseiTask[R] {

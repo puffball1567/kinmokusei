@@ -198,11 +198,37 @@ const second = native.Read(await task)
 ```
 
 An ordinary call also supports multiple private results and variadic
-callbacks. A Task can carry one private result from a non-generic Go
-function. The callback itself can be generic. The callee, receiver and
-arguments are evaluated at launch. A panic in the worker is raised again
-at `await`. Use a wrapper for a generic callee returning a private type
-or a raw multiple-result call that you want to launch as a Task.
+callbacks. A Task can carry one private Go result. The callee, receiver
+and arguments are evaluated at launch. A panic in the worker is raised
+again at `await`. Wrap a raw multiple-result Go call before launching it.
+
+The Go function itself can be generic. Suppose `lib` exports
+`Wrap[T any](value T) receipt[T]` and `Read[T any](r receipt[T]) T`.
+You can let Go infer the type argument or supply it explicitly. For a
+function with several type parameters, you can also supply just the first
+few and let Go infer the rest.
+
+```ts
+const task = go lib.Wrap(42)
+const value = lib.Read(await task) // 42
+const other = go lib.Wrap<int>(7)
+const second = lib.Read(await other) // 7
+```
+
+If launching the Task would change inference and the required type
+argument is private, the compiler reports an error. For example, if
+`lib.HiddenPair(n)` returns two private integers of the same type, split
+them into locals so Go can infer that type when launching `lib.Add`:
+
+```ts
+const [left, right] = lib.HiddenPair(n)
+const total = go lib.Add(left, right)
+const result = await total
+```
+
+When the receiving Go function is generic, a generic callback cannot
+itself infer a private type argument from that function. Pass a callback
+with a fixed signature or expose a non-generic wrapper in the Go package.
 
 Ordinary `values[index]` remains indexing when `values` is a collection, even if
 it shadows a generic function. Constraints are checked when the function is

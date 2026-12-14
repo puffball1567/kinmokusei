@@ -1029,8 +1029,9 @@ func (e *PropagateExpr) GetSpan() source.Span { return e.Span }
 // TaskCallShape describes the callable remaining after any callback prefixes
 // have been captured. Go infers its parameter types and single result.
 type TaskCallShape struct {
-	Parameters int
-	Variadic   bool
+	Parameters  int
+	Variadic    bool
+	InferCallee bool // Pass the generic Go function and its arguments together.
 }
 
 type TaskStartExpr struct {

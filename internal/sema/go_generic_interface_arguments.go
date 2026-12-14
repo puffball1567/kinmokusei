@@ -5,7 +5,7 @@ import (
 	"slices"
 )
 
-func (c *Checker) inferImportedGoGenericCall(signature *gotypes.Signature, arguments []Type, explicit []gotypes.Type, sourceExplicit []Type, expanded bool, numeric []gotypes.TypeAndValue) (*gotypes.Signature, error) {
+func (c *Checker) inferImportedGoGenericCall(signature *gotypes.Signature, arguments []Type, explicit []gotypes.Type, sourceExplicit []Type, expanded bool, numeric []gotypes.TypeAndValue) (gotypes.Instance, error) {
 	var probe []Type
 	for i, argument := range arguments {
 		formal := goGenericInterfaceArgumentType(signature, i, explicit, expanded)
@@ -25,7 +25,7 @@ func (c *Checker) inferImportedGoGenericCall(signature *gotypes.Signature, argum
 	if err != nil {
 		adjusted, witnesses := c.goStructConstraintProbe(signature, candidates)
 		if adjusted == nil {
-			return nil, err
+			return gotypes.Instance{}, err
 		}
 		// A witness is only part of the synthetic Go call. The original
 		// arguments and the original signature are used for source checking.
@@ -33,14 +33,14 @@ func (c *Checker) inferImportedGoGenericCall(signature *gotypes.Signature, argum
 		numeric = append(make([]gotypes.TypeAndValue, len(witnesses)), numeric...)
 		instance, err = inferGoGenericCall(adjusted, probe, explicit, expanded, numeric)
 		if err != nil {
-			return nil, err
+			return gotypes.Instance{}, err
 		}
 	}
 	if err := c.checkGoStructConstraintArguments(signature, instance.TypeArgs, candidates); err != nil {
-		return nil, err
+		return gotypes.Instance{}, err
 	}
 	if !needsInstantiation {
-		return instance.Type.(*gotypes.Signature), nil
+		return instance, nil
 	}
 	argumentsGo := make([]gotypes.Type, instance.TypeArgs.Len())
 	for i := range argumentsGo {
@@ -48,9 +48,10 @@ func (c *Checker) inferImportedGoGenericCall(signature *gotypes.Signature, argum
 	}
 	instantiated, err := gotypes.Instantiate(nil, signature, argumentsGo, false)
 	if err != nil {
-		return nil, err
+		return gotypes.Instance{}, err
 	}
-	return instantiated.(*gotypes.Signature), nil
+	instance.Type = instantiated
+	return instance, nil
 }
 
 func goGenericCallParameter(signature *gotypes.Signature, index int, expanded bool) gotypes.Type {

@@ -572,10 +572,15 @@ func pluralSuffix(count int) string {
 	return "s"
 }
 
-func (c *Checker) checkExplicitGenericCall(expr *ast.CallExpr, callableName string, callable Type) Type {
+func (c *Checker) checkImportedGenericCall(expr *ast.CallExpr, callableName string, callable Type) Type {
 	signature, ok := callable.GoType.(*gotypes.Signature)
 	if !ok || signature.TypeParams() == nil || signature.TypeParams().Len() == 0 {
 		c.report(expr.Callee.GetSpan(), fmt.Sprintf("%s has invalid generic Go type information", callableName))
+		if len(expr.TypeArguments) == 0 {
+			for _, argument := range expr.Arguments {
+				c.checkExpression(argument)
+			}
+		}
 		return Type{Kind: Invalid, Name: "<invalid>"}
 	}
 	if len(expr.TypeArguments) > signature.TypeParams().Len() {
@@ -591,54 +596,31 @@ func (c *Checker) checkExplicitGenericCall(expr *ast.CallExpr, callableName stri
 	}
 	actualTypes := c.checkGoGenericCallbackArguments(expr, signature, typeArguments)
 	actualTypes, numericArguments, multiple := c.genericCallInputs(expr, actualTypes)
-	instantiatedSignature, err := c.inferImportedGoGenericCall(signature, actualTypes, typeArguments, sourceArguments, expr.Expanded, numericArguments)
+	instance, err := c.inferImportedGoGenericCall(signature, actualTypes, typeArguments, sourceArguments, expr.Expanded, numericArguments)
 	if err != nil {
-		c.report(expr.Span, fmt.Sprintf("cannot apply explicit Go type arguments to %s: %v", callableName, err))
-		return Type{Kind: Invalid, Name: "<invalid>"}
-	}
-	converted, err := kinmokuseiFunctionFromGo(instantiatedSignature)
-	if err != nil {
-		c.report(expr.Span, fmt.Sprintf("instantiated Go call to %s is not supported: %v", callableName, err))
-		return Type{Kind: Invalid, Name: "<invalid>"}
-	}
-	converted = c.restoreNativeRangeType(converted)
-	if c.containsVerifiedText(converted, nil) {
-		c.report(expr.Span, "Go generic calls cannot preserve a verified native text contract; use bstring/raw storage")
-		return Type{Kind: Invalid, Name: "<invalid>"}
-	}
-	c.recordCallSignature(expr, converted)
-	if multiple {
-		c.checkMultipleCallArguments(expr, callableName, converted, Type{Kind: MultiValue, Results: actualTypes})
-	}
-	c.checkGenericNumericArguments(expr, converted, actualTypes, multiple)
-	return *converted.Result
-}
-
-func (c *Checker) checkInferredGenericCall(expr *ast.CallExpr, callableName string, callable Type) Type {
-	signature, ok := callable.GoType.(*gotypes.Signature)
-	if !ok || signature.TypeParams() == nil || signature.TypeParams().Len() == 0 {
-		c.report(expr.Callee.GetSpan(), fmt.Sprintf("%s has invalid generic Go type information", callableName))
-		for _, argument := range expr.Arguments {
-			c.checkExpression(argument)
+		if len(typeArguments) == 0 {
+			c.report(expr.Span, fmt.Sprintf("cannot infer Go type arguments for %s: %v", callableName, err))
+		} else {
+			c.report(expr.Span, fmt.Sprintf("cannot apply explicit Go type arguments to %s: %v", callableName, err))
 		}
 		return Type{Kind: Invalid, Name: "<invalid>"}
 	}
-	actualTypes := c.checkGoGenericCallbackArguments(expr, signature, nil)
-	actualTypes, numericArguments, multiple := c.genericCallInputs(expr, actualTypes)
-	instantiated, err := c.inferImportedGoGenericCall(signature, actualTypes, nil, nil, expr.Expanded, numericArguments)
+	converted, err := kinmokuseiFunctionFromGo(instance.Type.(*gotypes.Signature))
 	if err != nil {
-		c.report(expr.Span, fmt.Sprintf("cannot infer Go type arguments for %s: %v", callableName, err))
-		return Type{Kind: Invalid, Name: "<invalid>"}
-	}
-	converted, err := kinmokuseiFunctionFromGo(instantiated)
-	if err != nil {
-		c.report(expr.Span, fmt.Sprintf("inferred Go call to %s is not supported: %v", callableName, err))
+		kind := "instantiated"
+		if len(typeArguments) == 0 {
+			kind = "inferred"
+		}
+		c.report(expr.Span, fmt.Sprintf("%s Go call to %s is not supported: %v", kind, callableName, err))
 		return Type{Kind: Invalid, Name: "<invalid>"}
 	}
 	converted = c.restoreNativeRangeType(converted)
 	if c.containsVerifiedText(converted, nil) {
 		c.report(expr.Span, "Go generic calls cannot preserve a verified native text contract; use bstring/raw storage")
 		return Type{Kind: Invalid, Name: "<invalid>"}
+	}
+	if c.isTaskLaunch(expr) && converted.Result.Kind != MultiValue && !typeNameableForEmission(*converted.Result) {
+		c.prepareGenericGoTask(expr, signature, instance, actualTypes, typeArguments, numericArguments, multiple)
 	}
 	c.recordCallSignature(expr, converted)
 	if multiple {
@@ -661,6 +643,10 @@ func (c *Checker) checkGenericNumericArguments(expr *ast.CallExpr, callable Type
 }
 
 func inferGoGenericCall(signature *gotypes.Signature, actualTypes []Type, explicitTypeArguments []gotypes.Type, expanded bool, numericArguments []gotypes.TypeAndValue) (gotypes.Instance, error) {
+	return probeGoGenericCall(signature, actualTypes, explicitTypeArguments, expanded, numericArguments, false)
+}
+
+func probeGoGenericCall(signature *gotypes.Signature, actualTypes []Type, explicitTypeArguments []gotypes.Type, expanded bool, numericArguments []gotypes.TypeAndValue, task bool) (gotypes.Instance, error) {
 	packageInfo := gotypes.NewPackage("kinmokusei.synthetic/generic", "generic")
 	functionName := "__kinmokusei_generic_function"
 	functionIdentifier := goast.NewIdent(functionName)
@@ -709,6 +695,12 @@ func inferGoGenericCall(signature *gotypes.Signature, actualTypes []Type, explic
 		} else {
 			functionExpression = &goast.IndexListExpr{X: functionIdentifier, Indices: typeExpressions}
 		}
+	}
+	if task {
+		const name = "__kinmokusei_launch"
+		packageInfo.Scope().Insert(gotypes.NewFunc(gotoken.NoPos, packageInfo, name, taskLaunchSignature(signature)))
+		arguments = append([]goast.Expr{functionExpression}, arguments...)
+		functionExpression = goast.NewIdent(name)
 	}
 	call := &goast.CallExpr{Fun: functionExpression, Args: arguments}
 	if expanded {
