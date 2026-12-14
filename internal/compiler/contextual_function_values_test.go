@@ -152,9 +152,19 @@ func TestContextualFunctionValuePrivateMethodDiagnostics(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	files := map[string]string{
-		"go.mod":           "module contextual-private.test\n\ngo 1.23\nrequire example.com/native v0.0.0\nreplace example.com/native => ./native\n",
-		"native/go.mod":    "module example.com/native\n\ngo 1.23\n",
-		"native/native.go": "package native\ntype hidden int\nfunc Accept(f func(hidden)hidden)int{return int(f(7))}\nfunc Factory()func(func(hidden)hidden)int{return Accept}\nfunc Generic[T any](v T)hidden{return 7}\nfunc Private()func(func(hidden)hidden)hidden{return func(f func(hidden)hidden)hidden{return f(1)}}\n",
+		"go.mod":        "module contextual-private.test\n\ngo 1.23\nrequire example.com/native v0.0.0\nreplace example.com/native => ./native\n",
+		"native/go.mod": "module example.com/native\n\ngo 1.23\n",
+		"native/native.go": `package native
+type hidden int
+func Accept(f func(hidden)hidden)int{return int(f(7))}
+func Factory()func(func(hidden)hidden)int{return Accept}
+func Generic[T ~int](v T)hidden{return 7}
+func HiddenPair()(hidden,hidden){return 1,2}
+func Combine[T ~int](x,y T)hidden{return hidden(x+y)}
+func Identity[T any](v T)T{return v}
+func Apply[T any](v T,f func(T)T)hidden{return 7}
+func Private()func(func(hidden)hidden)hidden{return func(f func(hidden)hidden)hidden{return f(1)}}
+`,
 	}
 	for name, input := range files {
 		path := filepath.Join(root, filepath.FromSlash(name))
@@ -175,7 +185,10 @@ const k=new Keeper();
 const value=`
 	for _, test := range []struct{ name, call, want string }{
 		{"private result constraint", "native.Private()(k.text)", "constraint"},
-		{"private result from generic callee", "():void=>{const task=go native.Generic(1);detach task;}", "requires a non-generic callee"},
+		{"generic Task constraint", "():void=>{const task=go native.Generic(true);detach task;}", "cannot infer Go type arguments"},
+		{"untyped nil", "():void=>{const task=go native.Generic(nil);detach task;}", "cannot infer Go type arguments"},
+		{"private generic callback", "():void=>{const task=go native.Apply(native.Generic(1),native.Identity);detach task;}", "inferred generic function type argument contains a private Go type"},
+		{"private tuple inference", "():void=>{const task=go native.Combine(native.HiddenPair());detach task;}", "cannot preserve the inferred private Go type argument"},
 		{"private Task constraint", "():void=>{const task=go native.Private()(k.text);const n=await task;}", "constraint"},
 		{"dynamic constraint", "native.Factory()(k.text)", "constraint"},
 		{"constraint", "native.Accept(k.text)", "constraint"},

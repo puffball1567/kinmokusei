@@ -65,7 +65,7 @@ type Checker struct {
 	usesReferenceReads         bool
 	nativeTypeIndirectionDepth int
 	taskOperandDepth           int
-	taskLaunchCall             *ast.CallExpr
+	taskLaunch                 *ast.TaskStartExpr
 	callControl                *ast.CallControlStmt
 	directCallCallee           ast.Expression
 	optionalReceiver           Type

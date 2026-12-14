@@ -8,13 +8,17 @@ import (
 	"github.com/puffball1567/kinmokusei/internal/source"
 )
 
+func (c *Checker) isTaskLaunch(call *ast.CallExpr) bool {
+	return c.taskLaunch != nil && c.taskLaunch.Call == call
+}
+
 func (c *Checker) checkTaskStart(expr *ast.TaskStartExpr) Type {
 	c.usesTasks = true
 	expr.Inferred = nil
-	previous := c.taskLaunchCall
-	c.taskLaunchCall = expr.Call
+	previous := c.taskLaunch
+	c.taskLaunch = expr
 	result := c.checkExpression(expr.Call)
-	c.taskLaunchCall = previous
+	c.taskLaunch = previous
 	if expr.Call.Conversion {
 		c.report(expr.Call.Span, "go expression requires a function or method call; type conversions are not calls")
 		return Type{Kind: Invalid, Name: "<invalid>"}
@@ -36,10 +40,12 @@ func (c *Checker) checkTaskStart(expr *ast.TaskStartExpr) Type {
 	if result.Kind == Result && result.Element != nil {
 		value = *result.Element
 	}
-	if !expr.ResultTask && !expr.Void && !typeNameableForEmission(value) {
+	if expr.Inferred != nil {
+		c.inferredTasks[*expr.Inferred] = true
+	} else if !expr.ResultTask && !expr.Void && !typeNameableForEmission(value) {
 		call := expr.Call
 		if call.Signature == nil || call.GenericCall {
-			c.report(call.Span, "a Task with a private Go result requires a non-generic callee; use a wrapper with a public result type")
+			c.report(call.Span, "cannot infer Task storage for this private result; use a wrapper with a public result type")
 			return Type{Kind: Invalid, Name: "<invalid>"}
 		}
 		shape := ast.TaskCallShape{Parameters: len(call.Signature.ParameterTypes), Variadic: call.Signature.Variadic}

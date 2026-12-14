@@ -324,8 +324,10 @@ selects the embedded counter each time Go calls it. Both
 the parameter of `id<T>(value: T): T`. You can store the receiving function
 in a variable first. Storing `keeper.id` separately loses the context.
 The result of the call can also be private. Keep it in an inferred local
-and pass it to another function from the Go package. A Task started from
-a non-generic Go function can carry one such result through `await`.
+and pass it to another function from the Go package. A Task can carry one
+such result through `await`, even when the Go function is generic. For
+example, `const task = go lib.Wrap(42)` can infer the type argument from
+`42` and pass the private result back to Go with `lib.Read(await task)`.
 See [function values](../guide/functions-and-generics.md) for the limits.
 Constraints are checked at instantiation, and native text/nullability and
 Result contracts remain visible through the callable. Concrete non-null
