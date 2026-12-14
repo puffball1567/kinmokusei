@@ -506,6 +506,7 @@ type VariableDecl struct {
 	ResolvedType     TypeRef
 	Value            Expression
 	Used             bool
+	Assigned         bool
 	Span             source.Span
 }
 
@@ -517,6 +518,7 @@ type Binding struct {
 	Name                string
 	GoMember            *MemberExpr
 	Used                bool
+	Assigned            bool
 	NonNull             bool // Validate an inferred native reference on publication.
 	ResolvedDeclaration source.Span
 	ResolvedType        TypeRef
@@ -827,6 +829,7 @@ type TypeSwitchCase struct {
 	Default     bool
 	Body        *BlockStmt
 	Used        bool
+	Assigned    bool
 	Span        source.Span
 }
 

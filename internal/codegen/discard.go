@@ -7,6 +7,15 @@ import (
 	"github.com/puffball1567/kinmokusei/internal/ast"
 )
 
+// A write-only source variable still needs a declaration. Go also
+// requires a use, so emit a blank assignment before the user's body.
+func discardLocal(name string) goast.Stmt {
+	return &goast.AssignStmt{
+		Lhs: []goast.Expr{goast.NewIdent("_")}, Tok: token.ASSIGN,
+		Rhs: []goast.Expr{goast.NewIdent(goName(name))},
+	}
+}
+
 func generateDiscard(expression ast.Expression, arity int, annotation ast.TypeRef) (goast.Stmt, error) {
 	value, err := generateExpression(expression)
 	if err != nil {

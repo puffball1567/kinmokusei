@@ -389,6 +389,12 @@ Separate alternatives with commas, as in
 A single type narrows the binding to that type. A group, or a named `nil`
 case, gives the binding the subject's interface type.
 
+Use `default const rest { ... }` or `default let rest { ... }` to bind the
+unmatched value with the same interface type. No `as` annotation is needed.
+The binding exists only inside that body. Assigning to `rest` changes only
+the local copy. A bound default selects a type switch even without any
+typed cases and requires an explicit Go interface subject.
+
 Type switches also accept scoped initializers, as in
 `switch (const reader = open(); reader)`.
 

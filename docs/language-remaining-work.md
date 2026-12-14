@@ -752,8 +752,12 @@ evaluation order, shadowing, checked map bindings, and Result propagation with G
 
 Type switch cases can group types and `nil`. The binding keeps the subject's
 interface type whenever the case has multiple alternatives or matches `nil`
-alone. `type_switch_test.go` compares dispatch, typed nil handling, and mutable
-group bindings against Go. Duplicate and impossible labels are checked individually.
+alone. A bound default (`default const rest` or `default let rest`) also
+retains the subject's interface type. `type_switch_test.go` and
+`upstream_go_type_switch_runtime_test.go` compare dispatch, typed nil handling,
+capture and mutable bindings against Go. Duplicate and impossible labels
+are checked individually. `scoped_assignment_parity_test.go` covers writes
+to shadowed bindings in type switches, select receives and loop headers.
 
 ## OOP gaps and design decisions
 

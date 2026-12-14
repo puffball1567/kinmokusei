@@ -32,8 +32,11 @@ func generateSelectCase(clause *kinmokuseiAST.SelectCase) (*goast.CommClause, er
 			used := false
 			for i, binding := range clause.Bindings {
 				name := goast.NewIdent("_")
-				if binding.Name != "_" && (binding.Used || binding.NonNull) {
+				if binding.Name != "_" && (binding.Used || binding.Assigned || binding.NonNull) {
 					name.Name = goName(binding.Name)
+					if binding.Assigned && !binding.Used {
+						prefix = append(prefix, discardLocal(binding.Name))
+					}
 					used = true
 				} else if checkPayload && i == 1 {
 					name.Name = "__kinmokuseiSelectPresent"

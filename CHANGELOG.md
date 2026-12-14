@@ -16,6 +16,11 @@ changes source/public APIs and requires the migration described below.
   Empty statements (`;`) in blocks no longer count as syntax errors.
   The checker also rejects constructor paths that rely on a length test
   skipped by a jump into the next case.
+- Bind the original interface value with `default const name { ... }` or
+  `default let name { ... }` in a Go interface type switch.
+- Keep write-only local variables in type switch cases, select receives
+  and for initializers. Assigning to an inner binding no longer updates a
+  same-named outer variable or produces an undefined name in generated Go.
 
 - Preserve array element reads in `for ... of` when a named value is unused.
   A nil pointer to a nonempty array now panics before the first iteration,

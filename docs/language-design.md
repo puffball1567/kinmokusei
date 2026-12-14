@@ -1866,10 +1866,14 @@ const [reader, ok] = value as? *strings.Reader;
 ```
 
 Type-switch cases explicitly state the case-local static type and support `nil` and `default`.
-The `const name as Type` or `let name as Type` case shape selects a type
-switch. Mixing type-binding and ordinary value cases is rejected. A switch
-containing only value expressions, `nil`, or `default` is an ordinary value
-switch.
+A typed case or a bound default selects a type switch. A single concrete
+case narrows its binding. A grouped case, a named nil case and a bound
+default retain the subject's static interface type. Use `default const rest`
+or `default let rest` without an `as` annotation. The subject is evaluated
+once and each binding is local to its clause. A write to a mutable binding
+leaves the original variable unchanged, even if the binding is never read.
+Mixing type bindings and ordinary value cases is rejected. A switch containing
+only value expressions, `nil`, or an unbound `default` remains a value switch.
 
 ## Concurrency primitives
 

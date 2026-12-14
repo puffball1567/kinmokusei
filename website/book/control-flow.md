@@ -257,6 +257,24 @@ body across those alternatives. If `input` is an `io.Reader`, the grouped
 binding `reader` is also an `io.Reader`. Match the `nil` interface with `nil`.
 A typed nil pointer held by the interface matches its pointer type.
 
+Use a bound default when you need the unmatched value. In this example
+`openReader()` runs once. If the reader has a different concrete type,
+`rest` still has the `io.Reader` interface, so you can pass it to
+`readStream` without opening the stream again.
+
+```ts
+switch (openReader()) {
+  case nil { return 0; }
+  case const text as *strings.Reader {
+    if (text == nil) { return 0; }
+    return text.Len();
+  }
+  default const rest { return readStream(rest); }
+}
+```
+
+Use `default let rest` if you need to reassign the local copy.
+
 ## Match expressions
 
 `match (value) { ... }` evaluates its subject once. Arms are tried in source

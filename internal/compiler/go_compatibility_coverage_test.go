@@ -295,6 +295,8 @@ var differentialGoCompatibilityScenarios = map[string][]string{
 	"switch-comparison.test":              {implementedGoCompatibilityContracts[17]},
 	"switch-initializers.test":            {implementedGoCompatibilityContracts[17], implementedGoCompatibilityContracts[18]},
 	"if-initializers.test":                {implementedGoCompatibilityContracts[0], implementedGoCompatibilityContracts[14], implementedGoCompatibilityContracts[16]},
+	"scoped-assignment.test":              {implementedGoCompatibilityContracts[0], implementedGoCompatibilityContracts[11], implementedGoCompatibilityContracts[18], implementedGoCompatibilityContracts[21]},
+	"upstream-go-type-switch.test":        {implementedGoCompatibilityContracts[18], implementedGoCompatibilityContracts[23]},
 	"typeswitch.test":                     {implementedGoCompatibilityContracts[18]},
 	"execution.test":                      {implementedGoCompatibilityContracts[19]},
 	"channels.test":                       {implementedGoCompatibilityContracts[20]},
