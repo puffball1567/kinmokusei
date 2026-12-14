@@ -28,7 +28,7 @@ func genericArgumentParameter(callable Type, call *ast.CallExpr, index int) Type
 // never reorder emitted arguments
 // or evaluate a source expression twice. The ordinary call checker remains the
 // authority for argument compatibility, arity, constants, and constraints.
-func (c *Checker) checkGenericCallbackArguments(call *ast.CallExpr, callable Type, bindings nativeTypeBindings) []Type {
+func (c *Checker) checkGenericCallbackArguments(call *ast.CallExpr, callable Type, bindings nativeTypeBindings, callbacks *goCallbackProbes) []Type {
 	actuals := make([]Type, len(call.Arguments))
 	pending := make(map[int]*ast.ArrowExpr)
 	// Keep contextual construction separate from authoritative inference below.
@@ -130,7 +130,11 @@ func (c *Checker) checkGenericCallbackArguments(call *ast.CallExpr, callable Typ
 				if containsUnboundCallbackType(context, bindings) {
 					continue
 				}
-				actuals[i] = c.checkExpressionExpectedSlot(&call.Arguments[i], context)
+				var receiver *goCallbackContext
+				if callbacks != nil {
+					receiver = &goCallbackContext{index: i, probes: callbacks}
+				}
+				actuals[i] = c.checkExpectedSlot(&call.Arguments[i], context, receiver)
 				_ = c.inferNativeTypeArguments(c.arrowContext(formal), actuals[i], bindings)
 				delete(pending, i)
 				progress = true
@@ -244,7 +248,7 @@ func containsUnboundCallbackType(value Type, bindings nativeTypeBindings) bool {
 	return false
 }
 
-func (c *Checker) checkGoGenericCallbackArguments(call *ast.CallExpr, signature *gotypes.Signature, explicit []gotypes.Type) []Type {
+func (c *Checker) checkGoGenericCallbackArguments(call *ast.CallExpr, signature *gotypes.Signature, explicit []gotypes.Type) ([]Type, goCallbackProbes) {
 	// Strip only the signature's parameter declarations to expose its generic
 	// input shapes. Keep the original TypeParam identities for substitutions.
 	shape := gotypes.NewSignatureType(nil, nil, nil, signature.Params(), signature.Results(), signature.Variadic())
@@ -261,5 +265,7 @@ func (c *Checker) checkGoGenericCallbackArguments(call *ast.CallExpr, signature 
 			bindings[parameter], _ = kinmokuseiTypeFromGo(explicit[i])
 		}
 	}
-	return c.checkGenericCallbackArguments(call, callable, bindings)
+	var callbacks goCallbackProbes
+	actuals := c.checkGenericCallbackArguments(call, callable, bindings, &callbacks)
+	return actuals, callbacks
 }

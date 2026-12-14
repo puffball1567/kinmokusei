@@ -328,6 +328,9 @@ and pass it to another function from the Go package. A Task can carry one
 such result through `await`, even when the Go function is generic. For
 example, `const task = go lib.Wrap(42)` can infer the type argument from
 `42` and pass the private result back to Go with `lib.Read(await task)`.
+In development builds, a call such as `lib.Apply(value, lib.Twice)` can
+infer the same private type for both generic Go functions. Pass the
+callback directly so the type of `value` supplies its context.
 See [function values](../guide/functions-and-generics.md) for the limits.
 Constraints are checked at instantiation, and native text/nullability and
 Result contracts remain visible through the callable. Concrete non-null

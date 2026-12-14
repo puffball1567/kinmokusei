@@ -1,7 +1,6 @@
 package sema
 
 import (
-	"fmt"
 	goast "go/ast"
 	gotoken "go/token"
 	gotypes "go/types"
@@ -15,6 +14,17 @@ import (
 type goCallbackContext struct {
 	signature *gotypes.Signature
 	index     int
+	probes    *goCallbackProbes
+}
+
+// Keep the declaration and explicit prefix as written. Passing the already
+// instantiated callback to go/types would hide conflicts when Go infers
+// both the receiving function and its arguments in one call.
+type goCallbackProbes map[int]goCallbackProbe
+type goCallbackProbe struct {
+	signature *gotypes.Signature
+	prefix    int
+	want      gotypes.Instance
 }
 
 func (c *Checker) inferPrivateFunctionValue(expr *ast.IndexExpr, callable, expected Type, arguments []Type, bindings nativeTypeBindings, call *goCallbackContext) (Type, bool) {
@@ -35,10 +45,11 @@ func (c *Checker) inferPrivateFunctionValue(expr *ast.IndexExpr, callable, expec
 	if !ok || signature == nil {
 		return Type{}, false
 	}
-	applied, ok := c.probeContextualGoFunction(signature, destination, expr, arguments)
+	instance, ok := c.probeContextualGoFunction(signature, destination, expr, arguments)
 	if !ok {
 		return Type{}, false
 	}
+	applied := instance.Type.(*gotypes.Signature)
 	var actual Type
 	if len(callable.TypeParameters) == 0 {
 		var err error
@@ -58,6 +69,12 @@ func (c *Checker) inferPrivateFunctionValue(expr *ast.IndexExpr, callable, expec
 	}
 	if binding.Target != "" && !c.bindNativeCallback(expr, call, binding, declaration, nativeContracts(arguments)) {
 		return Type{}, false
+	}
+	if call.probes != nil {
+		if *call.probes == nil {
+			*call.probes = make(goCallbackProbes)
+		}
+		(*call.probes)[call.index] = goCallbackProbe{signature: signature, prefix: len(expr.TypeArguments), want: instance}
 	}
 	expr.Instantiated = true
 	expr.InferGoTypeArguments = true
@@ -189,43 +206,37 @@ func (c *Checker) nativeCallbackSignature(callable Type) *gotypes.Signature {
 // The receiving Go call provides the function type without spelling any
 // private types. Verify that Go selects the same instantiation as source
 // checking, even when the callback has an explicit type argument prefix.
-func (c *Checker) probeContextualGoFunction(signature *gotypes.Signature, destination gotypes.Type, expr *ast.IndexExpr, arguments []Type) (*gotypes.Signature, bool) {
+func (c *Checker) probeContextualGoFunction(signature *gotypes.Signature, destination gotypes.Type, expr *ast.IndexExpr, arguments []Type) (gotypes.Instance, bool) {
 	pkg := gotypes.NewPackage("kinmokusei.synthetic/functionvalue", "functionvalue")
 	candidate := goast.NewIdent("candidate")
-	pkg.Scope().Insert(gotypes.NewFunc(gotoken.NoPos, pkg, candidate.Name, signature))
 	parameter := gotypes.NewVar(gotoken.NoPos, pkg, "callback", destination)
 	accept := gotypes.NewSignatureType(nil, nil, nil, gotypes.NewTuple(parameter), nil, false)
 	pkg.Scope().Insert(gotypes.NewFunc(gotoken.NoPos, pkg, "accept", accept))
-	var value goast.Expr = candidate
-	if len(expr.TypeArguments) != 0 {
-		types := make([]goast.Expr, len(expr.TypeArguments))
-		for i := range types {
-			storage, ok := c.goTypeForNativeStorage(arguments[i])
-			if !ok {
-				return nil, false
-			}
-			name := fmt.Sprintf("Argument%d", i)
-			pkg.Scope().Insert(gotypes.NewTypeName(gotoken.NoPos, pkg, name, storage))
-			types[i] = goast.NewIdent(name)
+	explicit := make([]gotypes.Type, len(expr.TypeArguments))
+	for i := range explicit {
+		storage, ok := c.goTypeForNativeStorage(arguments[i])
+		if !ok {
+			return gotypes.Instance{}, false
 		}
-		value = &goast.IndexListExpr{X: candidate, Indices: types}
+		explicit[i] = storage
 	}
+	value := probeFunctionReference(pkg, candidate, signature, explicit)
 	pkg.MarkComplete()
 	call := &goast.CallExpr{Fun: goast.NewIdent("accept"), Args: []goast.Expr{value}}
 	info := &gotypes.Info{Instances: map[*goast.Ident]gotypes.Instance{}}
 	if err := gotypes.CheckExpr(gotoken.NewFileSet(), pkg, gotoken.NoPos, call, info); err != nil {
-		return nil, false
+		return gotypes.Instance{}, false
 	}
 	instance, ok := info.Instances[candidate]
 	if !ok || instance.TypeArgs.Len() != len(arguments) {
-		return nil, false
+		return gotypes.Instance{}, false
 	}
 	for i, argument := range arguments {
 		storage, ok := c.goTypeForNativeStorage(argument)
 		if !ok || !gotypes.Identical(storage, instance.TypeArgs.At(i)) {
-			return nil, false
+			return gotypes.Instance{}, false
 		}
 	}
-	applied, ok := instance.Type.(*gotypes.Signature)
-	return applied, ok
+	_, ok = instance.Type.(*gotypes.Signature)
+	return instance, ok
 }

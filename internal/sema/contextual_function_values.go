@@ -112,7 +112,7 @@ func (c *Checker) checkContextualFunctionValue(slot *ast.Expression, expected Ty
 func (c *Checker) deferredGenericFunctionValue(expression ast.Expression) bool {
 	explicit := 0
 	if index, ok := expression.(*ast.IndexExpr); ok {
-		if len(index.TypeArguments) == 0 && len(index.ResolvedTypeArguments) == 0 {
+		if len(index.TypeArguments) == 0 && len(index.ResolvedTypeArguments) == 0 && !index.InferGoTypeArguments {
 			return false
 		}
 		explicit, expression = len(index.TypeArguments), index.Object

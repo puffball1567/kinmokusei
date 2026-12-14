@@ -226,9 +226,29 @@ const total = go lib.Add(left, right)
 const result = await total
 ```
 
-When the receiving Go function is generic, a generic callback cannot
-itself infer a private type argument from that function. Pass a callback
-with a fixed signature or expose a non-generic wrapper in the Go package.
+**Unreleased.** The receiving Go function and its callback can infer
+the same private type. Suppose `lib.Secret(7)` returns an unexported
+integer type, `lib.Apply` has signature `Apply[T any](x T, f func(T) T) T`,
+and `lib.Twice[T ~int]` doubles its input. The first argument fixes
+`T` for both functions. The callback can also be a top-level Kinmokusei
+function with fixed type contracts.
+
+```ts
+function identity<T>(value: T): T { return value }
+
+const input = lib.Secret(7)
+const kept = lib.Apply(input, identity)
+const task = go lib.Apply(kept, lib.Twice)
+const result = lib.Read(await task) // 14
+```
+
+Pass the generic callback directly so it keeps the receiving function's
+type context. You can supply a prefix of the type arguments on either
+function. This works with variadic callbacks and `defer` too, provided
+Go infers the same types when capturing the arguments. If the types
+would change, use a callback with a fixed signature or a non-generic Go
+wrapper. Generic methods that capture a receiver still need a non-generic
+receiving function for private-type inference.
 
 Ordinary `values[index]` remains indexing when `values` is a collection, even if
 it shadows a generic function. Constraints are checked when the function is

@@ -11,6 +11,9 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Infer a private type shared by a generic Go function and its callbacks.
+  Pass generic Go functions or top-level Kinmokusei functions with fixed
+  type contracts directly, including in Tasks and deferred calls.
 - Infer private Go results when calling a computed function with generic
   callbacks. Tasks can carry a single private Go result through `await`,
   including calls to generic Go functions with explicit, partially
