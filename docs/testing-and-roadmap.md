@@ -126,6 +126,7 @@ race-enabled.
 ### Go upstream regression cases
 
 The [generics](../internal/compiler/upstream_go_generics_test.go),
+[callback inference](../internal/compiler/upstream_go_callbacks_test.go),
 [built-ins](../internal/compiler/upstream_go_builtins_test.go),
 [shifts](../internal/compiler/upstream_go_shifts_test.go),
 [collections](../internal/compiler/upstream_go_collections_test.go),
@@ -140,6 +141,9 @@ source line and the reason for the rejection in both implementations.
 
 | Go upstream file | Cases | Kinmokusei behavior exercised |
 |---|---:|---|
+| [functions.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/examples/functions.go) | 34 | Channel direction in direct arguments and nested callback signatures, nil slices, defined slices, variadic inference and constant overflow |
+| [issue59958.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/fixedbugs/issue59958.go) | 13 | Partial callback instantiation, type arguments inferred from results, unused type parameters, deferred and concurrent calls |
+| [issue60747.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/fixedbugs/issue60747.go) | 6 | Consistent input and result types for assigned and returned generic function values, including defined types |
 | [issue59956.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/fixedbugs/issue59956.go) | 7 | Independent callback instantiation, typed variadic arguments before and after generic callbacks, explicit empty calls, missing or conflicting type information |
 | [issue50426.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/fixedbugs/issue50426.go) | 6 | Constraint inference before untyped constant defaulting, named slice identity, exact dependent result types, incompatible element types |
 | [issue60562.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/fixedbugs/issue60562.go) | 2 | Transparent aliases and distinct types in inferred callback signatures |
@@ -152,7 +156,19 @@ source line and the reason for the rejection in both implementations.
 | [methodsets.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/methodsets.go) | 31 | Bound and explicit receivers, pointer method addressability, method promotion through value and pointer embeddings, and interface constraints |
 | [expr2.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/expr2.go) | 34 | Array, record, pointer, interface, and channel comparison, named type identity, and nil-only comparison |
 
-The matrices contain 272 pairs, with 137 accepted and 135 rejected.
+The matrices contain 325 pairs, with 164 accepted and 161 rejected.
+Each pair checks one type-checking decision. The runtime comparisons below
+count input combinations separately.
+
+The [channel callback comparison](../internal/compiler/upstream_go_callback_transport_runtime_test.go)
+exercises 234 combinations of channel state, operation, call form and value.
+Direct, deferred and awaited calls must agree with handwritten Go on evaluation
+count, callbacks, panic timing and the remaining buffered values. The
+[generic Task comparison](../internal/compiler/generic_task_capture_parity_test.go)
+checks 432 combinations of signed 8-bit values, runtime shift counts, worker
+outcomes and value or void Tasks. It distinguishes a negative shift before
+launch from a panic delivered at `await` and checks writes before the panic.
+
 The [generic runtime comparison](../internal/compiler/upstream_go_generics_runtime_test.go)
 exercises callback order, empty variadics, named slices, and inferred results.
 The [built-ins runtime comparison](../internal/compiler/upstream_go_builtins_runtime_test.go)
