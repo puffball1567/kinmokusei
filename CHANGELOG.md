@@ -11,6 +11,10 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Preserve array element reads in `for ... of` when a named value is unused.
+  A nil pointer to a nonempty array now panics before the first iteration,
+  as in Go. Use `[index, _]` to visit only the indexes.
+
 - Infer a private type shared by a generic Go function and its callbacks.
   Pass generic Go functions or top-level Kinmokusei functions with fixed
   type contracts directly, including in Tasks and deferred calls.

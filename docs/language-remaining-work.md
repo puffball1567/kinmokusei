@@ -435,7 +435,8 @@ and their use in multiple assignment are covered by runtime tests.
 - Integer `for (const i of n)` ranges, including named integer types, integer
   constraints with one underlying type, nonpositive bounds, fresh closures,
   single evaluation, and definite constructor initialization for positive
-  constants. Differential coverage: `integer_range_test.go`.
+  constants. Differential coverage: `integer_range_test.go` and
+  `upstream_go_range_test.go`.
 - Source interface `extends`, multiple/diamond inheritance, generic remapping,
   inherited class implementation checks, ancestor assignment, generic inference
   from explicitly implemented contracts, and editor navigation/refactoring.
@@ -446,7 +447,11 @@ and their use in multiple assignment are covered by runtime tests.
   `type_parameter_conversion_test.go`.
 - Function iterator ranges with zero, one, and two yielded values, imported Go
   iterators, generic/virtual class methods, control transfer, defer, and runtime
-  protocol validation. Differential coverage: `iterator_range_test.go`.
+  protocol validation. Differential coverage: `iterator_range_test.go` and
+  `upstream_go_range_control_test.go`.
+- Fixed array and array pointer iteration distinguishes discarded values from
+  unused named bindings, including nil pointer reads and constant lengths.
+  Differential coverage: `upstream_go_range_storage_test.go`.
 - Instance field initializers with per-construction evaluation, base-before-
   derived and source-field ordering, generic types, module lexical bindings,
   definite initialization, exception short-circuiting, and editor navigation.

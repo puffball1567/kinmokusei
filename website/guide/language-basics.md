@@ -73,7 +73,7 @@ for (const [index, value] of values) { consumeAt(index, value); }
 for (const [key, value] of lookup) { consumeEntry(key, value); }
 ```
 
-The single-binding range form always receives the value. String range yields an `int` UTF-8 byte offset and an `int32` Unicode code point. Map order is unspecified. The range source evaluates once, and each range value is a copy.
+The single-binding range form always receives the value. String range yields an `int` UTF-8 byte offset and an `int32` Unicode code point. Map order is unspecified. Each range value is a copy. Use `for (const [index, _] of values)` to visit just the indexes. For fixed arrays and pointers to them, this can skip evaluating the source when its length is constant.
 
 ## Switch
 

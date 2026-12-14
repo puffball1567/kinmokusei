@@ -26,11 +26,12 @@ Kinmokusei aims to preserve Go behavior where the two languages share a construc
 
 Fixed arrays and native structs copy on assignment, argument passing, and return. Slices alias backing storage; maps and channels are reference-bearing values; classes are pointer-backed references with identity. Named imported Go types keep package identity and do not collapse to their underlying scalar or collection.
 
-Range sources evaluate once. The single-binding `for-of` form intentionally yields the value, not Go's first range variable:
+For collections, a single `for-of` binding selects the value. Use `[index, _]` for the equivalent of Go's index-only array loop, including its constant-length evaluation rule.
 
 ```ts
 for (const value of values) { consume(value); }
 for (const [index, value] of values) { consumeAt(index, value); }
+for (const [index, _] of values) { visit(index); }
 ```
 
 ## Go packages stay Go packages
