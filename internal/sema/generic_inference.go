@@ -2,7 +2,6 @@ package sema
 
 import (
 	"fmt"
-	goast "go/ast"
 	gotoken "go/token"
 	gotypes "go/types"
 	"strings"
@@ -20,7 +19,7 @@ func (c *Checker) checkNativeGenericCall(expr *ast.CallExpr, callableName string
 	// Only the callee's own parameters are inference variables; captured
 	// receiver/caller parameters remain fixed.
 	bindings := c.nativeFunctionTypeBindings(callable, expr.TypeArguments)
-	actualTypes := c.checkGenericCallbackArguments(expr, callable, bindings)
+	actualTypes := c.checkGenericCallbackArguments(expr, callable, bindings, nil)
 	if len(actualTypes) == 1 && actualTypes[0].Kind == MultiValue {
 		return c.checkNativeGenericMultipleCall(expr, callableName, callable, bindings, actualTypes[0])
 	}
@@ -594,7 +593,7 @@ func (c *Checker) checkImportedGenericCall(expr *ast.CallExpr, callableName stri
 	if !valid {
 		return Type{Kind: Invalid, Name: "<invalid>"}
 	}
-	actualTypes := c.checkGoGenericCallbackArguments(expr, signature, typeArguments)
+	actualTypes, callbacks := c.checkGoGenericCallbackArguments(expr, signature, typeArguments)
 	actualTypes, numericArguments, multiple := c.genericCallInputs(expr, actualTypes)
 	instance, err := c.inferImportedGoGenericCall(signature, actualTypes, typeArguments, sourceArguments, expr.Expanded, numericArguments)
 	if err != nil {
@@ -604,6 +603,19 @@ func (c *Checker) checkImportedGenericCall(expr *ast.CallExpr, callableName stri
 			c.report(expr.Span, fmt.Sprintf("cannot apply explicit Go type arguments to %s: %v", callableName, err))
 		}
 		return Type{Kind: Invalid, Name: "<invalid>"}
+	}
+	probe := goGenericCallProbe{
+		signature: signature, actuals: actualTypes, explicit: typeArguments,
+		expanded: expr.Expanded, numeric: numericArguments, callbacks: callbacks,
+	}
+	if len(callbacks) != 0 {
+		// Defer registration uses a helper that infers the callee alongside
+		// its arguments. Ordinary calls need only the original expression.
+		deferred := c.callControl != nil && c.callControl.Value == expr && c.callControl.Kind == ast.DeferCall
+		if !probe.matches(instance, deferred) {
+			c.report(expr.Span, "cannot preserve private callback inference in this generic Go call; use a non-generic Go wrapper")
+			return Type{Kind: Invalid, Name: "<invalid>"}
+		}
 	}
 	converted, err := kinmokuseiFunctionFromGo(instance.Type.(*gotypes.Signature))
 	if err != nil {
@@ -619,8 +631,19 @@ func (c *Checker) checkImportedGenericCall(expr *ast.CallExpr, callableName stri
 		c.report(expr.Span, "Go generic calls cannot preserve a verified native text contract; use bstring/raw storage")
 		return Type{Kind: Invalid, Name: "<invalid>"}
 	}
-	if c.isTaskLaunch(expr) && converted.Result.Kind != MultiValue && !typeNameableForEmission(*converted.Result) {
-		c.prepareGenericGoTask(expr, signature, instance, actualTypes, typeArguments, numericArguments, multiple)
+	if c.isTaskLaunch(expr) && converted.Result.Kind != MultiValue {
+		// A private parameter can supply the context for an untyped runtime
+		// shift. Capturing it with := would default the shift to int.
+		infer := !typeNameableForEmission(*converted.Result)
+		for i, input := range expr.Arguments {
+			if !typeNameableForEmission(genericArgumentParameter(converted, expr, i)) && c.hasDeferredShift(input) {
+				infer = true
+				break
+			}
+		}
+		if infer {
+			c.prepareGenericGoTask(expr, probe, instance, multiple)
+		}
 	}
 	c.recordCallSignature(expr, converted)
 	if multiple {
@@ -640,86 +663,4 @@ func (c *Checker) checkGenericNumericArguments(expr *ast.CallExpr, callable Type
 		}
 		c.checkNumericMaterialization(argument, expected)
 	}
-}
-
-func inferGoGenericCall(signature *gotypes.Signature, actualTypes []Type, explicitTypeArguments []gotypes.Type, expanded bool, numericArguments []gotypes.TypeAndValue) (gotypes.Instance, error) {
-	return probeGoGenericCall(signature, actualTypes, explicitTypeArguments, expanded, numericArguments, false)
-}
-
-func probeGoGenericCall(signature *gotypes.Signature, actualTypes []Type, explicitTypeArguments []gotypes.Type, expanded bool, numericArguments []gotypes.TypeAndValue, task bool) (gotypes.Instance, error) {
-	packageInfo := gotypes.NewPackage("kinmokusei.synthetic/generic", "generic")
-	functionName := "__kinmokusei_generic_function"
-	functionIdentifier := goast.NewIdent(functionName)
-	if existing := packageInfo.Scope().Insert(gotypes.NewFunc(0, packageInfo, functionName, signature)); existing != nil {
-		return gotypes.Instance{}, fmt.Errorf("cannot create inference scope")
-	}
-	arguments := make([]goast.Expr, len(actualTypes))
-	for i, actual := range actualTypes {
-		if i < len(numericArguments) && numericArguments[i].Value != nil {
-			name := fmt.Sprintf("__kinmokusei_argument_%d", i)
-			info := numericArguments[i]
-			packageInfo.Scope().Insert(gotypes.NewConst(0, packageInfo, name, info.Type, info.Value))
-			arguments[i] = goast.NewIdent(name)
-			continue
-		}
-		switch actual.Kind {
-		case UntypedInt:
-			arguments[i] = &goast.BasicLit{Kind: gotoken.INT, Value: "0"}
-		case Nil:
-			arguments[i] = goast.NewIdent("nil")
-		default:
-			goType, ok := goTypeOf(actual)
-			if !ok {
-				return gotypes.Instance{}, fmt.Errorf("argument %d has non-Go-representable type %s", i+1, actual.String())
-			}
-			name := fmt.Sprintf("__kinmokusei_argument_%d", i)
-			if existing := packageInfo.Scope().Insert(gotypes.NewVar(0, packageInfo, name, goType)); existing != nil {
-				return gotypes.Instance{}, fmt.Errorf("cannot create inference argument %d", i+1)
-			}
-			arguments[i] = goast.NewIdent(name)
-		}
-	}
-	packageInfo.MarkComplete()
-	var functionExpression goast.Expr = functionIdentifier
-	if len(explicitTypeArguments) != 0 {
-		typeExpressions := make([]goast.Expr, len(explicitTypeArguments))
-		for i, argumentType := range explicitTypeArguments {
-			name := fmt.Sprintf("__kinmokusei_type_argument_%d", i)
-			if existing := packageInfo.Scope().Insert(gotypes.NewTypeName(0, packageInfo, name, argumentType)); existing != nil {
-				return gotypes.Instance{}, fmt.Errorf("cannot create explicit type argument %d", i+1)
-			}
-			typeExpressions[i] = goast.NewIdent(name)
-		}
-		if len(typeExpressions) == 1 {
-			functionExpression = &goast.IndexExpr{X: functionIdentifier, Index: typeExpressions[0]}
-		} else {
-			functionExpression = &goast.IndexListExpr{X: functionIdentifier, Indices: typeExpressions}
-		}
-	}
-	if task {
-		const name = "__kinmokusei_launch"
-		packageInfo.Scope().Insert(gotypes.NewFunc(gotoken.NoPos, packageInfo, name, taskLaunchSignature(signature)))
-		arguments = append([]goast.Expr{functionExpression}, arguments...)
-		functionExpression = goast.NewIdent(name)
-	}
-	call := &goast.CallExpr{Fun: functionExpression, Args: arguments}
-	if expanded {
-		call.Ellipsis = gotoken.Pos(1)
-	}
-	info := &gotypes.Info{
-		Types:     map[goast.Expr]gotypes.TypeAndValue{},
-		Uses:      map[*goast.Ident]gotypes.Object{},
-		Instances: map[*goast.Ident]gotypes.Instance{},
-	}
-	if err := gotypes.CheckExpr(gotoken.NewFileSet(), packageInfo, gotoken.NoPos, call, info); err != nil {
-		return gotypes.Instance{}, err
-	}
-	instance, ok := info.Instances[functionIdentifier]
-	if !ok {
-		return gotypes.Instance{}, fmt.Errorf("Go type checker did not report an inferred instance")
-	}
-	if _, ok := instance.Type.(*gotypes.Signature); !ok {
-		return gotypes.Instance{}, fmt.Errorf("Go type checker returned %T instead of a function signature", instance.Type)
-	}
-	return instance, nil
 }

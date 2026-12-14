@@ -10,10 +10,14 @@ import (
 )
 
 func inferredTaskName(shape ast.TaskCallShape) string {
+	kind := "TaskFor"
 	if shape.InferCallee {
-		return fmt.Sprintf("__kinmokuseiTaskCall_%d_%t", shape.Parameters, shape.Variadic)
+		kind = "TaskCall"
 	}
-	return fmt.Sprintf("__kinmokuseiTaskFor_%d_%t", shape.Parameters, shape.Variadic)
+	if shape.Void {
+		kind = "Void" + kind
+	}
+	return fmt.Sprintf("__kinmokusei%s_%d_%t", kind, shape.Parameters, shape.Variadic)
 }
 
 // Turn fn(args...) into taskFor(fn)(args...). Go infers the inaccessible
@@ -60,8 +64,7 @@ func __kinmokuseiAwait[R any](task *__kinmokuseiTask[R]) R {
 `
 	var helpers []string
 	for shape := range shapes {
-		types := []string{"R"}
-		var params, args []string
+		var types, params, args []string
 		for i := 0; i < shape.Parameters; i++ {
 			typ, arg := fmt.Sprintf("P%d", i), fmt.Sprintf("a%d", i)
 			types = append(types, typ)
@@ -71,21 +74,26 @@ func __kinmokuseiAwait[R any](task *__kinmokuseiTask[R]) R {
 			params = append(params, fmt.Sprintf("a%d %s", i, typ))
 			args = append(args, arg)
 		}
-		if shape.InferCallee {
-			helpers = append(helpers, fmt.Sprintf(`
-func %s[%s any](fn func(%s) R, %[3]s) *__kinmokuseiTask[R] {
-	return __kinmokuseiStart(func() R { return fn(%[4]s) })
-}
-`, inferredTaskName(shape), strings.Join(types, ","), strings.Join(params, ","), strings.Join(args, ",")))
-			continue
+		parameters := strings.Join(params, ",")
+		invoke := "fn(" + strings.Join(args, ",") + ")"
+		fn := "func(" + parameters + ") R"
+		result := "*__kinmokuseiTask[R]"
+		start := "__kinmokuseiStart(func() R { return " + invoke + " })"
+		if shape.Void {
+			// Share the Task runtime using a zero-sized result.
+			fn = "func(" + parameters + ")"
+			result = "*__kinmokuseiVoidTask"
+			start = "__kinmokuseiStart(func() struct{} { " + invoke + "; return struct{}{} })"
+		} else {
+			types = append(types, "R")
 		}
-		helpers = append(helpers, fmt.Sprintf(`
-func %s[%s any](fn func(%s) R) func(%[3]s) *__kinmokuseiTask[R] {
-	return func(%[3]s) *__kinmokuseiTask[R] {
-		return __kinmokuseiStart(func() R { return fn(%[4]s) })
-	}
-}
-`, inferredTaskName(shape), strings.Join(types, ","), strings.Join(params, ","), strings.Join(args, ",")))
+		head := fmt.Sprintf("func %s[%s any](fn %s", inferredTaskName(shape), strings.Join(types, ","), fn)
+		if shape.InferCallee {
+			helpers = append(helpers, fmt.Sprintf("%s, %s) %s { return %s }\n", head, parameters, result, start))
+		} else {
+			closure := "func(" + parameters + ") " + result
+			helpers = append(helpers, fmt.Sprintf("%s) %s { return %s { return %s } }\n", head, closure, closure, start))
+		}
 	}
 	sort.Strings(helpers)
 	return runtime + strings.Join(helpers, "")

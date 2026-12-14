@@ -397,7 +397,9 @@ func (c *Checker) recordCallSignature(expr *ast.CallExpr, callable Type) {
 				continue
 			}
 			parameter := genericArgumentParameter(callable, expr, i)
-			if parameter.Kind != Invalid {
+			// Preserve a private argument through an inferred local. A typed
+			// capture would have to spell a name outside its Go package.
+			if parameter.Kind != Invalid && typeNameableForEmission(parameter) {
 				c.prepareGoTypeForEmission(&parameter, expr.Span)
 				expr.CaptureArgumentTypes[i] = typeRefFromType(parameter, expr.Span)
 			}

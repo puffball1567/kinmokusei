@@ -12,7 +12,7 @@ import (
 func taskRuntimeDeclarations(inferred map[kinmokuseiAST.TaskCallShape]bool) ([]goast.Decl, error) {
 	runtimeSource := `package taskruntime
 type __kinmokuseiTask[T any] struct { done chan struct{}; value T; panicValue any }
-type __kinmokuseiVoidTask struct { done chan struct{}; panicValue any }
+type __kinmokuseiVoidTask = __kinmokuseiTask[struct{}]
 type __kinmokuseiResultTask[T any] struct { done chan struct{}; value T; err error; panicValue any }
 type __kinmokuseiVoidResultTask struct { done chan struct{}; err error; panicValue any }
 `
