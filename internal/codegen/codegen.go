@@ -152,7 +152,7 @@ func generateWithTarget(program *kinmokuseiAST.Program, packageName string, goIm
 		file.Decls = append(file.Decls, declarations...)
 	}
 	if program.UsesTasks {
-		runtimeDeclarations, err := taskRuntimeDeclarations()
+		runtimeDeclarations, err := taskRuntimeDeclarations(program.InferredTasks)
 		if err != nil {
 			return nil, nil, err
 		}

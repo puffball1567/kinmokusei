@@ -10,6 +10,7 @@ import (
 
 func (c *Checker) checkTaskStart(expr *ast.TaskStartExpr) Type {
 	c.usesTasks = true
+	expr.Inferred = nil
 	previous := c.taskLaunchCall
 	c.taskLaunchCall = expr.Call
 	result := c.checkExpression(expr.Call)
@@ -35,8 +36,27 @@ func (c *Checker) checkTaskStart(expr *ast.TaskStartExpr) Type {
 	if result.Kind == Result && result.Element != nil {
 		value = *result.Element
 	}
-	c.prepareGoTypeForEmission(&value, expr.Span)
-	expr.ValueType = typeRefFromType(value, expr.Span)
+	if !expr.ResultTask && !expr.Void && !typeNameableForEmission(value) {
+		call := expr.Call
+		if call.Signature == nil || call.GenericCall {
+			c.report(call.Span, "a Task with a private Go result requires a non-generic callee; use a wrapper with a public result type")
+			return Type{Kind: Invalid, Name: "<invalid>"}
+		}
+		shape := ast.TaskCallShape{Parameters: len(call.Signature.ParameterTypes), Variadic: call.Signature.Variadic}
+		for _, argument := range call.Arguments {
+			if index, ok := argument.(*ast.IndexExpr); ok && index.CallbackBinding != nil {
+				shape.Parameters -= index.CallbackBinding.Consumed
+			}
+		}
+		if shape.Variadic {
+			shape.Parameters = max(1, shape.Parameters)
+		}
+		expr.Inferred = &shape
+		c.inferredTasks[shape] = true
+	} else {
+		c.prepareGoTypeForEmission(&value, expr.Span)
+		expr.ValueType = typeRefFromType(value, expr.Span)
+	}
 	return Type{Kind: Task, Name: "Task", Element: &result}
 }
 
@@ -59,9 +79,17 @@ func (c *Checker) checkAwait(expr *ast.AwaitExpr) Type {
 	if expr.ResultTask && result.Element != nil {
 		value = *result.Element
 	}
-	c.prepareGoTypeForEmission(&value, expr.Span)
-	expr.ValueType = typeRefFromType(value, expr.Span)
+	expr.ValueType = c.taskConsumptionType(value, expr.ResultTask, expr.Span)
 	return result
+}
+
+// An unspecified value type tells await/detach to infer it from the Task.
+func (c *Checker) taskConsumptionType(value Type, resultTask bool, span source.Span) ast.TypeRef {
+	if !resultTask && !typeNameableForEmission(value) {
+		return ast.TypeRef{}
+	}
+	c.prepareGoTypeForEmission(&value, span)
+	return typeRefFromType(value, span)
 }
 
 func (c *Checker) rejectTaskAPIType(value Type, span source.Span, context string) {

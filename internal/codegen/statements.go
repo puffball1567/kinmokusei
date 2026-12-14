@@ -405,6 +405,9 @@ func generateStatement(stmt kinmokuseiAST.Statement) (goast.Stmt, error) {
 		if err != nil {
 			return nil, err
 		}
+		if !stmt.ValueType.IsSpecified() && !stmt.Void && !stmt.ResultTask {
+			return &goast.GoStmt{Call: inferredTaskAwait(value)}, nil
+		}
 		taskType := taskTypeFromAnnotation(stmt.ValueType, stmt.ResultTask, stmt.Void)
 		body := &goast.BlockStmt{List: []goast.Stmt{
 			&goast.ExprStmt{X: &goast.UnaryExpr{Op: token.ARROW, X: &goast.SelectorExpr{X: goast.NewIdent("task"), Sel: goast.NewIdent("done")}}},

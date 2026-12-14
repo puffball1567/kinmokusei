@@ -323,6 +323,9 @@ selects the embedded counter each time Go calls it. Both
 `native.Accept(keeper.id)` and `native.Factory()(keeper.id)` can infer
 the parameter of `id<T>(value: T): T`. You can store the receiving function
 in a variable first. Storing `keeper.id` separately loses the context.
+The result of the call can also be private. Keep it in an inferred local
+and pass it to another function from the Go package. A Task started from
+a non-generic Go function can carry one such result through `await`.
 See [function values](../guide/functions-and-generics.md) for the limits.
 Constraints are checked at instantiation, and native text/nullability and
 Result contracts remain visible through the callable. Concrete non-null
