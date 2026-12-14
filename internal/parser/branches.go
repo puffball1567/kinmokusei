@@ -124,18 +124,14 @@ func (p *Parser) parseSwitch(start token.Token) ast.Statement {
 	hasTypeCase := false
 	for !p.at(token.RightBrace) && !p.at(token.EOF) {
 		before := p.current
-		if p.match(token.Case) {
+		if p.match(token.Case, token.Default) {
 			caseStart := p.previous()
 			if p.at(token.Const) || p.at(token.Let) {
 				if clause := p.parseTypeSwitchBindingCase(caseStart); clause != nil {
 					clauses = append(clauses, parsedSwitchClause{typeCase: clause})
 					hasTypeCase = true
 				}
-			} else if clause := p.parseValueSwitchCase(caseStart, false); clause != nil {
-				clauses = append(clauses, parsedSwitchClause{valueCase: clause})
-			}
-		} else if p.match(token.Default) {
-			if clause := p.parseValueSwitchCase(p.previous(), true); clause != nil {
+			} else if clause := p.parseValueSwitchCase(caseStart, caseStart.Kind == token.Default); clause != nil {
 				clauses = append(clauses, parsedSwitchClause{valueCase: clause})
 			}
 		} else {
@@ -280,9 +276,26 @@ func (p *Parser) parseTypeSwitchBindingCase(start token.Token) *ast.TypeSwitchCa
 	if !ok {
 		return nil
 	}
-	if _, ok = p.expect(token.As, "expected 'as' before type switch case type"); !ok {
+	// A default binding keeps the interface type, so it has no "as" list.
+	clause := &ast.TypeSwitchCase{Constant: constant, Name: name.Lexeme, NameSpan: name.Span, Default: start.Kind == token.Default}
+	if !clause.Default {
+		if _, ok = p.expect(token.As, "expected 'as' before type switch case type"); !ok {
+			return nil
+		}
+		clause.Labels = p.parseTypeSwitchLabels()
+		if len(clause.Labels) == 0 {
+			return nil
+		}
+	}
+	clause.Body = p.parseBlock()
+	if clause.Body == nil {
 		return nil
 	}
+	clause.Span = start.Span.Merge(clause.Body.Span)
+	return clause
+}
+
+func (p *Parser) parseTypeSwitchLabels() []ast.TypeSwitchLabel {
 	var labels []ast.TypeSwitchLabel
 	for {
 		if p.match(token.Nil, token.Null) {
@@ -298,11 +311,7 @@ func (p *Parser) parseTypeSwitchBindingCase(start token.Token) *ast.TypeSwitchCa
 			break
 		}
 	}
-	body := p.parseBlock()
-	if body == nil {
-		return nil
-	}
-	return &ast.TypeSwitchCase{Constant: constant, Name: name.Lexeme, NameSpan: name.Span, Labels: labels, Body: body, Span: start.Span.Merge(body.Span)}
+	return labels
 }
 
 func (p *Parser) parseValueSwitchCase(start token.Token, defaultCase bool) *ast.ValueSwitchCase {
@@ -337,9 +346,6 @@ func (p *Parser) parseValueSwitchCase(start token.Token, defaultCase bool) *ast.
 func (p *Parser) parseColonSwitchBody(start token.Token) *ast.BlockStmt {
 	body := &ast.BlockStmt{}
 	for !p.at(token.Case) && !p.at(token.Default) && !p.at(token.RightBrace) && !p.at(token.EOF) {
-		if p.match(token.Semicolon) {
-			continue
-		}
 		before := p.current
 		if statement := p.parseStatement(); statement != nil {
 			body.Statements = append(body.Statements, statement)

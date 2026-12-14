@@ -35,6 +35,20 @@ func generateForStatement(stmt *ast.ForStmt) (goast.Stmt, error) {
 	if err != nil {
 		return nil, err
 	}
+	var uses []goast.Stmt
+	if variable != nil && variable.Assigned && !variable.Used {
+		uses = append(uses, discardLocal(variable.Name))
+	}
+	if declaration, ok := stmt.Initializer.(*ast.MultiVariableDecl); ok {
+		for _, binding := range declaration.Bindings {
+			if binding.Assigned && !binding.Used {
+				uses = append(uses, discardLocal(binding.Name))
+			}
+		}
+	}
+	if len(uses) != 0 {
+		result.Body.List = append(uses, result.Body.List...)
+	}
 	if recursive {
 		return initializeRecursiveForArrow(result, variable)
 	}

@@ -256,6 +256,11 @@ func (a constructorInitializationAnalyzer) statement(statement ast.Statement, in
 					fallthroughs = append(fallthroughs, flow.continuing)
 				}
 				incomingFallthrough = intersectFieldInitializationStates(fallthroughs)
+				// The linear field analysis stops at goto. A label can
+				// still lead to the next case without testing its guard.
+				if incomingFallthrough == nil && valueSwitchCaseFallthroughReachable(clause) {
+					incomingFallthrough = initial
+				}
 			} else {
 				incomingFallthrough = nil
 				if flow.continuing != nil {

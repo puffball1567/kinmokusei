@@ -739,14 +739,25 @@ accept initializers whose bindings are scoped to the switch.
 `switch_initializers_test.go` covers evaluation order, scoping, labeled control
 flow, checked bindings, Result propagation, and source mapping.
 
+Value switches accept one or more labels on a final `fallthrough` in a
+non-final clause. The checker accounts for jumps that bypass nullable guards
+and nonempty collection checks. `upstream_go_switch_test.go` compares
+acceptance and diagnostics with Go. `upstream_go_switch_runtime_test.go`
+compares grouped tests, labeled transfers, implicit fallthrough, cleanup
+and panic timing in both clause forms.
+
 `if` and `else if` accept the same initializer forms. A binding is visible to
 its condition and attached branches. `if_initializers_test.go` compares the
 evaluation order, shadowing, checked map bindings, and Result propagation with Go.
 
 Type switch cases can group types and `nil`. The binding keeps the subject's
 interface type whenever the case has multiple alternatives or matches `nil`
-alone. `type_switch_test.go` compares dispatch, typed nil handling, and mutable
-group bindings against Go. Duplicate and impossible labels are checked individually.
+alone. A bound default (`default const rest` or `default let rest`) also
+retains the subject's interface type. `type_switch_test.go` and
+`upstream_go_type_switch_runtime_test.go` compare dispatch, typed nil handling,
+capture and mutable bindings against Go. Duplicate and impossible labels
+are checked individually. `scoped_assignment_parity_test.go` covers writes
+to shadowed bindings in type switches, select receives and loop headers.
 
 ## OOP gaps and design decisions
 

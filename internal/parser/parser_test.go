@@ -229,6 +229,28 @@ function choose(input: GoReceiveChannel<int>, output: GoSendChannel<int>): void 
 	}
 }
 
+func TestTypeSwitchDefaultBinding(t *testing.T) {
+	program, count := parseSource(t, `function f(v: error): void { switch (v) { default let rest {} case nil {} } }`)
+	if count != 0 {
+		t.Fatalf("got %d parser diagnostics", count)
+	}
+	stmt := program.Declarations[0].(*ast.FunctionDecl).Body.Statements[0].(*ast.TypeSwitchStmt)
+	if first := stmt.Cases[0]; !first.Default || !first.HasBinding() || first.Constant || first.Name != "rest" || len(first.Labels) != 0 {
+		t.Fatalf("default binding: %#v", first)
+	}
+	for _, invalid := range []string{
+		"switch { default const x {} }",
+		"switch (v) { default let {} }",
+		"switch (v) { default const x as int {} }",
+		"switch (v) { default const x: return; }",
+		"switch (v) { case 1 {} default const x {} }",
+	} {
+		if _, count := parseSource(t, "function f(v: error): void {"+invalid+"}"); count == 0 {
+			t.Errorf("accepted %s", invalid)
+		}
+	}
+}
+
 func TestParsesTypeSwitchCaseShapes(t *testing.T) {
 	program, diagnosticCount := parseSource(t, `import go io from "io"; import go strings from "strings"; function classify(value: io.Reader): int { switch (value) { case const reader as *strings.Reader { return reader.Len(); } case let writer as io.Writer, *strings.Reader, nil { return 2; } case const _ as io.Reader { return 3; } case nil { return 4; } default { return 5; } } }`)
 	if diagnosticCount != 0 {

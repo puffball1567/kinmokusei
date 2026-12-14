@@ -124,6 +124,9 @@ func (p *Parser) parseStatement() ast.Statement {
 	}
 	defer p.leaveNesting()
 	switch {
+	case p.match(token.Semicolon):
+		// Empty statements have no effect on the last statement of a block.
+		return nil
 	case p.match(token.Const, token.Let):
 		return p.parseVariableStatement(p.previous())
 	case p.match(token.Return):

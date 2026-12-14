@@ -506,6 +506,7 @@ type VariableDecl struct {
 	ResolvedType     TypeRef
 	Value            Expression
 	Used             bool
+	Assigned         bool
 	Span             source.Span
 }
 
@@ -517,6 +518,7 @@ type Binding struct {
 	Name                string
 	GoMember            *MemberExpr
 	Used                bool
+	Assigned            bool
 	NonNull             bool // Validate an inferred native reference on publication.
 	ResolvedDeclaration source.Span
 	ResolvedType        TypeRef
@@ -785,6 +787,15 @@ func (c *ValueSwitchCase) GetSpan() source.Span { return c.Span }
 func (c *ValueSwitchCase) ExplicitFallthrough() *BranchStmt {
 	if c.Body != nil && len(c.Body.Statements) != 0 {
 		last := c.Body.Statements[len(c.Body.Statements)-1]
+		// Labels do not introduce a block. A labeled fallthrough still
+		// has to be the last direct statement in the clause.
+		for {
+			label, ok := last.(*LabeledStmt)
+			if !ok {
+				break
+			}
+			last = label.Statement
+		}
 		if branch, ok := last.(*BranchStmt); ok && branch.Kind == FallthroughBranch {
 			return branch
 		}
@@ -818,6 +829,7 @@ type TypeSwitchCase struct {
 	Default     bool
 	Body        *BlockStmt
 	Used        bool
+	Assigned    bool
 	Span        source.Span
 }
 

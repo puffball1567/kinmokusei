@@ -68,6 +68,16 @@ func checkUpstreamGoTypeCase(t *testing.T, goSource, kmSource, goError, kmError 
 	} else {
 		line := markedUpstreamErrorLine(t, goSource)
 		prefix := "baseline.go:" + strconv.Itoa(line) + ":"
+		// A duplicate case includes a second diagnostic at the original
+		// label. Check that location too, without allowing unrelated errors.
+		const firstCase = "// previous-case"
+		if strings.Contains(goSource, firstCase) {
+			previous := markedUpstreamLine(t, goSource, firstCase)
+			if len(goMessages) != 2 || !strings.HasPrefix(goMessages[1], "baseline.go:"+strconv.Itoa(previous)+":") || !strings.Contains(goMessages[1], "previous case") {
+				t.Fatalf("Go errors = %v, want previous case on line %d", goMessages, previous)
+			}
+			goMessages = goMessages[:1]
+		}
 		if len(goMessages) != 1 || !strings.HasPrefix(goMessages[0], prefix) {
 			t.Fatalf("Go errors = %v, want %q on line %d", goMessages, goError, line)
 		}
@@ -109,9 +119,13 @@ func checkUpstreamGoTypeCase(t *testing.T, goSource, kmSource, goError, kmError 
 
 func markedUpstreamErrorLine(t *testing.T, source string) int {
 	t.Helper()
-	const marker = "// want-error"
+	return markedUpstreamLine(t, source, "// want-error")
+}
+
+func markedUpstreamLine(t *testing.T, source, marker string) int {
+	t.Helper()
 	if strings.Count(source, marker) != 1 {
-		t.Fatalf("expected one error marker in %s", source)
+		t.Fatalf("expected one %s marker in %s", marker, source)
 	}
 	return strings.Count(source[:strings.Index(source, marker)], "\n") + 1
 }

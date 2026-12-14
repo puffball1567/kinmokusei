@@ -314,7 +314,10 @@ switch (value) {
 ```
 
 Reaching the end of a case body exits the switch. Use a final `fallthrough;`
-in a non-final case to enter the next body.
+in a non-final case to enter the next body. You can label that statement
+(`next: fallthrough;`) and use `goto next;` within the case. A trailing
+semicolon is an empty statement. A block after `fallthrough`, even `{}`,
+makes the branch invalid.
 
 Go equality permits assignment in either direction between the subject and the
 case type. For example, a `*bytes.Reader` subject can match an `io.Reader` case
@@ -385,6 +388,12 @@ Separate alternatives with commas, as in
 `case const matched as *strings.Reader, *bytes.Buffer, nil { ... }`.
 A single type narrows the binding to that type. A group, or a named `nil`
 case, gives the binding the subject's interface type.
+
+Use `default const rest { ... }` or `default let rest { ... }` to bind the
+unmatched value with the same interface type. No `as` annotation is needed.
+The binding exists only inside that body. Assigning to `rest` changes only
+the local copy. A bound default selects a type switch even without any
+typed cases and requires an explicit Go interface subject.
 
 Type switches also accept scoped initializers, as in
 `switch (const reader = open(); reader)`.

@@ -7,6 +7,8 @@ import (
 
 func TestFallthroughSemanticSuccessMatrix(t *testing.T) {
 	for _, test := range []struct{ name, source string }{
+		{"return through labeled fallthrough", `function value(input: int): int { switch (input) { case 0 { goto next; next: fallthrough; } default { return 8; } } }`},
+		{"constructor after label", `class Item {} class Holder { private item: Item; constructor(input: int) { switch (input) { case 0 { goto next; next: fallthrough; } default { this.item = new Item(); } } } }`},
 		{"case chain", `function value(input: int): int { let result = 0; switch (input) { case 0 { result += 1; fallthrough; } case 1 { result += 2; fallthrough; } default { result += 4; } } return result; }`},
 		{"default in middle", `function value(input: int): int { switch (input) { case 0 { fallthrough; } default { fallthrough; } case 2 { return 2; } } return 3; }`},
 		{"return proof through next case", `function value(input: int): int { switch (input) { case 0 { fallthrough; } case 1 { return 1; } default { return 2; } } }`},
@@ -33,7 +35,9 @@ func TestFallthroughSemanticFailureMatrix(t *testing.T) {
 		{"before another statement", `function bad(input: int): void { switch (input) { case 0 { fallthrough; call(); } default {} } }`, placement},
 		{"nested block", `function bad(input: int): void { switch (input) { case 0 { { fallthrough; } } default {} } }`, placement},
 		{"nested if", `function bad(input: int): void { switch (input) { case 0 { if (input > 0) { fallthrough; } } default {} } }`, placement},
-		{"labeled", `function bad(input: int): void { switch (input) { case 0 { next: fallthrough; } default {} } }`, placement},
+		{"unused label", `function bad(input: int): void { switch (input) { case 0 { next: fallthrough; } default {} } }`, "declared but not used"},
+		{"goto bypasses nullable condition", `class User { constructor(public name: string) {} } function bad(user: User | null, input: boolean): string { switch { case input { goto next; next: fallthrough; } case user !== null { return user.name; } default { return ""; } } }`, "must be checked against null"},
+		{"goto bypasses length proof", `class Item {} class Holder { private item: Item; constructor(xs: int[]) { switch (len(xs)) { case 0 { goto next; next: fallthrough; } default { for (const x of xs) { this.item = new Item(); } } } } }`, "non-null field"},
 		{"type switch", `function bad(input: error): void { switch (input) { case const value as error { fallthrough; } default {} } }`, placement},
 		{"select", `function bad(): void { select { default { fallthrough; } } }`, placement},
 		{"constructor direct case still uninitialized", `class Item {} class Holder { private item: Item; constructor(input: int) { switch (input) { case 0 { this.item = new Item(); fallthrough; } case 1 {} default { this.item = new Item(); } } } }`, `non-null field "item"`},

@@ -1693,7 +1693,10 @@ Both forms give each body its own local scope. A block after a colon, as in
 `case value: { ... }`, follows the TS-style rule.
 Fallthrough enters the next clause without evaluating its case expressions,
 including when it enters or leaves a non-final `default`. `break` exits the
-switch. Explicit `fallthrough` is rejected in the final case, nested blocks,
+switch. One or more labels may precede the final `fallthrough`. The usual
+`goto` scope and declaration rules apply. Trailing empty statements (`;`)
+are ignored, but even an empty block (`{}`) counts as a statement.
+Explicit `fallthrough` is rejected in the final case, nested blocks,
 `if`, type switches, and `select`. The subject
 and every case must be comparable under the same rules as generated Go.
 Duplicate constant cases, incompatible values, non-comparable types, and
@@ -1863,10 +1866,14 @@ const [reader, ok] = value as? *strings.Reader;
 ```
 
 Type-switch cases explicitly state the case-local static type and support `nil` and `default`.
-The `const name as Type` or `let name as Type` case shape selects a type
-switch. Mixing type-binding and ordinary value cases is rejected. A switch
-containing only value expressions, `nil`, or `default` is an ordinary value
-switch.
+A typed case or a bound default selects a type switch. A single concrete
+case narrows its binding. A grouped case, a named nil case and a bound
+default retain the subject's static interface type. Use `default const rest`
+or `default let rest` without an `as` annotation. The subject is evaluated
+once and each binding is local to its clause. A write to a mutable binding
+leaves the original variable unchanged, even if the binding is never read.
+Mixing type bindings and ordinary value cases is rejected. A switch containing
+only value expressions, `nil`, or an unbound `default` remains a value switch.
 
 ## Concurrency primitives
 

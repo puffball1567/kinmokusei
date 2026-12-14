@@ -298,8 +298,20 @@ func (c *Checker) lookupAssignmentSymbol(name string, span source.Span) (valueSy
 		if symbol, ok := c.scopes[i][name]; ok {
 			symbol = resolveLocalArrowType(symbol)
 			c.recordLocalArrowReference(symbol, name, span)
-			if symbol.rangeBinding != nil {
+			// Header and case bindings may be elided only if they are
+			// neither read nor written. A write must not count as a read
+			// for Result error checks or Go's unused variable rule.
+			switch {
+			case symbol.declaration != nil:
+				symbol.declaration.Assigned = true
+			case symbol.multiDeclaration != nil:
+				symbol.multiDeclaration.Bindings[symbol.multiIndex].Assigned = true
+			case symbol.rangeBinding != nil:
 				symbol.rangeBinding.Assigned = true
+			case symbol.selectCase != nil:
+				symbol.selectCase.Bindings[symbol.selectIndex].Assigned = true
+			case symbol.typeSwitchCase != nil:
+				symbol.typeSwitchCase.Assigned = true
 			}
 			return symbol, true
 		}

@@ -139,6 +139,10 @@ func valueSwitchCaseFallthroughReachable(clause *ast.ValueSwitchCase) bool {
 		return true
 	}
 	statements := clause.Body.Statements
+	// A goto may reach the final label even when the prefix terminates.
+	if _, labeled := statements[len(statements)-1].(*ast.LabeledStmt); labeled {
+		return true
+	}
 	return !statementsDefinitelyStopBlock(statements[:len(statements)-1])
 }
 
