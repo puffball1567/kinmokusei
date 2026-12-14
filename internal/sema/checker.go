@@ -39,6 +39,7 @@ type Checker struct {
 	goTypeExpressions          map[source.Span]ast.TypeRef
 	goTypeExpressionMethods    map[source.Span]map[string]ast.CallableSignature
 	callbackBindings           map[ast.CallbackBinding]bool
+	inferredTasks              map[ast.TaskCallShape]bool
 	nativeTypeMethodSets       map[source.Span]ast.NativeTypeMethodSet
 	inConstructor              bool
 	inFieldInitializer         bool
@@ -147,6 +148,7 @@ func CheckScopedWithGoImporterAndPolicy(program *ast.Program, allowed map[string
 		goTypeExpressions:       map[source.Span]ast.TypeRef{},
 		goTypeExpressionMethods: map[source.Span]map[string]ast.CallableSignature{},
 		callbackBindings:        map[ast.CallbackBinding]bool{},
+		inferredTasks:           map[ast.TaskCallShape]bool{},
 		nativeTypeMethodSets:    map[source.Span]ast.NativeTypeMethodSet{},
 
 		nativeInterfaceDeclarations:  map[string]*ast.InterfaceDecl{},
@@ -250,6 +252,7 @@ func CheckScopedWithGoImporterAndPolicy(program *ast.Program, allowed map[string
 	program.GoTypeExpressions = c.goTypeExpressions
 	program.GoTypeExpressionMethods = c.goTypeExpressionMethods
 	program.CallbackBindings = c.callbackBindings
+	program.InferredTasks = c.inferredTasks
 	program.NativeTypeMethodSets = c.nativeTypeMethodSets
 	c.reportUnusedResultErrors()
 	program.UsesTasks = c.usesTasks
@@ -606,8 +609,7 @@ func (c *Checker) checkStatement(stmt ast.Statement) {
 		if stmt.ResultTask && result.Element != nil {
 			value = *result.Element
 		}
-		c.prepareGoTypeForEmission(&value, stmt.Span)
-		stmt.ValueType = typeRefFromType(value, stmt.Span)
+		stmt.ValueType = c.taskConsumptionType(value, stmt.ResultTask, stmt.Span)
 	case *ast.ChannelSendStmt:
 		c.checkChannelSend(stmt)
 	}

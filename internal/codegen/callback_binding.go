@@ -10,6 +10,9 @@ import (
 )
 
 func callbackBinderName(context ast.CallbackBinding) string {
+	if context.Consumed > 0 {
+		return fmt.Sprintf("__kinmokuseiBindPrefix_%d_%d_%d_%d_%t_%d_%s", context.Consumed, context.Parameters, context.Results, context.Index, context.Variadic, context.Receiver, goName(context.Target))
+	}
 	return fmt.Sprintf("__kinmokuseiBindCallback_%d_%d_%d_%t_%d_%s", context.Parameters, context.Results, context.Index, context.Variadic, context.Receiver, goName(context.Target))
 }
 
@@ -73,7 +76,11 @@ func addCallbackBinders(file *goast.File, contexts map[ast.CallbackBinding]bool)
 		signature.TypeParams = &goast.FieldList{List: parameters}
 		extra := &goast.Field{Names: []*goast.Ident{goast.NewIdent("_")}, Type: witness}
 		signature.Params = &goast.FieldList{List: append([]*goast.Field{extra}, signature.Params.List...)}
-		helpers = append(helpers, &goast.FuncDecl{Name: goast.NewIdent(callbackBinderName(context)), Type: &signature, Body: binder.Body})
+		helper := &goast.FuncDecl{Name: goast.NewIdent(callbackBinderName(context)), Type: &signature, Body: binder.Body}
+		if context.Consumed > 0 {
+			bindCallbackPrefix(helper, witness, context)
+		}
+		helpers = append(helpers, helper)
 	}
 	sort.Slice(helpers, func(i, j int) bool {
 		return helpers[i].Name.Name < helpers[j].Name.Name

@@ -9,13 +9,16 @@ import (
 	kinmokuseiAST "github.com/puffball1567/kinmokusei/internal/ast"
 )
 
-func taskRuntimeDeclarations() ([]goast.Decl, error) {
-	const runtimeSource = `package taskruntime
+func taskRuntimeDeclarations(inferred map[kinmokuseiAST.TaskCallShape]bool) ([]goast.Decl, error) {
+	runtimeSource := `package taskruntime
 type __kinmokuseiTask[T any] struct { done chan struct{}; value T; panicValue any }
 type __kinmokuseiVoidTask struct { done chan struct{}; panicValue any }
 type __kinmokuseiResultTask[T any] struct { done chan struct{}; value T; err error; panicValue any }
 type __kinmokuseiVoidResultTask struct { done chan struct{}; err error; panicValue any }
 `
+	if len(inferred) != 0 {
+		runtimeSource += inferredTaskDeclarations(inferred)
+	}
 	parsed, err := parser.ParseFile(token.NewFileSet(), "task_runtime.go", runtimeSource, parser.AllErrors)
 	if err != nil {
 		return nil, fmt.Errorf("parse internal task runtime: %w", err)
@@ -75,6 +78,9 @@ func taskTypeFromAnnotation(value kinmokuseiAST.TypeRef, resultTask, void bool) 
 }
 
 func generateTaskStart(expr *kinmokuseiAST.TaskStartExpr) (goast.Expr, error) {
+	if expr.Inferred != nil {
+		return generateInferredTask(expr)
+	}
 	body, call, err := captureTaskCall(expr.Call)
 	if err != nil {
 		return nil, err
@@ -130,6 +136,9 @@ func generateAwait(expr *kinmokuseiAST.AwaitExpr) (goast.Expr, error) {
 	value, err := generateExpression(expr.Value)
 	if err != nil {
 		return nil, err
+	}
+	if !expr.ValueType.IsSpecified() && !expr.Void && !expr.ResultTask {
+		return inferredTaskAwait(value), nil
 	}
 	body := &goast.BlockStmt{List: []goast.Stmt{
 		&goast.AssignStmt{Lhs: []goast.Expr{goast.NewIdent("task")}, Tok: token.DEFINE, Rhs: []goast.Expr{value}},

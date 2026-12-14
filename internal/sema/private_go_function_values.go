@@ -128,10 +128,31 @@ func (c *Checker) bindNativeCallback(expr *ast.IndexExpr, call *goCallbackContex
 		c.checkMethodExpressionTypeShadowing(*member.MethodExpressionReceiver, expr.Span)
 		c.checkMethodExpressionTypeShadowing(*member.MethodExpressionTarget, expr.Span)
 	}
-	c.callbackBindings[binding] = true
 	expr.CallbackBinding = &binding
 	expr.NativeContractArguments = contracts
 	return true
+}
+
+// With private results there is no source-level return type for an
+// immediately invoked closure. Bind through each callback in order. Each
+// step sees just the remaining parameters, including a reusable variadic slot.
+func (c *Checker) registerCallbackBindings(expr *ast.CallExpr, partial bool) {
+	start := 0
+	for i, arg := range expr.Arguments {
+		index, ok := arg.(*ast.IndexExpr)
+		if !ok || index.CallbackBinding == nil {
+			continue
+		}
+		binding := index.CallbackBinding
+		if partial {
+			drop := min(start, binding.Index)
+			binding.Parameters -= drop
+			binding.Index -= drop
+			binding.Consumed = i - start + 1
+			start = i + 1
+		}
+		c.callbackBindings[*binding] = true
+	}
 }
 
 func fixedCallbackContracts(contracts []ast.NativeContract) bool {

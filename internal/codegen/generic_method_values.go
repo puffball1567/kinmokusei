@@ -45,7 +45,7 @@ func upcastGenericMethodReceiver(member *ast.MemberExpr, receiver goast.Expr) go
 	return receiver
 }
 
-func generateInstantiatedValue(expr *ast.IndexExpr, callee goast.Expr) (goast.Expr, error) {
+func generateInstantiatedValue(expr *ast.IndexExpr, callee goast.Expr, prefix ...goast.Expr) (goast.Expr, error) {
 	typeArguments := expr.TypeArguments
 	if len(expr.ResolvedTypeArguments) != 0 {
 		typeArguments = expr.ResolvedTypeArguments
@@ -64,7 +64,7 @@ func generateInstantiatedValue(expr *ast.IndexExpr, callee goast.Expr) (goast.Ex
 				return nil, fmt.Errorf("contextual callback binding requires a receiving Go function")
 			}
 			binder = callbackBinderName(*context)
-			args = append([]goast.Expr{callee}, args...)
+			args = append(append([]goast.Expr{callee}, prefix...), args...)
 		} else {
 			binder = nativeBindingName(goName(member.ResolvedName))
 		}

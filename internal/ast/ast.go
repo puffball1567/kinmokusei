@@ -31,6 +31,7 @@ type Program struct {
 	// editor selectors.
 	NativeTypeMethodSets map[source.Span]NativeTypeMethodSet
 	CallbackBindings     map[CallbackBinding]bool
+	InferredTasks        map[TaskCallShape]bool
 	// UnimportedReferences prevents aliases from exposing their runtime target's
 	// original source spelling after modules are flattened.
 	UnimportedReferences map[source.Span]bool
@@ -1025,7 +1026,15 @@ type PropagateExpr struct {
 func (*PropagateExpr) expression()            {}
 func (e *PropagateExpr) GetSpan() source.Span { return e.Span }
 
+// TaskCallShape describes the callable remaining after any callback prefixes
+// have been captured. Go infers its parameter types and single result.
+type TaskCallShape struct {
+	Parameters int
+	Variadic   bool
+}
+
 type TaskStartExpr struct {
+	Inferred   *TaskCallShape
 	Call       *CallExpr
 	ValueType  TypeRef
 	ResultTask bool
@@ -1302,7 +1311,10 @@ type CallbackBinding struct {
 	Target                     string
 	Receiver                   CallbackReceiver
 	Parameters, Results, Index int
-	Variadic                   bool
+	// Consumed counts arguments through this callback when the binder
+	// returns a function accepting the remaining arguments.
+	Consumed int
+	Variadic bool
 }
 
 type IndexExpr struct {

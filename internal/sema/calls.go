@@ -366,17 +366,19 @@ func (c *Checker) recordCallSignature(expr *ast.CallExpr, callable Type) {
 	}
 	expr.GenericCall = expr.GenericCall || callable.Generic
 	controlled := c.callControl != nil && c.callControl.Value == expr
+	partial := false
 	if !controlled && expr.CapturesCallbackCallee() {
-		// Both the local function scope and Task storage need to name the
-		// result. Plain go and defer statements discard it at the call site.
 		result := *callable.Result
 		if !typeNameableForEmission(result) {
-			c.report(expr.Span, "dynamic call with a bound callback returns a private Go type; use a wrapper with a public result type")
+			partial = true
 		} else if c.taskLaunchCall != expr {
 			c.prepareGoTypeForEmission(&result, expr.Span)
 			ref := typeRefFromType(result, expr.Span)
 			expr.CallbackResult = &ref
 		}
+	}
+	if !callable.Generic {
+		c.registerCallbackBindings(expr, partial)
 	}
 	if controlled && c.callControl.Kind == ast.DeferCall && !callable.Generic {
 		ref := typeRefFromType(callable, expr.Span)

@@ -154,7 +154,7 @@ func TestContextualFunctionValuePrivateMethodDiagnostics(t *testing.T) {
 	files := map[string]string{
 		"go.mod":           "module contextual-private.test\n\ngo 1.23\nrequire example.com/native v0.0.0\nreplace example.com/native => ./native\n",
 		"native/go.mod":    "module example.com/native\n\ngo 1.23\n",
-		"native/native.go": "package native\ntype hidden int\nfunc Accept(f func(hidden)hidden)int{return int(f(7))}\nfunc Factory()func(func(hidden)hidden)int{return Accept}\nfunc Private()func(func(hidden)hidden)hidden{return func(f func(hidden)hidden)hidden{return f(1)}}\n",
+		"native/native.go": "package native\ntype hidden int\nfunc Accept(f func(hidden)hidden)int{return int(f(7))}\nfunc Factory()func(func(hidden)hidden)int{return Accept}\nfunc Generic[T any](v T)hidden{return 7}\nfunc Private()func(func(hidden)hidden)hidden{return func(f func(hidden)hidden)hidden{return f(1)}}\n",
 	}
 	for name, input := range files {
 		path := filepath.Join(root, filepath.FromSlash(name))
@@ -174,8 +174,9 @@ class Keeper{
 const k=new Keeper();
 const value=`
 	for _, test := range []struct{ name, call, want string }{
-		{"private result", "native.Private()(k.id)", "returns a private Go type"},
-		{"private Task result", "():void=>{const task=go native.Private()(k.id);const n=await task;}", "returns a private Go type"},
+		{"private result constraint", "native.Private()(k.text)", "constraint"},
+		{"private result from generic callee", "():void=>{const task=go native.Generic(1);detach task;}", "requires a non-generic callee"},
+		{"private Task constraint", "():void=>{const task=go native.Private()(k.text);const n=await task;}", "constraint"},
 		{"dynamic constraint", "native.Factory()(k.text)", "constraint"},
 		{"constraint", "native.Accept(k.text)", "constraint"},
 	} {

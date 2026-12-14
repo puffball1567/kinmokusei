@@ -57,6 +57,7 @@ func (c *Checker) initializerChecker() *Checker {
 		goTypeExpressionMethods: c.goTypeExpressionMethods,
 		nativeTypeMethodSets:    c.nativeTypeMethodSets,
 		callbackBindings:        c.callbackBindings,
+		inferredTasks:           c.inferredTasks,
 
 		nativeInterfaceDeclarations:   c.nativeInterfaceDeclarations,
 		anonymousInterfaceMembers:     c.anonymousInterfaceMembers,

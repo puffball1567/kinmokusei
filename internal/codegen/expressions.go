@@ -332,10 +332,24 @@ func generateUncheckedExpression(expr kinmokuseiAST.Expression) (goast.Expr, err
 			}
 			args = append(args, genericReceiver)
 		}
-		for _, arg := range expr.Arguments {
+		remaining := expr.Arguments
+		for i, arg := range expr.Arguments {
 			var generated goast.Expr
 			var err error
 			if index, ok := arg.(*kinmokuseiAST.IndexExpr); ok && index.CallbackBinding != nil {
+				if index.CallbackBinding.Consumed > 0 {
+					// The next binder takes the saved callee, earlier arguments
+					// and this callback's captures, in source order.
+					for j := range args {
+						args[j] = snapshotOrderedValue(remaining[j], args[j])
+					}
+					callee, err = generateInstantiatedValue(index, evaluatedValue(callee), args...)
+					if err != nil {
+						return nil, err
+					}
+					args, remaining = nil, expr.Arguments[i+1:]
+					continue
+				}
 				witness := callee
 				if !expr.StaticCallee {
 					witness = goast.NewIdent(callbackCalleeName)
@@ -349,9 +363,9 @@ func generateUncheckedExpression(expr kinmokuseiAST.Expression) (goast.Expr, err
 			}
 			args = append(args, generated)
 		}
-		orderExpressionList(expr.Arguments, args[len(args)-len(expr.Arguments):])
-		if expressionListMayHaveEffects(expr.Arguments) {
-			for i := 0; i < len(args)-len(expr.Arguments); i++ {
+		orderExpressionList(remaining, args[len(args)-len(remaining):])
+		if expressionListMayHaveEffects(remaining) {
+			for i := 0; i < len(args)-len(remaining); i++ {
 				args[i] = evaluatedValue(args[i])
 			}
 			if !expr.StaticCallee && !expr.GenericCall && !expr.Conversion && expr.Builtin == kinmokuseiAST.NotBuiltinCall && !expr.CapturesCallbackCallee() {

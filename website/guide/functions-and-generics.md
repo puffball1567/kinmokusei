@@ -184,10 +184,25 @@ In `native.Factory()(makeKeeper().id)`, the factory runs once, before
 the current call still uses its original value. With `defer` or `go`, both
 expressions run when you register the defer or launch the work.
 
-For a computed or mutable callee, the compiler must be able to name the
-result type in the generated Go expression or Task. If the result is private,
-use a Go wrapper that returns a public type. Plain `go` and `defer` statements
-discard the result and do not need to name it.
+The receiving function can return a private Go type, too. Suppose
+`native.Factory()` returns a function of type `func(func(hidden) hidden) hidden`
+and `native.Read` accepts a `hidden`. You can pass the result back to Go
+without spelling the type:
+
+```ts
+const value = native.Factory()(keeper.id)
+const first = native.Read(value)
+
+const task = go native.Factory()(keeper.id)
+const second = native.Read(await task)
+```
+
+An ordinary call also supports multiple private results and variadic
+callbacks. A Task can carry one private result from a non-generic Go
+function. The callback itself can be generic. The callee, receiver and
+arguments are evaluated at launch. A panic in the worker is raised again
+at `await`. Use a wrapper for a generic callee returning a private type
+or a raw multiple-result call that you want to launch as a Task.
 
 Ordinary `values[index]` remains indexing when `values` is a collection, even if
 it shadows a generic function. Constraints are checked when the function is
