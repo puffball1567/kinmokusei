@@ -337,9 +337,6 @@ func (p *Parser) parseValueSwitchCase(start token.Token, defaultCase bool) *ast.
 func (p *Parser) parseColonSwitchBody(start token.Token) *ast.BlockStmt {
 	body := &ast.BlockStmt{}
 	for !p.at(token.Case) && !p.at(token.Default) && !p.at(token.RightBrace) && !p.at(token.EOF) {
-		if p.match(token.Semicolon) {
-			continue
-		}
 		before := p.current
 		if statement := p.parseStatement(); statement != nil {
 			body.Statements = append(body.Statements, statement)

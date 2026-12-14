@@ -11,6 +11,12 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Allow a label on the final `fallthrough` of a non-final value switch case.
+  A `goto` to that label enters the next body without testing its conditions.
+  Empty statements (`;`) in blocks no longer count as syntax errors.
+  The checker also rejects constructor paths that rely on a length test
+  skipped by a jump into the next case.
+
 - Preserve array element reads in `for ... of` when a named value is unused.
   A nil pointer to a nonempty array now panics before the first iteration,
   as in Go. Use `[index, _]` to visit only the indexes.

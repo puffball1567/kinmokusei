@@ -1693,7 +1693,10 @@ Both forms give each body its own local scope. A block after a colon, as in
 `case value: { ... }`, follows the TS-style rule.
 Fallthrough enters the next clause without evaluating its case expressions,
 including when it enters or leaves a non-final `default`. `break` exits the
-switch. Explicit `fallthrough` is rejected in the final case, nested blocks,
+switch. One or more labels may precede the final `fallthrough`. The usual
+`goto` scope and declaration rules apply. Trailing empty statements (`;`)
+are ignored, but even an empty block (`{}`) counts as a statement.
+Explicit `fallthrough` is rejected in the final case, nested blocks,
 `if`, type switches, and `select`. The subject
 and every case must be comparable under the same rules as generated Go.
 Duplicate constant cases, incompatible values, non-comparable types, and

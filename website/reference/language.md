@@ -314,7 +314,10 @@ switch (value) {
 ```
 
 Reaching the end of a case body exits the switch. Use a final `fallthrough;`
-in a non-final case to enter the next body.
+in a non-final case to enter the next body. You can label that statement
+(`next: fallthrough;`) and use `goto next;` within the case. A trailing
+semicolon is an empty statement. A block after `fallthrough`, even `{}`,
+makes the branch invalid.
 
 Go equality permits assignment in either direction between the subject and the
 case type. For example, a `*bytes.Reader` subject can match an `io.Reader` case

@@ -133,7 +133,8 @@ The [generics](../internal/compiler/upstream_go_generics_test.go),
 [channels](../internal/compiler/upstream_go_channels_test.go),
 [method sets](../internal/compiler/upstream_go_methodsets_test.go),
 [equality](../internal/compiler/upstream_go_equality_test.go),
-[range](../internal/compiler/upstream_go_range_test.go), and
+[range](../internal/compiler/upstream_go_range_test.go),
+[switches](../internal/compiler/upstream_go_switch_test.go), and
 [assignments and calls](../internal/compiler/upstream_go_assignments_test.go) matrices exercise
 selected Go 1.23.12 regressions in independently written Go and Kinmokusei
 programs. Each pair must agree on acceptance or rejection. Accepted Kinmokusei
@@ -153,15 +154,22 @@ source line and the reason for the rejection in both implementations.
 | [builtins0.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/builtins0.go) | 50 | Built-in arity, named types, spread, multiple-result forwarding, constant and runtime lengths, collection mutation, capacity, and ordered operands |
 | [shifts.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/shifts.go) | 21 | Constant operands, signed shift counts, contextual types, width overflow, and rejection of floating runtime shifts |
 | [expr3.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/expr3.go) | 31 | Array and pointer indexing, raw string byte offsets, array addressability, slice type identity, and static bounds |
-| [stmt0.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/stmt0.go) | 101 | Array, pointer, slice and string range bindings, map-slot assignment and addressability, typed keys and values, checked channel receives, direction checks, channel range, select cases, multiple assignment, return and argument forwarding, and `go`/`defer` call rules |
+| [stmt0.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/stmt0.go) | 159 | Switch operands, duplicate constants, labeled fallthrough, array, pointer, slice and string range bindings, map-slot assignment and addressability, typed keys and values, checked channel receives, direction checks, channel range, select cases, multiple assignment, return and argument forwarding, and `go`/`defer` call rules |
 | [methodsets.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/methodsets.go) | 31 | Bound and explicit receivers, pointer method addressability, method promotion through value and pointer embeddings, and interface constraints |
 | [range_int.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/spec/range_int.go) | 21 | Integer bounds, default and defined types, overflow and binding count |
 | [range.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/spec/range.go) | 21 | Iterator signatures, named callbacks, zero to two yielded values and binding types |
 | [expr2.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/expr2.go) | 34 | Array, record, pointer, interface, and channel comparison, named type identity, and nil-only comparison |
 
-The matrices contain 385 pairs, with 191 accepted and 194 rejected.
+The matrices contain 443 pairs, with 214 accepted and 229 rejected.
 Each pair checks one type-checking decision. The runtime comparisons below
 count input combinations separately.
+
+The [switch comparison](../internal/compiler/upstream_go_switch_runtime_test.go)
+checks 13 normal paths and 103 interruptions per clause form. It compares
+Go-style and TS-style switches with handwritten Go at each reachable call,
+including deferred calls. Five more inputs check return values after labeled
+fallthrough. Duplicate constant diagnostics in the type-check matrix also
+verify the location of the previous Go case.
 
 The [array range comparison](../internal/compiler/upstream_go_range_storage_test.go)
 checks 28 combinations of source, binding and pointer state and 48 combinations

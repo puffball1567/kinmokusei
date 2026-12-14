@@ -187,6 +187,21 @@ When `n` is `0`, this appends `"A"`. Go-style switches also allow `case nil`
 for slices, maps, and raw Go callbacks. An empty, initialized slice or map
 does not match `nil`.
 
+You can jump to the final `fallthrough` from within the same case. Here a
+cached item skips `refresh()`. Both paths from `case 1` run `render()` without
+testing whether `n` is `2`.
+
+```ts
+switch (n) {
+  case 1 {
+    if (cached) { goto ready; }
+    refresh();
+    ready: fallthrough;
+  }
+  case 2 { render(); }
+}
+```
+
 ### TS-style switch
 
 Put a colon after each case label. At the end of the body, execution continues

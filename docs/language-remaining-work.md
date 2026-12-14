@@ -739,6 +739,13 @@ accept initializers whose bindings are scoped to the switch.
 `switch_initializers_test.go` covers evaluation order, scoping, labeled control
 flow, checked bindings, Result propagation, and source mapping.
 
+Value switches accept one or more labels on a final `fallthrough` in a
+non-final clause. The checker accounts for jumps that bypass nullable guards
+and nonempty collection checks. `upstream_go_switch_test.go` compares
+acceptance and diagnostics with Go. `upstream_go_switch_runtime_test.go`
+compares grouped tests, labeled transfers, implicit fallthrough, cleanup
+and panic timing in both clause forms.
+
 `if` and `else if` accept the same initializer forms. A binding is visible to
 its condition and attached branches. `if_initializers_test.go` compares the
 evaluation order, shadowing, checked map bindings, and Result propagation with Go.
