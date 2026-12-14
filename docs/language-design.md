@@ -1298,7 +1298,11 @@ let timeout: time.Duration = time.Second;
 
 ## Functions and arrows
 
-Functions have explicit parameter and return types. Arrow functions support expression and block bodies, function-type annotations, callbacks, and Go function values. A block body with a non-void result must return on every path.
+Functions have explicit parameter and return types. Arrow functions support expression and block bodies, function-type annotations, callbacks, and Go function values. A block body with a non-void result must end in a terminating statement.
+The checker examines the last nonempty statement even when an earlier
+statement always returns. A valid `goto` transfers control. A `for` with no
+condition, including `for { ... }`, terminates the block if no `break` targets
+that loop. An explicit `true` condition still requires a return after the loop.
 
 Callable result lists may contain two or more ordinary value types. A matching
 multiple-result call can be forwarded directly, or each value can be supplied

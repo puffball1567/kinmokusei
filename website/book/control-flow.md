@@ -82,6 +82,29 @@ or await the same Task on repeated iterations. An update that restores a
 non-null value can establish that fact for the next iteration. `break` leaves
 the loop without running its post clause.
 
+## Loops without a condition
+
+`for { ... }` means the same thing as `for (;;) { ... }`. For example, this
+function counts how many times a positive integer can be halved before it
+reaches zero.
+
+```ts
+function bitLength(value: int): int {
+  let bits = 0;
+  for {
+    if (value <= 0) { return bits; }
+    value = value / 2;
+    bits++;
+  }
+}
+```
+
+The loop has no condition and no `break` targeting it, so the function
+needs no further `return`. A `break` that exits a nested switch leaves this
+rule intact. A labeled `break` that exits the loop itself requires a return
+after the loop, even when that branch is unreachable. The same requirement
+applies if you write an explicit condition such as `for (; true; )`.
+
 ## Range loops
 
 One binding receives values:
@@ -468,6 +491,22 @@ outer: for (let row = 0; row < 3; row++) {
 goto dispatch;
 dispatch: if (ready) { run(); }
 ```
+
+A `goto` can be the final statement in a function with a result. The target
+still needs a valid continuation. For example, jumping to `done:` immediately
+before the closing brace leaves the function without a result. In a `void`
+function you can use that form to skip the rest of a block.
+
+```ts
+function report(ready: boolean, notify: () => void): void {
+  if (!ready) { goto done; }
+  notify();
+  done:
+}
+```
+
+Use `done:;` to label an empty statement before another statement.
+The blank label `_:` can appear multiple times and declares no jump target.
 
 The checker rejects undefined/unused/duplicate labels, jumps into nested blocks, jumps over declarations, and jumps across `try`, `catch`, or `finally` boundaries. Task consumption and definite initialization must remain valid along every jump path.
 

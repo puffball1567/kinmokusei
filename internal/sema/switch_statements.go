@@ -32,7 +32,7 @@ func (c *Checker) checkSelect(stmt *ast.SelectStmt) {
 		c.checkBlock(clause.Body, false)
 		c.breakableDepth--
 		c.popScope()
-		if !definitelyReturns(clause.Body) {
+		if !blockTerminates(clause.Body) {
 			continuing = append(continuing, c.snapshotNullableFlow())
 		}
 	}
@@ -176,7 +176,7 @@ func (c *Checker) checkTypeSwitch(stmt *ast.TypeSwitchStmt) {
 		c.checkBlock(clause.Body, false)
 		c.breakableDepth--
 		c.popScope()
-		if !definitelyReturns(clause.Body) {
+		if !blockTerminates(clause.Body) {
 			continuing = append(continuing, c.snapshotNullableFlow())
 		}
 	}

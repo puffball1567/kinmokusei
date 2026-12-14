@@ -288,7 +288,7 @@ func (c *Checker) checkBlock(block *ast.BlockStmt, nested bool) {
 			}
 		}
 		labelFallsThrough := !terminated
-		if _, labeled := stmt.(*ast.LabeledStmt); labeled && terminated {
+		if terminated && hasNamedLabel(stmt) {
 			if reachableFlow != nil {
 				c.suppressFlowEffects--
 				c.restoreNullableFlow(*reachableFlow)

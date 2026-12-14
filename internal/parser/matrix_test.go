@@ -76,7 +76,7 @@ func TestParserFailureAndRecoveryMatrix(t *testing.T) {
 		{"missing parameter type", `function broken(value): void {} function recovered(): void {}`},
 		{"missing return type", `function broken(): {} function recovered(): void {}`},
 		{"goto missing label", `function broken(): void { goto; }`},
-		{"label missing statement", `function broken(): void { empty: }`},
+		{"invalid statement after label", `function broken(): void { invalid: ) }`},
 		{"missing expression", `function broken(): void { const value = ; } function recovered(): void {}`},
 		{"missing closing block", `function broken(): void { if (true) { return; }`},
 		{"invalid assignment target", `function broken(): void { (1 + 2) = 3; }`},

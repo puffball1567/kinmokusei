@@ -284,6 +284,7 @@ An assignment target is a mutable name, writable selector/index, or pointer dere
 if (condition) { } else { }
 while (condition) { }
 for (let i = 0; i < limit; i++) { }
+for { if (done) { break; } }
 for (const value of values) { }
 for (const [key, value] of map) { }
 break; continue; goto label; label: statement;
@@ -291,6 +292,11 @@ defer call();
 ```
 
 Conditions are parenthesized and must be `boolean`. `if`, `while`, `for`, `switch`, `select`, and `try` own braced bodies; a label instead prefixes one following statement as `name: statement`.
+
+`for { ... }` is short for `for (;;) { ... }`. A function with a result
+can end in a conditionless loop if no `break` targets it. A `break` that
+only leaves a nested loop, switch, or select is allowed. An explicit
+condition such as `true` does not qualify.
 
 An `if` or `else if` may start with a declaration or simple statement followed
 by an explicit `;` and a boolean condition, as in `if (const count = len(items); count > 0)`.
@@ -399,6 +405,11 @@ Type switches also accept scoped initializers, as in
 `switch (const reader = open(); reader)`.
 
 ### Labels and jumps
+
+`name:;` labels an empty statement. The semicolon can be omitted immediately
+before `}`. A blank label `_:` never declares a target. A final `goto`
+transfers control, but jumping to an empty label at the end of a function
+with a result still leaves a missing return.
 
 Labels may target loops, switches, selects, or ordinary statements as appropriate. `goto` cannot enter a nested block, jump over a declaration, cross a `try`/`catch`/`finally` boundary, or leave a task unconsumed. Updates are statements, not expressions.
 
