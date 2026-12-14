@@ -1189,7 +1189,14 @@ for (const [key, value] of lookup) { consumeEntry(key, value); }
 for (const index of 5) { consume(index); } // 0 through 4
 ```
 
-The single-binding form always binds the value, deliberately differing from the first Go range variable. Slice/array indexes are `int`; map keys keep their type; string indexes are UTF-8 byte offsets and values are `int32` code points. Invalid UTF-8 in raw `bstring` follows Go `RuneError` behavior; verified `string` contains no invalid encodings. Map order is unspecified. Sources execute once, and range values are copies.
+The single-binding form always binds the value, deliberately differing from the first Go range variable. Slice/array indexes are `int`; map keys keep their type; string indexes are UTF-8 byte offsets and values are `int32` code points. Invalid UTF-8 in raw `bstring` follows Go `RuneError` behavior; verified `string` contains no invalid encodings. Map order is unspecified. Range values are copies.
+
+Range evaluates the source once, with Go's constant-length exception. For a
+fixed array or pointer to a fixed array, `[i, _]` or a single `_` requests no
+element reads. If `len(source)` is constant, the loop skips evaluation of
+`source` in these forms. A named value binding, including an unused one,
+requests element reads. A nil pointer to a nonempty array then panics before
+the body executes. A source function call still runs once in either form.
 
 Integer ranges require one binding (or `_`) and lower to Go integer range.
 They yield zero through the bound minus one; zero and negative bounds do not

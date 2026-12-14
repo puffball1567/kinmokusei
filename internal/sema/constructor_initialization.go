@@ -189,7 +189,7 @@ func (a constructorInitializationAnalyzer) statementWithRangeProof(statement ast
 			}
 		}
 	case *ast.ForRangeStmt:
-		if statement.Kind == ast.CollectionRange && nonEmpty.contains(constructorRangeSourceDeclaration(statement.Source)) {
+		if statement.Kind.IsCollection() && nonEmpty.contains(constructorRangeSourceDeclaration(statement.Source)) {
 			return a.loop(statement.Body, initial, true, true)
 		}
 	}

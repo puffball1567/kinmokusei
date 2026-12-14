@@ -112,7 +112,20 @@ Supported sources and bindings:
 | Function iterator yielding one value | yielded value | Not supported |
 | Function iterator yielding two values | second yielded value | both yielded values |
 
-The source evaluates once. Bindings may be `const` or `let` and may carry explicit annotations. Map order is unspecified; channel range continues until close and drain.
+Bindings may be `const` or `let` and may carry explicit annotations. Map order is unspecified. Channel range continues until close and drain.
+
+A loop normally evaluates its source once. When you discard the value with
+`_`, an array loop can use a constant length without reading the array.
+A named value still requests a read even if the loop body never uses it.
+
+```ts
+const p: *[3]int = nil;
+for (const [i, _] of p) { visit(i); } // visits 0, 1, 2
+for (const unused of p) { work(); }   // panics before work() runs
+```
+
+If you replace `p` with a call such as `getArrayPointer()`, the loop calls
+that function once even when it only needs the indexes.
 
 Integer ranges with a nonpositive bound execute zero times. Function iterators
 include Go `iter.Seq` / `iter.Seq2` and compatible source functions or methods;

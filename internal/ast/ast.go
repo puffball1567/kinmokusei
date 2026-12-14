@@ -706,7 +706,12 @@ const (
 	IteratorRange
 	IteratorPairRange
 	IteratorZeroRange
+	ArrayRange // fixed arrays and pointers to fixed arrays
 )
+
+func (kind ForRangeKind) IsCollection() bool {
+	return kind == CollectionRange || kind == ArrayRange
+}
 
 // ForRangeStmt binds a value, or a key/index and value pair, in a fresh loop
 // scope. Kind is resolved semantically so lowering preserves Go range rules.

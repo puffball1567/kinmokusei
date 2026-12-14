@@ -278,7 +278,7 @@ func generateStatement(stmt kinmokuseiAST.Statement) (goast.Stmt, error) {
 		}
 		for index := len(stmt.Bindings) - 1; index >= 0; index-- {
 			binding := stmt.Bindings[index]
-			if binding.Name == "_" || !binding.Assigned || binding.Used {
+			if !rangeBindingNeeded(stmt, index) || binding.Used {
 				continue
 			}
 			body.List = append([]goast.Stmt{&goast.AssignStmt{
@@ -287,7 +287,7 @@ func generateStatement(stmt kinmokuseiAST.Statement) (goast.Stmt, error) {
 			}}, body.List...)
 		}
 		if stmt.Kind == kinmokuseiAST.ChannelRange || stmt.Kind == kinmokuseiAST.IntegerRange || stmt.Kind == kinmokuseiAST.IteratorRange {
-			if len(stmt.Bindings) == 1 && rangeBindingNeeded(stmt.Bindings[0]) {
+			if len(stmt.Bindings) == 1 && rangeBindingNeeded(stmt, 0) {
 				result.Key = goast.NewIdent(goName(stmt.Bindings[0].Name))
 				result.Tok = token.DEFINE
 			}
@@ -295,7 +295,7 @@ func generateStatement(stmt kinmokuseiAST.Statement) (goast.Stmt, error) {
 		}
 		if len(stmt.Bindings) == 1 {
 			binding := stmt.Bindings[0]
-			if rangeBindingNeeded(binding) {
+			if rangeBindingNeeded(stmt, 0) {
 				result.Key = goast.NewIdent("_")
 				result.Value = goast.NewIdent(goName(binding.Name))
 				result.Tok = token.DEFINE
@@ -304,14 +304,14 @@ func generateStatement(stmt kinmokuseiAST.Statement) (goast.Stmt, error) {
 		}
 		if len(stmt.Bindings) == 2 {
 			key, value := stmt.Bindings[0], stmt.Bindings[1]
-			if rangeBindingNeeded(value) {
+			if rangeBindingNeeded(stmt, 1) {
 				result.Key = goast.NewIdent("_")
-				if rangeBindingNeeded(key) {
+				if rangeBindingNeeded(stmt, 0) {
 					result.Key = goast.NewIdent(goName(key.Name))
 				}
 				result.Value = goast.NewIdent(goName(value.Name))
 				result.Tok = token.DEFINE
-			} else if rangeBindingNeeded(key) {
+			} else if rangeBindingNeeded(stmt, 0) {
 				result.Key = goast.NewIdent(goName(key.Name))
 				result.Tok = token.DEFINE
 			}
@@ -545,6 +545,12 @@ func generateForClause(stmt kinmokuseiAST.Statement, initializer bool) (goast.St
 	}
 }
 
-func rangeBindingNeeded(binding kinmokuseiAST.RangeBinding) bool {
-	return binding.Name != "_" && (binding.Used || binding.Assigned)
+func rangeBindingNeeded(stmt *kinmokuseiAST.ForRangeStmt, index int) bool {
+	binding := stmt.Bindings[index]
+	// Dropping a named array value can turn a read through a nil pointer
+	// into an index-only loop. Go can even skip evaluating the entire
+	// array expression when the length is constant. Only an explicit
+	// blank value opts into that behavior.
+	arrayValue := stmt.Kind == kinmokuseiAST.ArrayRange && index == len(stmt.Bindings)-1
+	return binding.Name != "_" && (binding.Used || binding.Assigned || arrayValue)
 }
