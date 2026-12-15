@@ -128,6 +128,7 @@ race-enabled.
 The [generics](../internal/compiler/upstream_go_generics_test.go),
 [callback inference](../internal/compiler/upstream_go_callbacks_test.go),
 [generic Task inputs](../internal/compiler/upstream_go_task_tuple_test.go),
+[Task interface arguments](../internal/compiler/upstream_go_task_interface_test.go),
 [built-ins](../internal/compiler/upstream_go_builtins_test.go),
 [complex numbers](../internal/compiler/upstream_go_complex_test.go),
 [integer enum constants](../internal/compiler/upstream_go_enum_constants_test.go),
@@ -160,7 +161,7 @@ source line and the reason for the rejection in both implementations.
 | [builtins0.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/builtins0.go) | 106 | Complex construction and projection, typed and untyped components, built-in arity, named types, spread, multiple-result forwarding, constant and runtime lengths, collection mutation, capacity, and ordered operands |
 | [const1.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/const1.go) | 22 | Typed Go constants compared with integer enum members, exact numeric expressions, explicit conversions, rounding and representability |
 | [shifts.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/shifts.go) | 21 | Constant operands, signed shift counts, contextual types, width overflow, and rejection of floating runtime shifts |
-| [expr3.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/expr3.go) | 53 | Generic Task calls with fixed and variadic parameters, multiple results and explicit type arguments, array and pointer indexing, raw string byte offsets, array addressability, slice type identity, and static bounds |
+| [expr3.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/expr3.go) | 75 | Interface arguments, slice expansion, generic Task calls with fixed and variadic parameters, multiple results and explicit type arguments, array and pointer indexing, raw string byte offsets, array addressability, slice type identity, and static bounds |
 | [stmt0.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/stmt0.go) | 216 | Type switch scopes and case identity, bound defaults, write-only headers, switch operands, duplicate constants, labeled fallthrough, array, pointer, slice and string range bindings, map-slot assignment and addressability, typed keys and values, checked channel receives, direction checks, channel range, select cases, multiple assignment, return and argument forwarding, and `go`/`defer` call rules |
 | [stmt1.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/stmt1.go) | 64 | Final statements, conditional returns, loops, nested breaks, switch fallthrough, type switches and select |
 | [gotos.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/gotos.go) | 18 | Forward, backward and outward jumps, block-end targets, skipped declarations and illegal block entry |
@@ -170,7 +171,7 @@ source line and the reason for the rejection in both implementations.
 | [range.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/spec/range.go) | 21 | Iterator signatures, named callbacks, zero to two yielded values and binding types |
 | [expr2.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/expr2.go) | 34 | Array, record, pointer, interface, and channel comparison, named type identity, and nil-only comparison |
 
-The matrices contain 700 pairs, with 356 accepted and 344 rejected.
+The matrices contain 722 pairs, with 368 accepted and 354 rejected.
 Each pair checks one type-checking decision. The runtime comparisons below
 count input combinations separately.
 
@@ -227,6 +228,12 @@ checks 325 outcomes against handwritten Go. For each of 65 inputs it compares
 a nine-result vector, receiver and argument evaluation order, detached
 delivery, a producer panic and a worker panic. The vector covers different
 private types, a partial type argument list and empty and nonempty variadic tails.
+
+The [Task interface comparison](../internal/compiler/generic_task_interface_test.go)
+checks 16 results and one evaluation trace for each of 65 inputs, for 1,105
+comparisons with handwritten Go. It covers dynamic types, nil interfaces,
+typed nil pointers, generic callbacks, mixed variadic arguments and named
+and anonymous method interfaces.
 
 The [generic runtime comparison](../internal/compiler/upstream_go_generics_runtime_test.go)
 exercises callback order, empty variadics, named slices, and inferred results.

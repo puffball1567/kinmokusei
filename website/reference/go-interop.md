@@ -231,6 +231,13 @@ before launching `Add`. The compiler checks that capture preserves the
 Go function signature and every inferred type argument. Fixed and variadic
 parameters are supported. A Task still carries at most one raw Go result.
 
+The caller can pass a concrete value to an interface parameter even when
+a different argument fixes a private type. This includes `any`, `error`
+and accessible named and anonymous interfaces. The argument must satisfy
+the original interface. Variadic arguments are converted individually.
+Expanding a slice still requires an assignable slice type. For example,
+`[]int` cannot expand into `...any`.
+
 When a public Go bound uses `comparable` to filter array or struct types,
 declare the element type parameters before the bound that depends on them.
 For example, with `Pair<E>` combining `~[2]E` and `comparable`, write

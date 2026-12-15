@@ -334,6 +334,8 @@ callback directly so the type of `value` supplies its context.
 Development builds also accept `go lib.Add(lib.HiddenPair(n))` when both
 results determine the same private integer type. The caller evaluates
 `HiddenPair` once and the worker calls `Add` with both values.
+If a parameter expects a Go interface, the caller converts that argument
+before launch. Other arguments can still determine a private type.
 See [function values](../guide/functions-and-generics.md) for the limits.
 Constraints are checked at instantiation, and native text/nullability and
 Result contracts remain visible through the callable. Concrete non-null
