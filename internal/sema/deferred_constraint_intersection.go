@@ -47,7 +47,7 @@ func (c *Checker) specializeConstraintIntersection(symbol *interfaceSymbol, cont
 			if problem := constraintIntersectionStorageProblem(candidate.Type(), unavailable); problem != "" {
 				return nil, nil, problem
 			}
-			shape := substituteNativeTypeParameters(sourceShape, bindings)
+			shape := c.substituteNativeTypeParameters(sourceShape, bindings)
 			// Alternatives that were disjoint before substitution can now
 			// overlap. Check their contracts before keeping the broader term.
 			keep := true

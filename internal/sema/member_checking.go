@@ -200,7 +200,7 @@ func (c *Checker) checkMemberAccess(expr *ast.MemberExpr, write bool) Type {
 			expr.ResolvedName = field.goName
 			expr.ResolvedDeclaration = field.declarationSpan
 			expr.Addressable = true
-			fieldType := substituteNativeTypeParameters(field.typeInfo, nativeClassBindings(class, object))
+			fieldType := c.substituteNativeTypeParameters(field.typeInfo, nativeClassBindings(class, object))
 			if key, stable := c.stableMemberFlowKey(expr); stable {
 				c.memberTypes[key] = fieldType
 				if state, proven := c.memberFlow[key]; proven && state.nonNull && fieldType.Kind == Nullable {
@@ -264,7 +264,7 @@ func (c *Checker) checkMemberAccess(expr *ast.MemberExpr, write bool) Type {
 							expr.ResolvedDeclaration = field.declarationSpan
 							expr.Addressable = nativePointer || c.isAddressableExpression(expr.Object)
 							c.recordLayoutFieldReceiver(expr, object)
-							return substituteNativeTypeParameters(field.typeInfo, nativeStructBindings(structure, underlying))
+							return c.substituteNativeTypeParameters(field.typeInfo, nativeStructBindings(structure, underlying))
 						}
 					}
 				}
@@ -291,7 +291,7 @@ func (c *Checker) checkMemberAccess(expr *ast.MemberExpr, write bool) Type {
 				expr.ResolvedName = method.goName
 				expr.ResolvedDeclaration = method.declarationSpan
 				expr.BoundMethod = true
-				callable := substituteNativeTypeParameters(method.typeInfo, nativeDefinedTypeBindings(symbol, nativeObject))
+				callable := c.substituteNativeTypeParameters(method.typeInfo, nativeDefinedTypeBindings(symbol, nativeObject))
 				recordReceiverContracts(expr, nativeObject, object, callable, method)
 				return callable
 			}
@@ -316,7 +316,7 @@ func (c *Checker) checkMemberAccess(expr *ast.MemberExpr, write bool) Type {
 			c.recordGoReference(expr.NameSpan, method.goDeclaration)
 		}
 		expr.BoundMethod = true
-		return substituteNativeTypeParameters(method.typeInfo, nativeInterfaceBindings(contract, object))
+		return c.substituteNativeTypeParameters(method.typeInfo, nativeInterfaceBindings(contract, object))
 	}
 	if object.Kind == GoPackage {
 		return c.checkGoMember(expr, object.GoPackage)
@@ -429,7 +429,7 @@ func (c *Checker) checkNew(expr *ast.NewExpr) Type {
 		bindings := nativeClassBindings(class, classType)
 		parameters = make([]Type, len(class.constructor))
 		for index := range class.constructor {
-			parameters[index] = substituteNativeTypeParameters(class.constructor[index], bindings)
+			parameters[index] = c.substituteNativeTypeParameters(class.constructor[index], bindings)
 		}
 	}
 	c.checkConstructorArguments(expr.Arguments, expr.Expanded, parameters, class.constructorVariadic, fmt.Sprintf("constructor %q", expr.ClassName), expr.Span)

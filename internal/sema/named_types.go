@@ -502,9 +502,10 @@ func (c *Checker) resolveNativeType(symbol *nativeTypeSymbol) Type {
 		symbol.typeInfo = underlying
 	} else {
 		underlyingGo, ok := goTypeOf(underlying)
-		if !ok && underlying.Kind == GoPointer && underlying.Element != nil && underlying.Element.Kind == Struct {
-			// Indirections may refer to a source struct before its cached Go
-			// descriptor is available. Its canonical named identity is stable.
+		structPointer := underlying.Kind == GoPointer && underlying.Element != nil && underlying.Element.Kind == Struct
+		if !ok && (unnamedStorageCollection(underlying) || structPointer) {
+			// Resolve source references inside collections and forward struct
+			// pointers without allowing a distinct class or interface itself.
 			underlyingGo, ok = c.goTypeForNativeStorage(underlying)
 		}
 		if !ok {
@@ -542,6 +543,15 @@ func (c *Checker) resolveNativeType(symbol *nativeTypeSymbol) Type {
 	}
 	symbol.state = 2
 	return symbol.typeInfo
+}
+
+// Explicit and inferred arguments must instantiate the same Go type. Keep
+// source identity and nullability in TypeArguments, separate from Go storage.
+func (c *Checker) nativeTypeArgumentStorage(argument Type) (gotypes.Type, bool) {
+	if storage, ok := goTypeOf(argument); ok {
+		return storage, true
+	}
+	return c.goTypeForNativeStorage(argument)
 }
 
 func (c *Checker) resolveNativeDefinedType(ref ast.TypeRef, symbol *nativeTypeSymbol) Type {
@@ -588,7 +598,7 @@ func (c *Checker) resolveNativeDefinedType(ref ast.TypeRef, symbol *nativeTypeSy
 		for index, parameter := range symbol.typeParameters {
 			bindings[parameter.GoType] = arguments[index]
 		}
-		return substituteNativeTypeParameters(base, bindings)
+		return c.substituteNativeTypeParameters(base, bindings)
 	}
 	sourceBounds := c.hasSourceInterfaceBounds(symbol.typeParameters)
 	deferred := !c.nativeInterfaceArgumentsReady
@@ -597,10 +607,7 @@ func (c *Checker) resolveNativeDefinedType(ref ast.TypeRef, symbol *nativeTypeSy
 	}
 	goArguments := make([]gotypes.Type, got)
 	for index, argument := range arguments {
-		goArgument, ok := goTypeOf(argument)
-		if sourceBounds && !ok {
-			goArgument, ok = c.goTypeForNativeStorage(argument)
-		}
+		goArgument, ok := c.nativeTypeArgumentStorage(argument)
 		if !ok {
 			c.report(ref.GenericArguments[index].Span, fmt.Sprintf("type %s cannot yet be used as a generic defined type argument", argument.String()))
 			valid = false

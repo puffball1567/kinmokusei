@@ -46,7 +46,7 @@ func (c *Checker) structEmbedsSourceInterface(base, target Type) bool {
 		defer delete(active, current.Name)
 		bindings := nativeStructBindings(structure, current)
 		for _, name := range structure.embedded {
-			if search(substituteNativeTypeParameters(structure.fields[name].typeInfo, bindings)) {
+			if search(c.substituteNativeTypeParameters(structure.fields[name].typeInfo, bindings)) {
 				return true
 			}
 		}

@@ -51,7 +51,7 @@ func (c *Checker) checkIndexAccess(expr *ast.IndexExpr, checked, storage bool) T
 		c.report(expr.Span, fmt.Sprintf("type %s cannot be indexed: map indexing requires identical key/value types and nullability in every constraint alternative", object.String()))
 		return Type{Kind: Invalid, Name: "<invalid>"}
 	}
-	object = c.collectionOperandShape(object)
+	object = c.collectionOperandShape(object, false)
 	if key, element, ok := c.mapCollectionTypes(object, expr.Span); ok {
 		expr.Assignable = true
 		c.checkMapKey(&expr.Index, key)

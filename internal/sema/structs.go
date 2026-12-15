@@ -589,7 +589,7 @@ func (c *Checker) typeContainsStructByValue(value Type, target string, visiting 
 		if symbol := c.structs[value.Name]; symbol != nil {
 			bindings := nativeStructBindings(symbol, value)
 			for _, field := range symbol.fields {
-				if c.typeContainsStructByValue(substituteNativeTypeParameters(field.typeInfo, bindings), target, visiting) {
+				if c.typeContainsStructByValue(c.substituteNativeTypeParameters(field.typeInfo, bindings), target, visiting) {
 					return true
 				}
 			}

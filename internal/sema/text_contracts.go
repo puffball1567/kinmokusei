@@ -85,7 +85,7 @@ func (c *Checker) containsTextContract(value Type, visiting []Type, unknown bool
 		if contract := c.interfaces[shape.Name]; contract != nil {
 			bindings := nativeInterfaceBindings(contract, shape)
 			for _, method := range contract.methods {
-				if c.containsTextContract(substituteNativeTypeParameters(method.typeInfo, bindings), visiting, unknown) {
+				if c.containsTextContract(c.substituteNativeTypeParameters(method.typeInfo, bindings), visiting, unknown) {
 					return true
 				}
 			}
@@ -103,7 +103,7 @@ func (c *Checker) containsTextContract(value Type, visiting []Type, unknown bool
 						continue
 					}
 					instance, valid := c.textContractClassInstance(name, class, bindings)
-					if valid && c.interfaceExtends(substituteNativeTypeParameters(declared, nativeClassBindings(class, instance)), shape) && c.containsTextContract(instance, visiting, unknown) {
+					if valid && c.interfaceExtends(c.substituteNativeTypeParameters(declared, nativeClassBindings(class, instance)), shape) && c.containsTextContract(instance, visiting, unknown) {
 						return true
 					}
 				}
@@ -145,12 +145,12 @@ func (c *Checker) containsTextContract(value Type, visiting []Type, unknown bool
 		if class := c.classes[shape.Name]; class != nil {
 			bindings := nativeClassBindings(class, shape)
 			for _, field := range class.fields {
-				if !field.static && c.containsTextContract(substituteNativeTypeParameters(field.typeInfo, bindings), visiting, unknown) {
+				if !field.static && c.containsTextContract(c.substituteNativeTypeParameters(field.typeInfo, bindings), visiting, unknown) {
 					return true
 				}
 			}
 			for _, method := range class.methods {
-				if !method.static && c.containsTextContract(substituteNativeTypeParameters(method.typeInfo, bindings), visiting, unknown) {
+				if !method.static && c.containsTextContract(c.substituteNativeTypeParameters(method.typeInfo, bindings), visiting, unknown) {
 					return true
 				}
 			}
@@ -163,7 +163,7 @@ func (c *Checker) containsTextContract(value Type, visiting []Type, unknown bool
 		if structure := c.structs[shape.Name]; structure != nil {
 			bindings := nativeStructBindings(structure, shape)
 			for _, field := range structure.fields {
-				if c.containsTextContract(substituteNativeTypeParameters(field.typeInfo, bindings), visiting, unknown) {
+				if c.containsTextContract(c.substituteNativeTypeParameters(field.typeInfo, bindings), visiting, unknown) {
 					return true
 				}
 			}
@@ -254,7 +254,7 @@ func (c *Checker) textContractTypeArguments(parameters []Type, bindings nativeTy
 		}
 		if goParameter, ok := parameter.GoType.(*gotypes.TypeParam); ok {
 			shape, hasShape := c.parameterRangeShape(goParameter)
-			if hasShape && !sameConstraintNullability(substituteNativeTypeParameters(shape, nativeBindings), c.constraintArgumentShape(arguments[index])) || c.constraintArgumentContractMismatch(goParameter, arguments[index], nativeBindings) != "" {
+			if hasShape && !sameConstraintNullability(c.substituteNativeTypeParameters(shape, nativeBindings), c.constraintArgumentShape(arguments[index])) || c.constraintArgumentContractMismatch(goParameter, arguments[index], nativeBindings) != "" {
 				return nil, false
 			}
 		}

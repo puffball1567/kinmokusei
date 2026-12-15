@@ -363,7 +363,7 @@ func (c *Checker) checkGoCompositeLiteral(expr *ast.GoCompositeLiteralExpr) Type
 			}
 			expr.ResolvedFieldNames[index] = selected.goName
 			expr.Fields[index].ResolvedDeclaration = selected.declarationSpan
-			expected := substituteNativeTypeParameters(selected.typeInfo, bindings)
+			expected := c.substituteNativeTypeParameters(selected.typeInfo, bindings)
 			actual := c.checkStorageExpressionExpectedSlot(&expr.Fields[index].Value, expected)
 			c.requireAssignable(expected, actual, field.Value.GetSpan())
 		}
@@ -435,7 +435,7 @@ func (c *Checker) checkSlice(expr *ast.SliceExpr) Type {
 		object = *object.Element
 	}
 	resultType := object
-	object = c.collectionOperandShape(object)
+	object = c.collectionOperandShape(object, true)
 	for _, bound := range []struct {
 		name       string
 		expression ast.Expression

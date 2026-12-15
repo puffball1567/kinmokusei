@@ -32,6 +32,17 @@ The program prints `0 42 7 4`. Changing `copied` leaves the original array
 intact. Changing `shared` updates the first byte of both slice views.
 See [inference and expected types](../reference/types#inference-and-expected-types).
 
+## Store classes and interfaces in named collections
+
+**Unreleased.** A `List<Reader>` can hold any class that implements
+`Reader`. The generic function `first` infers `Reader` from the list.
+
+<<< ../snippets/reference-collections.km{ts}
+
+The program prints `visits 3`. The list still refers to the same counter
+after its value changes. A class key uses instance identity, so the label
+is still available. A new `Counter(3)` would be a different key.
+
 ## Use a coordinate as a map key
 
 **Unreleased.** A fixed array can group two coordinates into one key.

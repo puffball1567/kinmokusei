@@ -58,7 +58,7 @@ func TestImportedChannelDirectionSurvivesStorageAndSubstitution(t *testing.T) {
 		parameter := gotypes.NewTypeParam(gotypes.NewTypeName(0, nil, "E", nil), gotypes.NewInterfaceType(nil, nil).Complete())
 		value.GoType = nil
 		value.Element = &Type{Kind: TypeParameter, Name: "E", GoType: parameter}
-		value = substituteNativeTypeParameters(value, nativeTypeBindings{parameter: builtins["int"]})
+		value = checker.substituteNativeTypeParameters(value, nativeTypeBindings{parameter: builtins["int"]})
 		if value.GoType == nil || !gotypes.Identical(value.GoType, original) {
 			t.Fatalf("direction=%v substituted=%v", direction, value.GoType)
 		}

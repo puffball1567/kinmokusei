@@ -465,8 +465,22 @@ Generic classes support inherited state, virtual dispatch, abstract contracts,
 and static methods. Static fields/accessors remain shared across instantiations
 and cannot refer to class type parameters. Generic aliases expand transparently;
 distinct native-struct definitions preserve nominal identity without inheriting
-the underlying struct's methods. Native class/interface underlyings remain
-unsupported for `distinct`.
+the underlying struct's methods.
+
+**Unreleased.** Named slices, fixed arrays and maps can contain native class
+and interface references. For example, `type Users = distinct User[]`
+stores references to `User` instances. With `type List<T> = distinct T[]`,
+a function that takes `List<T>` infers `User` from a `List<User>` argument.
+Class keys in maps compare by instance identity.
+See [the counter example](../examples/collections#store-classes-and-interfaces-in-named-collections).
+
+A fresh `List<User>` literal can contain subclasses of `User`. An existing
+`List<Admin>` cannot be assigned to `List<User>`, since writing a different
+`User` would break the original list's element type. The same protection
+applies to nullable elements. Use `alias MaybeUser = User | null` and
+`List<MaybeUser>` when slots can be empty. Creating a distinct type directly
+from a class or interface, such as `type Other = distinct User`, remains
+unsupported.
 
 ## Nullability
 

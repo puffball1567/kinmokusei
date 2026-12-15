@@ -347,7 +347,7 @@ func (c *Checker) checkSuperConstructorCall(expr *ast.CallExpr) Type {
 	bindings := nativeClassBindings(base, class.baseType)
 	parameters := make([]Type, len(base.constructor))
 	for index, parameter := range base.constructor {
-		parameters[index] = substituteNativeTypeParameters(parameter, bindings)
+		parameters[index] = c.substituteNativeTypeParameters(parameter, bindings)
 	}
 	c.checkConstructorArguments(expr.Arguments, expr.Expanded, parameters, base.constructorVariadic, fmt.Sprintf("base constructor %q", class.base), expr.Span)
 	expr.SuperConstructor = true

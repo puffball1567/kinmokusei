@@ -148,7 +148,7 @@ func (c *Checker) declareSourceInterfaceBases(decl *ast.InterfaceDecl, symbol *i
 		sort.Strings(names)
 		for _, methodName := range names {
 			inherited := parent.methods[methodName]
-			inherited.typeInfo = substituteNativeTypeParameters(inherited.typeInfo, bindings)
+			inherited.typeInfo = c.substituteNativeTypeParameters(inherited.typeInfo, bindings)
 			c.inheritSourceInterfaceMethod(decl.Name, symbol, methodName, inherited, ref.Span)
 		}
 	}

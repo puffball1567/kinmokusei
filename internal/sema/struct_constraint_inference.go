@@ -23,7 +23,7 @@ func (c *Checker) inferNativeStructConstraintArguments(parameter *gotypes.TypePa
 		if c.inferNativeTypeArguments(formal, actual, trial) != nil {
 			continue
 		}
-		resolved := substituteNativeTypeParameters(formal, trial)
+		resolved := c.substituteNativeTypeParameters(formal, trial)
 		if !sameConstraintNullability(resolved, actual) {
 			continue
 		}

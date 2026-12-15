@@ -58,7 +58,7 @@ func (c *Checker) inferPrivateFunctionValue(expr *ast.IndexExpr, callable, expec
 			return Type{}, false
 		}
 	} else {
-		actual = substituteNativeTypeParameters(callable, bindings)
+		actual = c.substituteNativeTypeParameters(callable, bindings)
 		storage, ok := c.goTypeForNativeStorage(actual)
 		if !ok || !gotypes.Identical(storage, applied) {
 			return Type{}, false

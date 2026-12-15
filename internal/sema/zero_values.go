@@ -67,7 +67,7 @@ func (s *zeroValueCheck) check(value Type, depth int) bool {
 		}
 		bindings := nativeStructBindings(structure, value)
 		for _, field := range structure.fields {
-			if !check(substituteNativeTypeParameters(field.typeInfo, bindings)) {
+			if !check(s.checker.substituteNativeTypeParameters(field.typeInfo, bindings)) {
 				return false
 			}
 		}

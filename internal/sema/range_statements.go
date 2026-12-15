@@ -114,6 +114,10 @@ func (c *Checker) rangeBindingTypes(sourceType Type, span source.Span) (Type, Ty
 		parameter, ok := sourceType.GoType.(*gotypes.TypeParam)
 		if ok {
 			if shape, valid := c.parameterRangeShape(parameter); valid {
+				if unnamedInferenceCollection(shape) && !c.sourceStorageContractsMatch(sourceType, shape) {
+					c.report(span, "range requires consistent source contracts across all collection alternatives")
+					return invalid, invalid, ast.UnknownRange
+				}
 				if nullableSource && shape.Kind == Function {
 					c.report(span, "nullable iterator must be narrowed before range")
 					return invalid, invalid, ast.UnknownRange

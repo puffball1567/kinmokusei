@@ -169,7 +169,7 @@ func (c *Checker) checkPropertyAccess(expr *ast.MemberExpr, methods map[string]m
 	if !write && selected.typeInfo.Result != nil {
 		result = *selected.typeInfo.Result
 	}
-	return substituteNativeTypeParameters(result, bindings)
+	return c.substituteNativeTypeParameters(result, bindings)
 }
 
 func (c *Checker) checkAccessorSignature(accessor string, parameters []Type, result Type, variadic bool, span source.Span) {

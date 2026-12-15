@@ -2,15 +2,25 @@ package sema
 
 import "github.com/puffball1567/kinmokusei/internal/ast"
 
+func unnamedStorageCollection(value Type) bool {
+	return value.Kind == Array || value.Kind == FixedArray || value.Kind == Map || value.Kind == GoChannel
+}
+
 // Indexing and slicing a constrained operand use its common collection shape,
 // while slicing a string/slice retains the original parameter type. Reuse the
 // source-aware bound metadata: Go storage alone erases native OOP/nullability.
 // Mixed underlying shapes remain unsupported here, even where Go indexing can
 // accept a common element type without a common underlying collection type.
-func (c *Checker) collectionOperandShape(value Type) Type {
+func (c *Checker) collectionOperandShape(value Type, slicing bool) Type {
 	shape, native := c.nativeDefinedShape(value)
 	if value.Kind == TypeParameter {
 		shape = c.constraintArgumentShape(value)
+		// Reslicing a slice preserves T and its initialization guard. Indexing
+		// and slicing an array expose an element type, so every term must agree.
+		exposesElement := shape.Kind == Array && !slicing || shape.Kind == FixedArray || shape.Kind == GoPointer
+		if exposesElement && !c.sourceStorageContractsMatch(value, shape) {
+			return value
+		}
 	} else if !native {
 		return value
 	}

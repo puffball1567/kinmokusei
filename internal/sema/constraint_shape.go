@@ -71,7 +71,7 @@ func (c *Checker) recordParameterRangeShape(parameter *gotypes.TypeParam, ref as
 func (c *Checker) constraintArgumentShape(value Type) Type {
 	if value.Kind == Struct {
 		if symbol := c.structs[value.Name]; symbol != nil {
-			shape := substituteNativeTypeParameters(symbol.typeInfo, nativeStructBindings(symbol, value))
+			shape := c.substituteNativeTypeParameters(symbol.typeInfo, nativeStructBindings(symbol, value))
 			shape.TypeArguments, shape.TypeParameters, shape.Generic = value.TypeArguments, value.TypeParameters, value.Generic
 			if value.GoType != nil {
 				shape.GoType = value.GoType

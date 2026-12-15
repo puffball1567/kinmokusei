@@ -153,7 +153,7 @@ func (c *Checker) normalizeImportedConstraint(value gotypes.Type, bindings nativ
 		return constraintOperand{}, err.Error()
 	}
 	value = substituteConstraintType(value, goBindings)
-	shape = substituteNativeTypeParameters(c.restoreNativeRangeType(shape), bindings)
+	shape = c.substituteNativeTypeParameters(c.restoreNativeRangeType(shape), bindings)
 	return constraintOperand{terms: []*gotypes.Term{gotypes.NewTerm(false, value)}, shapes: []Type{shape}, restricted: true, valid: true}, ""
 }
 
