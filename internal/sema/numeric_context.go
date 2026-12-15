@@ -35,12 +35,32 @@ func (c *Checker) constantStringLength(expr ast.Expression) int64 {
 	return -1
 }
 
+// Array lengths and integer enum values require an exact integer. Use the
+// already checked constant, including any rounding imposed by conversions.
+// An untyped floating or complex constant may be integral; a typed float
+// still needs an explicit conversion.
+func (c *Checker) declarationIntegerConstant(expr ast.Expression) (*big.Int, bool) {
+	info, known := c.scalarConstant(expr)
+	if !known || info.Value == nil || !initializerEmitsConstant(expr) {
+		return nil, false
+	}
+	basic, ok := gotypes.Unalias(info.Type).Underlying().(*gotypes.Basic)
+	if !ok || basic.Info()&(gotypes.IsInteger|gotypes.IsUntyped) == 0 {
+		return nil, false
+	}
+	return exactIntegerValue(info.Value)
+}
+
 func (c *Checker) integerContextValue(expr ast.Expression) (*big.Int, bool) {
 	info, ok := c.checkedNumericConstant(expr, builtins["int"])
 	if !ok {
 		return nil, false
 	}
-	value := constant.ToInt(info.Value)
+	return exactIntegerValue(info.Value)
+}
+
+func exactIntegerValue(v constant.Value) (*big.Int, bool) {
+	value := constant.ToInt(v)
 	if value.Kind() != constant.Int {
 		return nil, false
 	}

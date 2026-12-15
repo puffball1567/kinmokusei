@@ -454,6 +454,7 @@ var differentialGoCompatibilityScenarios = map[string][]string{
 	"go-interface-inheritance.test":       {implementedGoCompatibilityContracts[92]},
 	"anonymous-go-interface.test":         {implementedGoCompatibilityContracts[93]},
 	"complex-numbers.test":                {implementedGoCompatibilityContracts[94]},
+	"upstream-go-complex.test":            {implementedGoCompatibilityContracts[72], implementedGoCompatibilityContracts[94]},
 	"numeric-literals.test":               {implementedGoCompatibilityContracts[95]},
 	"numeric-contexts.test":               {implementedGoCompatibilityContracts[96]},
 	"generic-numeric.test":                {implementedGoCompatibilityContracts[97]},

@@ -429,8 +429,10 @@ func (c *Checker) resolvedIntegerConstantValue(expression ast.Expression) (*big.
 	return integerConstantValueWithResolver(expression, resolve)
 }
 
-func (c *Checker) integerExpressionIsCompileTimeConstant(expression ast.Expression) bool {
-	seen := map[*ast.VariableDecl]bool{}
+// The numeric value was checked separately. Preserve the enum rule against
+// referring to another member, even through a constant alias or a built-in.
+func (c *Checker) enumConstantOperandsAllowed(expression ast.Expression) bool {
+	checked := map[*ast.VariableDecl]bool{}
 	var check func(ast.Expression) bool
 	check = func(expression ast.Expression) bool {
 		switch expression := expression.(type) {
@@ -439,31 +441,40 @@ func (c *Checker) integerExpressionIsCompileTimeConstant(expression ast.Expressi
 				return true
 			}
 			symbol, ok := c.lookupSymbol(expression.Name, expression.Span)
-			if !ok || !symbol.constant || symbol.declaration == nil || seen[symbol.declaration] {
+			if !ok || symbol.declaration == nil {
 				return false
 			}
-			seen[symbol.declaration] = true
-			constant := check(symbol.declaration.Value)
-			delete(seen, symbol.declaration)
-			return constant
+			// An array length depends only on the declared type, including
+			// when the array itself has a runtime initializer.
+			if symbol.typeInfo.Kind == FixedArray {
+				return true
+			}
+			decl := symbol.declaration
+			if allowed, known := checked[decl]; known {
+				return allowed
+			}
+			checked[decl] = false
+			checked[decl] = check(decl.Value)
+			return checked[decl]
 		case *ast.LiteralExpr:
-			return expression.Kind == ast.IntegerLiteral
+			return true
 		case *ast.UnaryExpr:
 			return check(expression.Operand)
 		case *ast.BinaryExpr:
 			return check(expression.Left) && check(expression.Right)
 		case *ast.CallExpr:
-			name, ok := expression.Callee.(*ast.IdentifierExpr)
-			if !ok || expression.Expanded || len(expression.Arguments) != 1 {
+			if !expression.GoConstant {
 				return false
 			}
-			target, ok := LookupType(name.Name)
-			return ok && target.IsInteger() && check(expression.Arguments[0])
+			for _, arg := range expression.Arguments {
+				if !check(arg) {
+					return false
+				}
+			}
+			return true
 		case *ast.MemberExpr:
-			if object, ok := expression.Object.(*ast.IdentifierExpr); ok && c.enums[object.Name] != nil {
-				return false
-			}
-			return expression.Constant
+			object, ok := expression.Object.(*ast.IdentifierExpr)
+			return ok && c.enums[object.Name] == nil && expression.Constant
 		default:
 			return false
 		}

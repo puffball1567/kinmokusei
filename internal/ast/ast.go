@@ -70,13 +70,13 @@ type ImportDecl struct {
 	AliasSpan      source.Span
 	ResolvedAlias  string
 	Used           bool
-	// UsedByArrayLength preserves package initialization when source length
-	// expressions are folded and no qualified reference survives in Go output.
-	UsedByArrayLength bool
-	Path              string
-	ResolvedPath      string
-	PathSpan          source.Span
-	Span              source.Span
+	// UsedByFoldedExpression preserves package initialization when only a
+	// folded array length or enum initializer uses the package.
+	UsedByFoldedExpression bool
+	Path                   string
+	ResolvedPath           string
+	PathSpan               source.Span
+	Span                   source.Span
 }
 
 func (d ImportDecl) GetSpan() source.Span { return d.Span }

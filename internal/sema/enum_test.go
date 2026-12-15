@@ -1,12 +1,18 @@
 package sema
 
 import (
+	gotypes "go/types"
 	"strings"
 	"testing"
 )
 
 func TestEnumSemanticSuccessMatrix(t *testing.T) {
 	for _, test := range []struct{ name, source string }{
+		{"forward exact constant", `enum E:uint8{V=real(seed), Next}const seed=complex(254,1);`},
+		{"typed forward projection", `enum E:uint8{V=E(real(seed))}const seed:complex64=7+2i;`},
+		{"shared aliases", `const x=complex(4,3);const y=x+x;enum E{V=imag(y+y)+real(y)}`},
+		{"constant array length", `let values:[3]int=[1,2,3];enum E{V=E(len(values)),W=E(cap(values))}`},
+		{"projected array length", `enum E{V=imag(3i)}alias Row=[E.V]int;function row(a:Row):[3]int{return a;}`},
 		{"string constants", `enum S:string { A="a"+"b", B="", C="🌸" } function f(s:S):int{return match(s){case S.A=>1, case S.B=>2, case S.C=>3}}`},
 		{"inferred string", `enum S { A="a", B="b" } function f(s:S):string{return string(s)}`},
 		{"default and explicit values", `enum Status { Pending, Running = 4, Complete, } function use(): Status { return Status.Complete; }`},
@@ -26,6 +32,12 @@ func TestEnumSemanticSuccessMatrix(t *testing.T) {
 
 func TestEnumSemanticFailureMatrix(t *testing.T) {
 	for _, test := range []struct{ name, source, want string }{
+		{"implicit overflow after projection", `enum E:uint8 {V=real(255+2i),Next}`, "cannot be represented as E"},
+		{"runtime component", `let z:complex64=4i;enum E{V=E(imag(z))}`, "integer constant expression"},
+		{"immutable runtime result", `function read():complex64{return 3i;}const z=read();enum E{V=E(imag(z))}`, "integer constant expression"},
+		{"shadowed builtin", `function real(z:complex128):int{return 7;}enum E{V=E(real(2i))}`, "integer constant expression"},
+		{"member via conversion", `enum A{V=2}enum B{X=B(A.V)}`, "without enum-member references"},
+		{"member via alias", `enum A{V=2}const a=int(A.V);enum B{X=B(max(a,3))}`, "without enum-member references"},
 		{"empty", `enum Status {}`, "must declare at least one member"},
 		{"duplicate member", `enum Status { Pending, Pending }`, `duplicate enum member "Pending"`},
 		{"blank member", `enum Status { _ }`, "enum member name cannot be '_'"},
@@ -50,6 +62,23 @@ func TestEnumSemanticFailureMatrix(t *testing.T) {
 			diagnostics := checkSource(t, test.source)
 			if !strings.Contains(strings.Join(diagnostics, "\n"), test.want) {
 				t.Fatalf("diagnostics = %v, want %q", diagnostics, test.want)
+			}
+		})
+	}
+}
+
+func TestEnumProjectedConstantUsesSelectedTarget(t *testing.T) {
+	t.Parallel()
+	for _, arch := range []string{"386", "amd64", "arm", "arm64"} {
+		t.Run(arch, func(t *testing.T) {
+			policy := GoInteropPolicy{Sizes: gotypes.SizesFor("gc", arch)}
+			ds := checkSourceWithPolicy(t, `enum Limit { Wide=real(complex(1<<31,7)) }`, policy)
+			if arch == "386" || arch == "arm" {
+				if !strings.Contains(strings.Join(ds, " "), "cannot be represented as Limit") {
+					t.Fatalf("expected 32-bit overflow, got %v", ds)
+				}
+			} else if len(ds) != 0 {
+				t.Fatal(ds)
 			}
 		})
 	}

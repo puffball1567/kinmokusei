@@ -407,6 +407,10 @@ func (c *Checker) checkEnum(declaration *ast.EnumDecl) {
 		c.report(declaration.Span, "enum must declare at least one member")
 		return
 	}
+	// Enum initializers become literal constants in the generated package.
+	previousFolded := c.inFoldedExpression
+	c.inFoldedExpression = true
+	defer func() { c.inFoldedExpression = previousFolded }()
 	previous := big.NewInt(-1)
 	for index := range declaration.Members {
 		member := &declaration.Members[index]
@@ -431,8 +435,8 @@ func (c *Checker) checkEnum(declaration *ast.EnumDecl) {
 		} else {
 			actual := c.checkExpressionExpectedSlot(&member.Value, typeInfo)
 			c.requireAssignable(typeInfo, actual, member.Value.GetSpan())
-			resolved, known := c.resolvedIntegerConstantValue(member.Value)
-			if !known || !c.integerExpressionIsCompileTimeConstant(member.Value) {
+			resolved, known := c.declarationIntegerConstant(member.Value)
+			if !known || !c.enumConstantOperandsAllowed(member.Value) {
 				c.report(member.Value.GetSpan(), "enum initializer must be an integer constant expression without enum-member references")
 				continue
 			}

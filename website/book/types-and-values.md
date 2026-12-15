@@ -592,6 +592,17 @@ enum Priority: uint8 {
 
 An integer enum is a nominal type. Its default underlying type is `int`. The first implicit member is zero; later implicit members increment the previous value. Initializers must be integer constant expressions representable by the underlying type. Convert explicitly between enum and integer.
 
+An initializer can use a constant expression such as `min(maxPayload, 1500)`.
+A typed integer constant like `len("KM")` needs an explicit conversion to the
+enum. This example uses the SHA-256 digest size without repeating its value.
+
+<<< ../snippets/enum-constants.km{ts}
+
+It prints `2 32 1500`. The compiler also accepts untyped numeric constants
+whose exact value is an integer. For example, `real(7 + 0.5i)` gives `7`.
+A fraction like `7.5` or a value with a nonzero imaginary part is rejected.
+Integer initializers cannot reference other enum members.
+
 ### String enums
 
 Use a string enum when a protocol or configuration file uses stable text
