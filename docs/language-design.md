@@ -733,6 +733,11 @@ The underlying type defaults to `int` and must be an integer type. The first
 implicit member is zero; each later implicit member is one greater than the
 previous member, including after an explicit value. Explicit initializers must
 be compile-time integer constant expressions without enum-member references.
+The checker uses the exact value after constant evaluation. Untyped floating
+and complex constants are accepted when the result is integral with zero
+imaginary part. Typed values of other numeric types need an explicit conversion
+to the enum, as in `Code(len("KM"))`. Ordinary function calls remain runtime
+values. Imports used only in folded initializers retain package initialization.
 Values outside the underlying type's range, including target-dependent `int`,
 are rejected at their source location. Empty enums, duplicate
 members, the blank member name `_`, and unknown members are also rejected.

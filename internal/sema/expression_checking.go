@@ -645,7 +645,7 @@ func (c *Checker) checkBinaryOperands(expr *ast.BinaryExpr, left, right Type) Ty
 		if amount, known := c.resolvedIntegerConstantValue(expr.Right); known && amount.Sign() < 0 {
 			c.report(expr.Right.GetSpan(), fmt.Sprintf("operator %s shift amount cannot be negative", expr.Operator))
 			return Type{Kind: Invalid, Name: "<invalid>"}
-		} else if known && c.integerExpressionIsCompileTimeConstant(expr.Left) && (!amount.IsUint64() || amount.Uint64() > maximumGoConstantShift) {
+		} else if known && initializerEmitsConstant(expr.Left) && (!amount.IsUint64() || amount.Uint64() > maximumGoConstantShift) {
 			c.report(expr.Right.GetSpan(), fmt.Sprintf("operator %s constant shift amount exceeds the Go implementation limit of %d", expr.Operator, maximumGoConstantShift))
 			return Type{Kind: Invalid, Name: "<invalid>"}
 		}

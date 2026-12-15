@@ -168,7 +168,12 @@ native struct, including a concrete generic struct; it does not inherit that
 struct's methods. Distinct definitions over native classes and interfaces remain
 unsupported. Generic named types require explicit complete instantiation.
 
-Integer enum initializers are integer constant expressions. Implicit members start at zero or increment the previous value; range is checked against the declared integer underlying type.
+Integer enum initializers must be compile-time constants assignable to the
+enum. Integral untyped values such as `3.0`, `complex(3, 0)` and `imag(3i)`
+are valid. Typed constants of another numeric type need an explicit conversion.
+A member cannot reference another enum member. Implicit members start at zero
+or increment the previous value. Each value must fit the underlying type.
+See [integer enum examples](../book/types-and-values#enums).
 
 String enums require explicit string constants for every member. A string
 literal on the first member allows omission of `: string`.

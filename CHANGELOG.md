@@ -11,6 +11,12 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Accept exact, in-range integer enum values from untyped numeric constants
+  and constant calls such as `min`, `max`, `real` and `imag`. Explicit
+  conversions can use typed constants such as `len("KM")`.
+- Preserve Go package initialization when an import appears only in an enum
+  initializer. The generated Go no longer contains an unused package alias.
+
 - Accept `for { ... }` as shorthand for `for (;;) { ... }`. A function
   with a result can end in a `goto` or a conditionless loop with no
   `break` targeting it. This also applies inside switch and select cases.

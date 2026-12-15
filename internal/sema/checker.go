@@ -87,7 +87,7 @@ type Checker struct {
 	structGoTypesFinalized     bool
 	constantValues             map[ast.Expression]gotypes.TypeAndValue
 	arrayLengthChecks          map[ast.Expression]bool
-	inArrayLength              bool
+	inFoldedExpression         bool
 	globalDependencyOwner      string
 	globalDependencies         map[string]map[string]bool
 	globalBindingChecks        map[*ast.VariableDecl]globalBindingCheckState

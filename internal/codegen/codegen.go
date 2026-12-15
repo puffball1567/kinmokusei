@@ -118,10 +118,10 @@ func generateWithTarget(program *kinmokuseiAST.Program, packageName string, goIm
 	if program.UsesJSONSnapshot {
 		snapshotAlias = runtimeImport("encoding/json", "__kinmokuseiJSON")
 	}
-	// Constant length expressions no longer occur in the generated types.
+	// Folded array lengths and enum values no longer refer to the source imports.
 	// Retain their packages' initialization without an unused namespace alias.
 	for _, imported := range program.Imports {
-		if !imported.Go || !imported.UsedByArrayLength || seenImports[imported.Path] {
+		if !imported.Go || !imported.UsedByFoldedExpression || seenImports[imported.Path] {
 			continue
 		}
 		seenImports[imported.Path] = true
