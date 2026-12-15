@@ -1204,11 +1204,9 @@ func (*ArrowExpr) expression()            {}
 func (e *ArrowExpr) GetSpan() source.Span { return e.Span }
 
 type ArrayLiteralExpr struct {
-	Elements            []Expression
-	ResolvedElementType TypeRef
-	Fixed               bool
-	ResolvedLength      int64
-	Span                source.Span
+	Elements     []Expression
+	ResolvedType TypeRef
+	Span         source.Span
 }
 
 func (*ArrayLiteralExpr) expression()            {}

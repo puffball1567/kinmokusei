@@ -23,7 +23,7 @@ func (c *Checker) checkExpressionExpected(expr ast.Expression, expected Type) Ty
 	if arrow, ok := expr.(*ast.ArrowExpr); ok {
 		return c.checkArrowExpected(arrow, expected)
 	}
-	if array, ok := expr.(*ast.ArrayLiteralExpr); ok && (expected.Kind == Array || expected.Kind == FixedArray) && expected.Element != nil {
+	if array, ok := expr.(*ast.ArrayLiteralExpr); ok {
 		return c.checkArrayLiteralExpected(array, expected)
 	}
 	if object, ok := expr.(*ast.ObjectLiteralExpr); ok && expected.Kind == Object {
@@ -71,8 +71,6 @@ func (c *Checker) checkExpectedSlot(slot *ast.Expression, expected Type, call *g
 }
 
 func (c *Checker) checkArrayLiteral(expr *ast.ArrayLiteralExpr) Type {
-	expr.Fixed = false
-	expr.ResolvedLength = 0
 	if len(expr.Elements) == 0 {
 		c.report(expr.Span, "cannot infer the element type of an empty array")
 		return Type{Kind: Invalid, Name: "<invalid>"}
@@ -89,24 +87,50 @@ func (c *Checker) checkArrayLiteral(expr *ast.ArrayLiteralExpr) Type {
 		c.requireAssignable(element, actual, item.GetSpan())
 	}
 	c.prepareGoTypeForEmission(&element, expr.Span)
-	expr.ResolvedElementType = typeRefFromType(element, expr.Span)
-	return Type{Kind: Array, Name: "array", Element: &element}
+	result := Type{Kind: Array, Name: "array", Element: &element}
+	expr.ResolvedType = typeRefFromType(result, expr.Span)
+	return result
 }
 
 func (c *Checker) checkArrayLiteralExpected(expr *ast.ArrayLiteralExpr, expected Type) Type {
-	element := *expected.Element
-	if expected.Kind == FixedArray && int64(len(expr.Elements)) != expected.Length {
-		c.report(expr.Span, fmt.Sprintf("fixed array literal has %d elements, expected %d", len(expr.Elements), expected.Length))
+	// The underlying shape checks the elements. Keep the destination name
+	// on the literal itself so generic inference and captures see the same
+	// type in the checker and in Go.
+	target := baseOfNullable(expected)
+	shape := target
+	if target.Kind == GoNamed || target.Kind == TypeParameter {
+		shape = c.constraintArgumentShape(target)
+	}
+	if (shape.Kind != Array && shape.Kind != FixedArray) || shape.Element == nil {
+		return c.checkArrayLiteral(expr)
+	}
+	if target.Kind == TypeParameter && !c.sourceStorageContractsMatch(target, shape) {
+		c.report(expr.Span, "array literal requires a consistent element contract across the type set")
+		return Type{Kind: Invalid}
+	}
+	// An anonymous literal remains assignable when a local shadows the
+	// type or an imported API accepts an unexported collection.
+	if !c.canNameCollectionLiteral(target) {
+		if !typeNameableForEmission(shape) {
+			c.report(expr.Span, "array literal requires an accessible Go element type")
+			return Type{Kind: Invalid}
+		}
+		target = shape
+	}
+	element := *shape.Element
+	if shape.Kind == FixedArray && int64(len(expr.Elements)) != shape.Length {
+		c.report(expr.Span, fmt.Sprintf("fixed array literal has %d elements, expected %d", len(expr.Elements), shape.Length))
 	}
 	for index := range expr.Elements {
 		actual := c.checkStorageExpressionExpectedSlot(&expr.Elements[index], element)
 		c.requireAssignable(element, actual, expr.Elements[index].GetSpan())
 	}
-	c.prepareGoTypeForEmission(&element, expr.Span)
-	expr.ResolvedElementType = typeRefFromType(element, expr.Span)
-	expr.Fixed = expected.Kind == FixedArray
-	expr.ResolvedLength = expected.Length
-	return expected
+	if target.Kind == Array || target.Kind == FixedArray {
+		target.Element = &element
+	}
+	c.prepareGoTypeForEmission(&target, expr.Span)
+	expr.ResolvedType = typeRefFromType(target, expr.Span)
+	return target
 }
 
 func (c *Checker) checkObjectLiteral(expr *ast.ObjectLiteralExpr) Type {

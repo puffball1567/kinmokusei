@@ -11,6 +11,11 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Initialize named slices and fixed arrays directly from literals, including
+  nested, generic and imported collections. A `Packet` declared as
+  `distinct [2]byte` now accepts `[0, 255]` in a typed binding or return.
+  Elements are checked against the destination type before Go emission.
+
 - Use fixed-array literals directly as map keys in reads, writes and
   `delete`. A derived instance used as a base-class key now keeps the
   same identity across operations. `delete` diagnoses invalid shifted

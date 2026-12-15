@@ -22,16 +22,37 @@ func (c *Checker) collectionOperandShape(value Type) Type {
 	}
 }
 
+// Check visibility without treating the type spelling as a value read.
+func (c *Checker) canNameCollectionLiteral(target Type) bool {
+	if target.Kind != GoNamed && target.Kind != TypeParameter {
+		return true
+	}
+	name := target.Name
+	if target.Kind == GoNamed {
+		if goTypePackagePath(target.GoType) != "" {
+			if target.GoQualifier == "" || !typeNameableForEmission(target) {
+				return false
+			}
+			name = target.GoQualifier
+		} else if obj := goTypeNameObject(target.GoType); obj != nil {
+			name = obj.Name()
+		}
+	}
+	for _, scope := range c.scopes {
+		if _, found := scope[name]; found {
+			return false
+		}
+	}
+	return true
+}
+
 // Key expressions have the same context for reads, writes and delete.
 // Materialize fresh arrays before their elements default to slice storage.
 func (c *Checker) checkMapKey(slot *ast.Expression, key Type) {
 	if literal, ok := (*slot).(*ast.ArrayLiteralExpr); ok {
-		shape, _ := c.nativeDefinedShape(key)
-		if shape.Kind == FixedArray && shape.Element != nil {
-			actual := c.checkArrayLiteralExpected(literal, shape)
-			c.requireAssignable(key, actual, literal.Span)
-			return
-		}
+		actual := c.checkArrayLiteralExpected(literal, key)
+		c.requireAssignable(key, actual, literal.Span)
+		return
 	}
 	actual := c.singleValue(c.checkExpression(*slot), (*slot).GetSpan())
 	c.applyClassUpcast(slot, key, actual)
