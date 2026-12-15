@@ -10,12 +10,13 @@ import (
 // The arguments here are already checked. Replaying inference must never
 // walk source expressions again (including receivers and Task launches).
 type goGenericCallProbe struct {
-	signature *gotypes.Signature
-	actuals   []Type
-	explicit  []gotypes.Type
-	expanded  bool
-	numeric   []gotypes.TypeAndValue
-	callbacks goCallbackProbes
+	signature    *gotypes.Signature
+	actuals      []Type
+	explicit     []gotypes.Type
+	expanded     bool
+	numeric      []gotypes.TypeAndValue
+	callbacks    goCallbackProbes
+	captureTuple bool
 }
 
 func (p goGenericCallProbe) matches(want gotypes.Instance, capture bool) bool {
@@ -63,6 +64,7 @@ func (p goGenericCallProbe) infer(capture bool) (gotypes.Instance, error) {
 	functionIdentifier := goast.NewIdent("__kinmokusei_generic_function")
 	functionExpression := probeFunctionReference(packageInfo, functionIdentifier, p.signature, p.explicit)
 	arguments := make([]goast.Expr, len(p.actuals))
+	var tupleFields []gotypes.Type
 	var candidates []*goast.Ident
 	if len(p.callbacks) > 0 {
 		candidates = make([]*goast.Ident, len(p.actuals))
@@ -94,6 +96,10 @@ func (p goGenericCallProbe) infer(capture bool) (gotypes.Instance, error) {
 			if !ok {
 				return gotypes.Instance{}, fmt.Errorf("argument %d has non-Go-representable type %s", i+1, actual.String())
 			}
+			if p.captureTuple {
+				tupleFields = append(tupleFields, goType)
+				continue
+			}
 			name := fmt.Sprintf("__kinmokusei_argument_%d", i)
 			if existing := packageInfo.Scope().Insert(gotypes.NewVar(0, packageInfo, name, goType)); existing != nil {
 				return gotypes.Instance{}, fmt.Errorf("cannot create inference argument %d", i+1)
@@ -103,7 +109,19 @@ func (p goGenericCallProbe) infer(capture bool) (gotypes.Instance, error) {
 	}
 	if capture {
 		const name = "__kinmokusei_launch"
-		packageInfo.Scope().Insert(gotypes.NewFunc(gotoken.NoPos, packageInfo, name, goCaptureSignature(p.signature)))
+		tupleArity := 0
+		if p.captureTuple {
+			// Producer results are already typed. Model the exact anonymous
+			// struct returned by the packer without evaluating the producer.
+			tupleArity = len(tupleFields)
+			if tupleArity != len(arguments) {
+				return gotypes.Instance{}, fmt.Errorf("tuple capture requires typed results")
+			}
+			const tuple = "__kinmokusei_tuple"
+			packageInfo.Scope().Insert(gotypes.NewVar(0, packageInfo, tuple, goTaskTupleType(tupleFields)))
+			arguments = []goast.Expr{goast.NewIdent(tuple)}
+		}
+		packageInfo.Scope().Insert(gotypes.NewFunc(gotoken.NoPos, packageInfo, name, goCaptureSignature(p.signature, tupleArity)))
 		arguments = append([]goast.Expr{functionExpression}, arguments...)
 		functionExpression = goast.NewIdent(name)
 	}
@@ -140,7 +158,7 @@ func (p goGenericCallProbe) infer(capture bool) (gotypes.Instance, error) {
 
 // Both Task launch and defer registration can pass the function and its
 // arguments to one helper. Model each parameter and result independently.
-func goCaptureSignature(signature *gotypes.Signature) *gotypes.Signature {
+func goCaptureSignature(signature *gotypes.Signature, tupleArity int) *gotypes.Signature {
 	args := make([]*gotypes.Var, signature.Params().Len())
 	results := make([]*gotypes.Var, signature.Results().Len())
 	parameters := make([]*gotypes.TypeParam, len(args)+len(results))
@@ -158,6 +176,22 @@ func goCaptureSignature(signature *gotypes.Signature) *gotypes.Signature {
 		}
 	}
 	fn := gotypes.NewSignatureType(nil, nil, nil, gotypes.NewTuple(args...), gotypes.NewTuple(results...), signature.Variadic())
+	if tupleArity > 0 {
+		fields := make([]gotypes.Type, tupleArity)
+		for i := range fields {
+			// Repeated variadic inputs use the element parameter, not []T.
+			fields[i] = parameters[min(i, len(args)-1)]
+		}
+		args = []*gotypes.Var{gotypes.NewParam(0, nil, "", goTaskTupleType(fields))}
+	}
 	all := append([]*gotypes.Var{gotypes.NewParam(0, nil, "", fn)}, args...)
-	return gotypes.NewSignatureType(nil, nil, parameters, gotypes.NewTuple(all...), nil, signature.Variadic())
+	return gotypes.NewSignatureType(nil, nil, parameters, gotypes.NewTuple(all...), nil, signature.Variadic() && tupleArity == 0)
+}
+
+func goTaskTupleType(types []gotypes.Type) *gotypes.Struct {
+	fields := make([]*gotypes.Var, len(types))
+	for i, typ := range types {
+		fields[i] = gotypes.NewField(0, nil, fmt.Sprintf("A%d", i), typ, false)
+	}
+	return gotypes.NewStruct(fields, nil)
 }

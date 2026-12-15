@@ -215,16 +215,21 @@ const other = go lib.Wrap<int>(7)
 const second = lib.Read(await other) // 7
 ```
 
-If launching the Task would change inference and the required type
-argument is private, the compiler reports an error. For example, if
-`lib.HiddenPair(n)` returns two private integers of the same type, split
-them into locals so Go can infer that type when launching `lib.Add`:
+**Unreleased.** Suppose `lib.HiddenPair(n)` returns two values of the
+same private Go integer type and `lib.Add[T ~int](a, b T) T` adds them.
+You can pass both results directly as the entire argument list.
 
 ```ts
-const [left, right] = lib.HiddenPair(n)
-const total = go lib.Add(left, right)
+const total = go lib.Add(lib.HiddenPair(n))
 const result = await total
 ```
+
+`HiddenPair` runs once on the caller before the worker starts. If it
+panics, the launch fails immediately. If `Add` panics, `await` raises it.
+This also works with variadic functions and partial type arguments when
+Go infers the same types at launch. If a result needs an implicit conversion
+such as a private integer to `any` and the compiler cannot preserve that
+inference, use a non-generic Go wrapper.
 
 **Unreleased.** The receiving Go function and its callback can infer
 the same private type. Suppose `lib.Secret(7)` returns an unexported

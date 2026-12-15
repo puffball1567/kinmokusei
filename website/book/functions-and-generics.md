@@ -331,6 +331,9 @@ example, `const task = go lib.Wrap(42)` can infer the type argument from
 In development builds, a call such as `lib.Apply(value, lib.Twice)` can
 infer the same private type for both generic Go functions. Pass the
 callback directly so the type of `value` supplies its context.
+Development builds also accept `go lib.Add(lib.HiddenPair(n))` when both
+results determine the same private integer type. The caller evaluates
+`HiddenPair` once and the worker calls `Add` with both values.
 See [function values](../guide/functions-and-generics.md) for the limits.
 Constraints are checked at instantiation, and native text/nullability and
 Result contracts remain visible through the callable. Concrete non-null

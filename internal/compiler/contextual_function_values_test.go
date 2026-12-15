@@ -161,6 +161,9 @@ func Factory()func(func(hidden)hidden)int{return Accept}
 func Generic[T ~int](v T)hidden{return 7}
 func HiddenPair()(hidden,hidden){return 1,2}
 func Combine[T ~int](x,y T)hidden{return hidden(x+y)}
+func WithInterface[T ~int](x T,y any)hidden{return hidden(x)}
+func MixedPair()(hidden,int){return 1,2}
+func TextPair[T ~string](x,y T)T{return x+y}
 func Identity[T any](v T)T{return v}
 func TextOnly[T ~string](v T)T{return v}
 func Log[T any](x T,f func(T)T,extra any){}
@@ -191,7 +194,10 @@ const value=`
 		{"untyped nil", "():void=>{const task=go native.Generic(nil);detach task;}", "cannot infer Go type arguments"},
 		{"deferred callback inference conflict", "():void=>{let n=1;defer native.Log(native.Generic(n),native.Identity,n);}", "cannot preserve private callback inference"},
 		{"private generic callback constraint", "():void=>{const task=go native.Apply(native.Generic(1),native.TextOnly);detach task;}", "inferred generic function type argument contains a private Go type"},
-		{"private tuple inference", "():void=>{const task=go native.Combine(native.HiddenPair());detach task;}", "cannot preserve the inferred private Go type argument"},
+		{"private tuple arity", "():void=>{const task=go native.Generic(native.HiddenPair());detach task;}", "too many arguments"},
+		{"private tuple conflict", "():void=>{const task=go native.Combine(native.MixedPair());detach task;}", "cannot infer Go type arguments"},
+		{"private tuple constraint", "():void=>{const task=go native.TextPair(native.HiddenPair());detach task;}", "does not satisfy"},
+		{"private tuple needs interface conversion", "():void=>{const task=go native.WithInterface(native.HiddenPair());detach task;}", "cannot preserve the inferred private Go type argument"},
 		{"private Task constraint", "():void=>{const task=go native.Private()(k.text);const n=await task;}", "constraint"},
 		{"dynamic constraint", "native.Factory()(k.text)", "constraint"},
 		{"constraint", "native.Accept(k.text)", "constraint"},

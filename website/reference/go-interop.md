@@ -224,6 +224,13 @@ The compiler checks that Go infers the same type arguments for the function
 and each callback, including when a helper captures them for `defer` or a
 Task. See [generic callbacks](../guide/functions-and-generics.md) for examples.
 
+**Unreleased.** A generic Go Task can receive all the results of a
+single call, including values of private types. In
+`go lib.Add(lib.HiddenPair(n))`, the caller evaluates `HiddenPair` once
+before launching `Add`. The compiler checks that capture preserves the
+Go function signature and every inferred type argument. Fixed and variadic
+parameters are supported. A Task still carries at most one raw Go result.
+
 When a public Go bound uses `comparable` to filter array or struct types,
 declare the element type parameters before the bound that depends on them.
 For example, with `Pair<E>` combining `~[2]E` and `comparable`, write

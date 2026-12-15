@@ -23,12 +23,10 @@ func (c *Checker) prepareGenericGoTask(call *ast.CallExpr, probe goGenericCallPr
 		return
 	}
 
-	// Multiple results must be the sole argument. Joint inference can also
-	// reject arguments assignable to the original parameter (e.g. an int
-	// passed to any). In both cases use taskFor(fn[T,...])(args...).
-	refs := make([]ast.TypeRef, instance.TypeArgs.Len())
-	copy(refs, call.TypeArguments)
-	for i := len(probe.explicit); i < len(refs); i++ {
+	// Prefer an explicit instantiation when possible. It preserves assignment
+	// conversions (e.g. int to any) and requires no tuple packing.
+	inferred := make([]Type, instance.TypeArgs.Len())
+	for i := len(probe.explicit); i < len(inferred); i++ {
 		value, err := kinmokuseiTypeFromGo(instance.TypeArgs.At(i))
 		if err != nil {
 			c.report(call.Span, fmt.Sprintf("cannot represent inferred Go type argument %d in this Task: %v", i+1, err))
@@ -36,11 +34,27 @@ func (c *Checker) prepareGenericGoTask(call *ast.CallExpr, probe goGenericCallPr
 		}
 		value = c.restoreNativeRangeType(value)
 		if !typeNameableForEmission(value) {
+			// Go permits a result list only as the sole argument. Pack it
+			// before passing it alongside the generic function to the launcher.
+			if multiple {
+				probe.captureTuple = true
+				if probe.matches(instance, true) {
+					shape.InferCallee = true
+					shape.TupleArity = len(probe.actuals)
+					return
+				}
+			}
 			c.report(call.Span, "cannot preserve the inferred private Go type argument in this Task; use a non-generic wrapper")
 			return
 		}
-		c.prepareGoTypeForEmission(&value, call.Span)
-		refs[i] = typeRefFromType(value, call.Span)
+		inferred[i] = value
+	}
+	// Register imports only for type arguments that will appear in Go.
+	refs := make([]ast.TypeRef, len(inferred))
+	copy(refs, call.TypeArguments)
+	for i := len(probe.explicit); i < len(refs); i++ {
+		c.prepareGoTypeForEmission(&inferred[i], call.Span)
+		refs[i] = typeRefFromType(inferred[i], call.Span)
 	}
 	call.ResolvedTypeArguments = refs
 }

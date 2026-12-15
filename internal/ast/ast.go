@@ -1050,6 +1050,7 @@ type TaskCallShape struct {
 	Variadic    bool
 	Void        bool
 	InferCallee bool // Pass the generic Go function and its arguments together.
+	TupleArity  int  // Number of results packed from a sole argument, or zero.
 }
 
 type TaskStartExpr struct {
