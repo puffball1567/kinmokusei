@@ -156,6 +156,13 @@ const [value, present] = lookup[key];
 
 `delete` removes a key; a missing key or nil map is a no-op. `clear` removes every entry. Checked lookup evaluates the map and key exactly once and distinguishes a stored zero value from a missing key.
 
+**Unreleased.** If the map key is a fixed array, indexing and `delete`
+use its length and element type for a fresh literal. For a
+`Map<[2]byte, int>`, both `m[[0, 255]]` and `delete(m, [0, 255])` work.
+Supply exactly two elements in the byte range. A previously bound `byte[]`
+remains a slice and cannot serve as the key. See the
+[coordinate example](../examples/collections#use-a-coordinate-as-a-map-key).
+
 ## Clear, minimum, and maximum
 
 | Form | Contract |
