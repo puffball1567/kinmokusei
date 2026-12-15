@@ -7,6 +7,19 @@ description: Use slices, fixed arrays, shared array views, maps, range, allocati
 
 This recipe follows storage through a slice, an independent fixed-array copy, a pointer view, an allocated destination slice, and a map. It also exercises the collection built-ins that mutate or inspect those values.
 
+## Append and copy byte literals
+
+**Unreleased.** A `byte[]` destination gives the source literal its
+element type. Here `append` builds a three-byte packet. `copy` replaces
+the first byte and returns the number of bytes written. Spreading `nil`
+leaves the packet unchanged.
+
+<<< ../snippets/slice-literal-inputs.km{ts}
+
+The program prints `1 3 42 255`. You can also use `[]` when the source
+has no elements. See [slice operations](../reference/built-ins#slice-operations)
+for the rules on existing slices.
+
 ## Generic indexing and slicing
 
 Since v0.4.1, a common underlying collection shape
