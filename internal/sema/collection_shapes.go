@@ -22,13 +22,27 @@ func (c *Checker) collectionOperandShape(value Type) Type {
 	}
 }
 
-func (c *Checker) checkMapIndex(expr *ast.IndexExpr, key, actual Type) {
-	c.checkNumericMaterialization(expr.Index, key)
-	c.requireAssignable(key, actual, expr.Index.GetSpan())
-	if info, known := c.checkedNumericConstant(expr.Index, actual); known && key.IsNumeric() {
+// Key expressions have the same context for reads, writes and delete.
+// Materialize fresh arrays before their elements default to slice storage.
+func (c *Checker) checkMapKey(slot *ast.Expression, key Type) {
+	if literal, ok := (*slot).(*ast.ArrayLiteralExpr); ok {
+		shape, _ := c.nativeDefinedShape(key)
+		if shape.Kind == FixedArray && shape.Element != nil {
+			actual := c.checkArrayLiteralExpected(literal, shape)
+			c.requireAssignable(key, actual, literal.Span)
+			return
+		}
+	}
+	actual := c.singleValue(c.checkExpression(*slot), (*slot).GetSpan())
+	c.applyClassUpcast(slot, key, actual)
+	c.requireAssignable(key, actual, (*slot).GetSpan())
+	if !c.checkNumericMaterialization(*slot, key) || !key.IsNumeric() {
+		return
+	}
+	if info, known := c.checkedNumericConstant(*slot, actual); known {
 		if target, ok := goTypeOf(key); ok {
 			if err := c.checkNumericConstantAssignment(info, target); err != nil {
-				c.report(expr.Index.GetSpan(), err.Error())
+				c.report((*slot).GetSpan(), err.Error())
 			}
 		}
 	}

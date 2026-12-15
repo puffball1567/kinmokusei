@@ -1,0 +1,11 @@
+import { console } from "kinmokusei/console"
+
+function main(): void {
+  const counts = makeMap<[2]byte, int>()
+  counts[[4, 9]] = 3
+  counts[[4, 9]] += 1
+
+  const [count, found] = counts[[4, 9]]
+  delete(counts, [4, 9])
+  console.log(count, found, len(counts))
+}

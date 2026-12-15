@@ -11,6 +11,11 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Use fixed-array literals directly as map keys in reads, writes and
+  `delete`. A derived instance used as a base-class key now keeps the
+  same identity across operations. `delete` diagnoses invalid shifted
+  keys during source checking.
+
 - Infer the element type of a fresh source literal from the destination
   in `append(dst, [0, 255]...)` and `copy(dst, [42])`. Empty literals work
   too. `append(dst, nil...)` preserves the original slice, including nil.

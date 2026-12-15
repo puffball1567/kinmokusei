@@ -20,6 +20,18 @@ The program prints `1 3 42 255`. You can also use `[]` when the source
 has no elements. See [slice operations](../reference/built-ins#slice-operations)
 for the rules on existing slices.
 
+## Use a coordinate as a map key
+
+**Unreleased.** A fixed array can group two coordinates into one key.
+In `counts[[4, 9]]` the outer brackets select a map entry and the inner
+brackets construct the `[2]byte` key. Each lookup compares both coordinates
+by value.
+
+<<< ../snippets/map-array-keys.km{ts}
+
+The program prints `4 true 0`. The checked lookup saves the count and
+presence flag before `delete` removes the entry.
+
 ## Generic indexing and slicing
 
 Since v0.4.1, a common underlying collection shape

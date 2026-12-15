@@ -185,40 +185,44 @@ func isByteTransferSource(value Type) bool {
 
 func (c *Checker) checkCollectionDelete(expr *ast.CallExpr) Type {
 	expr.Builtin = ast.DeleteCall
+	if len(expr.Arguments) == 2 {
+		c.checkBuiltinCallShape(expr, "delete", 2, 2, 0)
+		span := expr.Arguments[0].GetSpan()
+		mapping := c.singleValue(c.checkExpression(expr.Arguments[0]), span)
+		if key, ok := c.deleteKeyType(mapping, span); ok {
+			c.checkMapKey(&expr.Arguments[1], key)
+		} else {
+			c.singleValue(c.checkExpression(expr.Arguments[1]), expr.Arguments[1].GetSpan())
+		}
+		return builtins["void"]
+	}
+	// A forwarded pair already has types for both values. Keep its single
+	// producer intact for evaluation and diagnostics.
 	values, spans := c.checkBuiltinCallInputs(expr, "delete", 2)
 	c.recordBuiltinMultipleResult(expr, builtins["void"])
-	if len(values) < 2 {
-		return builtins["void"]
-	}
-	key, _, ok := c.mapCollectionTypes(values[0], spans[0])
-	if target, hasGoType := goTypeOf(values[0]); hasGoType {
-		if parameter, generic := gotypes.Unalias(target).(*gotypes.TypeParam); generic {
-			key, ok = c.parameterDeleteKey(parameter)
-			if !ok {
-				c.report(spans[0], "delete requires map types with identical key types and compatible source nullability")
-				return builtins["void"]
-			}
-		}
-	}
-	if !ok {
-		if values[0].Kind != Invalid {
-			c.report(spans[0], fmt.Sprintf("delete requires a map as its first argument, got %s", values[0].String()))
-		}
-		return builtins["void"]
-	}
-	if len(expr.Arguments) == 1 {
-		c.checkMultipleCallArguments(expr, "delete", Type{Parameters: []Type{values[0], key}}, Type{Kind: MultiValue, Results: values})
-		return builtins["void"]
-	}
-	c.requireAssignable(key, values[1], spans[1])
-	if info, known := c.checkedNumericConstant(expr.Arguments[1], values[1]); known && key.IsNumeric() {
-		if target, ok := goTypeOf(key); ok {
-			if err := c.checkNumericConstantAssignment(info, target); err != nil {
-				c.report(expr.Arguments[1].GetSpan(), err.Error())
-			}
+	if len(values) == 2 {
+		if key, ok := c.deleteKeyType(values[0], spans[0]); ok {
+			c.checkMultipleCallArguments(expr, "delete", Type{Parameters: []Type{values[0], key}}, Type{Kind: MultiValue, Results: values})
 		}
 	}
 	return builtins["void"]
+}
+
+func (c *Checker) deleteKeyType(mapping Type, span source.Span) (Type, bool) {
+	if target, hasGoType := goTypeOf(mapping); hasGoType {
+		if parameter, generic := gotypes.Unalias(target).(*gotypes.TypeParam); generic {
+			key, ok := c.parameterDeleteKey(parameter)
+			if !ok {
+				c.report(span, "delete requires map types with identical key types and compatible source nullability")
+			}
+			return key, ok
+		}
+	}
+	key, _, ok := c.mapCollectionTypes(mapping, span)
+	if !ok && mapping.Kind != Invalid {
+		c.report(span, fmt.Sprintf("delete requires a map as its first argument, got %s", mapping.String()))
+	}
+	return key, ok
 }
 
 func (c *Checker) checkCollectionClear(expr *ast.CallExpr) Type {
@@ -454,15 +458,26 @@ func (c *Checker) mapCollectionTypes(value Type, span source.Span) (Type, Type, 
 	if shape.Kind == Map && shape.Key != nil && shape.Element != nil {
 		return *shape.Key, *shape.Element, true
 	}
-	goType, ok := goTypeOf(value)
+	if value.GoType == nil {
+		return Type{}, Type{}, false
+	}
+	mapping, ok := gotypes.Unalias(value.GoType).Underlying().(*gotypes.Map)
 	if !ok {
 		return Type{}, Type{}, false
 	}
-	mapping, ok := gotypes.Unalias(goType).Underlying().(*gotypes.Map)
-	if !ok {
-		return Type{}, Type{}, false
+	// Prefer source contracts where available: Go storage erases nullability.
+	var key, element Type
+	if value.Key != nil {
+		key = *value.Key
+	} else {
+		key = c.collectionElementType(mapping.Key(), value, span)
 	}
-	return c.collectionElementType(mapping.Key(), value, span), c.collectionElementType(mapping.Elem(), value, span), true
+	if value.Element != nil {
+		element = *value.Element
+	} else {
+		element = c.collectionElementType(mapping.Elem(), value, span)
+	}
+	return key, element, true
 }
 
 func isLenCollection(value Type) bool {
