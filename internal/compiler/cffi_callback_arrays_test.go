@@ -324,17 +324,24 @@ func main() {
 			if err := os.WriteFile(filepath.Join(root, "app", "generated.go"), generated, 0o644); err != nil {
 				t.Fatal(err)
 			}
-			ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-			defer cancel()
 			args := []string{"run", "-buildvcs=false", "./cmd"}
 			if os.Getenv("KINMOKUSEI_DIFFERENTIAL_RACE") == "1" {
 				args = []string{"run", "-race", "-buildvcs=false", "./cmd"}
 			}
 			for _, arguments := range [][]string{args, {"vet", "./..."}} {
+				// A cold race build and vet may each compile the standard library.
+				// Give each command its own deadline.
+				ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 				command := exec.CommandContext(ctx, "go", arguments...)
 				command.Dir = root
 				command.Env = append(os.Environ(), "GOCACHE="+cache, "CGO_ENABLED=1", "GODEBUG=panicnil=1")
-				if output, err := command.CombinedOutput(); err != nil {
+				output, err := command.CombinedOutput()
+				deadline := ctx.Err()
+				cancel()
+				if err != nil {
+					if deadline == context.DeadlineExceeded {
+						t.Fatalf("callback arrays fixture (%v) timed out after 60s: %v\n%s", arguments, err, output)
+					}
 					t.Fatalf("callback arrays fixture (%v): %v\n%s", arguments, err, output)
 				}
 			}

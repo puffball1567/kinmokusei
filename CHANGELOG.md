@@ -11,6 +11,11 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Pass multiple results directly to a generic Go Task, as in
+  `go lib.Add(lib.HiddenPair(n))`, even when Go infers a private type.
+  The producer runs once before launch. The worker receives the captured
+  values and returns a single result.
+
 - Accept exact, in-range integer enum values from untyped numeric constants
   and constant calls such as `min`, `max`, `real` and `imag`. Explicit
   conversions can use typed constants such as `len("KM")`.
