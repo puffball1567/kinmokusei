@@ -95,6 +95,19 @@ const values = [1, 2, 3]; // int[]
 
 Empty collections, `nil`, and `null` need an expected or explicit type when no element/value establishes one. Public fields, parameters, results, and interface members remain explicit. Expected types flow into literals, generic calls, and untyped constants but never perform an implicit numeric conversion.
 
+**Unreleased.** A fresh literal can take the type of a named slice or
+fixed array from a binding, assignment, return, call argument or enclosing
+literal. For example, after `type Packet = distinct [2]byte` you can write
+`const p: Packet = [1, 255]` or `const packets: Packet[] = [[1, 255]]`.
+A fixed array still requires exactly its declared number of elements.
+An empty slice literal creates a non-nil slice.
+
+This also works for instantiated generic collections, imported types such
+as `net.IP` and type parameters with a common array or slice shape and
+consistent element contracts. A previously bound `const xs = [1, 255]`
+keeps its inferred `int[]` type. See the
+[named collection example](../examples/collections#initialize-named-arrays-and-slices).
+
 ## Assignability
 
 - Identical types are assignable.

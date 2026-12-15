@@ -437,12 +437,14 @@ func generateUncheckedExpression(expr kinmokuseiAST.Expression) (goast.Expr, err
 			}
 			elements = append(elements, generated)
 		}
-		arrayType := &goast.ArrayType{Elt: goType(expr.ResolvedElementType)}
-		if expr.Fixed {
-			arrayType.Len = &goast.BasicLit{Kind: token.INT, Value: strconv.FormatInt(expr.ResolvedLength, 10)}
-		}
 		orderExpressionList(expr.Elements, elements)
-		return &goast.CompositeLit{Type: arrayType, Elts: elements}, nil
+		literal := &goast.CompositeLit{Type: goType(expr.ResolvedType), Elts: elements}
+		if !expr.ResolvedType.IsArray() {
+			// Go can parse the opening brace of a named literal in an if,
+			// for or switch header as the start of the statement body.
+			return &goast.ParenExpr{X: literal}, nil
+		}
+		return literal, nil
 	case *kinmokuseiAST.ObjectLiteralExpr:
 		fields := make([]*goast.Field, 0, len(expr.Fields))
 		values := make([]goast.Expr, 0, len(expr.Fields))

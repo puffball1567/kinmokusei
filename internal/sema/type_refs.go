@@ -205,7 +205,7 @@ func (c *Checker) markResolvedTypeRefs(program *ast.Program) {
 				visitStatement(expression.BlockBody)
 			}
 		case *ast.ArrayLiteralExpr:
-			visitType(&expression.ResolvedElementType)
+			visitType(&expression.ResolvedType)
 			for _, element := range expression.Elements {
 				visitExpression(element)
 			}

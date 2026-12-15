@@ -20,6 +20,18 @@ The program prints `1 3 42 255`. You can also use `[]` when the source
 has no elements. See [slice operations](../reference/built-ins#slice-operations)
 for the rules on existing slices.
 
+## Initialize named arrays and slices
+
+**Unreleased.** The return type of `header` gives `[0, 255]` its type,
+`Packet`. The annotation on `bytes` makes `[1, 2]` a `Buffer`. The slice
+passed to `append` determines the type of the new packet.
+
+<<< ../snippets/named-collection-literals.km{ts}
+
+The program prints `0 42 7 4`. Changing `copied` leaves the original array
+intact. Changing `shared` updates the first byte of both slice views.
+See [inference and expected types](../reference/types#inference-and-expected-types).
+
 ## Use a coordinate as a map key
 
 **Unreleased.** A fixed array can group two coordinates into one key.
