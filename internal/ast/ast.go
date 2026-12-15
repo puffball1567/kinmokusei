@@ -1049,17 +1049,20 @@ type TaskCallShape struct {
 	Parameters  int
 	Variadic    bool
 	Void        bool
-	InferCallee bool // Pass the generic Go function and its arguments together.
-	TupleArity  int  // Number of results packed from a sole argument, or zero.
+	InferCallee bool   // Pass the generic Go function and its arguments together.
+	TupleLayout string // One byte per forwarded result: 'e' for explicit type, 'i' for inferred.
 }
 
 type TaskStartExpr struct {
-	Inferred   *TaskCallShape
-	Call       *CallExpr
-	ValueType  TypeRef
-	ResultTask bool
-	Void       bool
-	Span       source.Span
+	// InterfaceInputs describes conversions in a generic launch, indexed by
+	// argument or by result for a sole multi-result argument.
+	InterfaceInputs []TypeRef
+	Inferred        *TaskCallShape
+	Call            *CallExpr
+	ValueType       TypeRef
+	ResultTask      bool
+	Void            bool
+	Span            source.Span
 }
 
 func (*TaskStartExpr) expression()            {}

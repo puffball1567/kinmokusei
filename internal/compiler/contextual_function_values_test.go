@@ -161,7 +161,12 @@ func Factory()func(func(hidden)hidden)int{return Accept}
 func Generic[T ~int](v T)hidden{return 7}
 func HiddenPair()(hidden,hidden){return 1,2}
 func Combine[T ~int](x,y T)hidden{return hidden(x+y)}
-func WithInterface[T ~int](x T,y any)hidden{return hidden(x)}
+type privateView interface{ Value() int }
+type View interface{ Value() int }
+func (v hidden) Value()int{return int(v)}
+func WithPrivate[T ~int](x T,y privateView)hidden{return hidden(x)}
+func WithView[T ~int](x T,y View)hidden{return hidden(x)}
+func WithMany[T ~int](x T,ys ...View)hidden{return hidden(x)}
 func MixedPair()(hidden,int){return 1,2}
 func TextPair[T ~string](x,y T)T{return x+y}
 func Identity[T any](v T)T{return v}
@@ -197,7 +202,10 @@ const value=`
 		{"private tuple arity", "():void=>{const task=go native.Generic(native.HiddenPair());detach task;}", "too many arguments"},
 		{"private tuple conflict", "():void=>{const task=go native.Combine(native.MixedPair());detach task;}", "cannot infer Go type arguments"},
 		{"private tuple constraint", "():void=>{const task=go native.TextPair(native.HiddenPair());detach task;}", "does not satisfy"},
-		{"private tuple needs interface conversion", "():void=>{const task=go native.WithInterface(native.HiddenPair());detach task;}", "cannot preserve the inferred private Go type argument"},
+		{"unnameable interface target", "():void=>{const task=go native.WithPrivate(native.HiddenPair());detach task;}", "cannot preserve the inferred private Go type argument"},
+		{"tuple missing interface method", "():void=>{const task=go native.WithView(native.MixedPair());detach task;}", "does not implement"},
+		{"direct missing interface method", "():void=>{const task=go native.WithView(native.Generic(1),2);detach task;}", "does not implement"},
+		{"variadic missing interface method", "():void=>{const task=go native.WithMany(native.Generic(1),native.Generic(2),3);detach task;}", "does not implement"},
 		{"private Task constraint", "():void=>{const task=go native.Private()(k.text);const n=await task;}", "constraint"},
 		{"dynamic constraint", "native.Factory()(k.text)", "constraint"},
 		{"constraint", "native.Accept(k.text)", "constraint"},

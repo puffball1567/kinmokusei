@@ -15,6 +15,9 @@ changes source/public APIs and requires the migration described below.
   `go lib.Add(lib.HiddenPair(n))`, even when Go infers a private type.
   The producer runs once before launch. The worker receives the captured
   values and returns a single result.
+- Preserve Go interface arguments when starting a generic Task with a private
+  type argument. Direct arguments and forwarded results can supply `any`,
+  `error`, named interfaces and anonymous method interfaces.
 
 - Accept exact, in-range integer enum values from untyped numeric constants
   and constant calls such as `min`, `max`, `real` and `imag`. Explicit

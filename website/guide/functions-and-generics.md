@@ -227,9 +227,24 @@ const result = await total
 `HiddenPair` runs once on the caller before the worker starts. If it
 panics, the launch fails immediately. If `Add` panics, `await` raises it.
 This also works with variadic functions and partial type arguments when
-Go infers the same types at launch. If a result needs an implicit conversion
-such as a private integer to `any` and the compiler cannot preserve that
-inference, use a non-generic Go wrapper.
+Go infers the same types at launch.
+
+For a Go signature such as `Record[T ~int](id T, value any) T`, the first
+argument determines `T`. The second keeps its dynamic type inside `any`.
+Both ordinary arguments and a single call returning multiple values work.
+
+```ts
+const record = go lib.Record(lib.HiddenPair(n))
+const id = await record
+const next = go lib.Record(id, 42)
+const saved = await next
+```
+
+The same rule applies to `error` and accessible Go method interfaces.
+A typed nil pointer stored in an interface keeps its pointer type, so the
+interface itself is non-nil. If a conversion needs to name an unexported
+interface or Go would infer a different instantiation, use a non-generic
+Go wrapper.
 
 **Unreleased.** The receiving Go function and its callback can infer
 the same private type. Suppose `lib.Secret(7)` returns an unexported

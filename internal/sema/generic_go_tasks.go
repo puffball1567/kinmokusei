@@ -3,6 +3,8 @@ package sema
 import (
 	"fmt"
 	gotypes "go/types"
+	"slices"
+	"strings"
 
 	"github.com/puffball1567/kinmokusei/internal/ast"
 )
@@ -34,15 +36,14 @@ func (c *Checker) prepareGenericGoTask(call *ast.CallExpr, probe goGenericCallPr
 		}
 		value = c.restoreNativeRangeType(value)
 		if !typeNameableForEmission(value) {
-			// Go permits a result list only as the sole argument. Pack it
-			// before passing it alongside the generic function to the launcher.
-			if multiple {
-				probe.captureTuple = true
-				if probe.matches(instance, true) {
-					shape.InferCallee = true
-					shape.TupleArity = len(probe.actuals)
-					return
-				}
+			probe.captureTuple = multiple
+			if multiple && probe.matches(instance, true) {
+				shape.InferCallee = true
+				shape.TupleLayout = strings.Repeat("i", len(probe.actuals))
+				return
+			}
+			if c.captureGoTaskInterfaces(call, probe, instance) {
+				return
 			}
 			c.report(call.Span, "cannot preserve the inferred private Go type argument in this Task; use a non-generic wrapper")
 			return
@@ -57,4 +58,60 @@ func (c *Checker) prepareGenericGoTask(call *ast.CallExpr, probe goGenericCallPr
 		refs[i] = typeRefFromType(inferred[i], call.Span)
 	}
 	call.ResolvedTypeArguments = refs
+}
+
+// The plain launch helper infers each parameter from both fn and its input.
+// A concrete value assignable to an interface can make those two inferences
+// conflict. Apply only the interface conversions in the original checked call,
+// then require the helper to reproduce that call's complete instantiation.
+func (c *Checker) captureGoTaskInterfaces(call *ast.CallExpr, probe goGenericCallProbe, instance gotypes.Instance) bool {
+	sig := instance.Type.(*gotypes.Signature)
+	var targets []Type
+	for i, actual := range probe.actuals {
+		formal := goGenericCallParameter(sig, i, probe.expanded)
+		if _, ok := probe.callbacks[i]; ok || underlyingGoInterface(formal) == nil {
+			continue
+		}
+		if _, param := gotypes.Unalias(formal).(*gotypes.TypeParam); param {
+			continue
+		}
+		if typ, ok := goTypeOf(actual); ok && gotypes.Identical(typ, formal) {
+			continue
+		}
+		target, err := kinmokuseiTypeFromGo(formal)
+		if err != nil || !typeNameableForEmission(target) {
+			continue
+		}
+		if targets == nil {
+			targets = make([]Type, len(probe.actuals))
+			probe.actuals = slices.Clone(probe.actuals)
+			probe.numeric = slices.Clone(probe.numeric)
+		}
+		targets[i] = target
+		probe.actuals[i] = target
+		if i < len(probe.numeric) {
+			probe.numeric[i] = gotypes.TypeAndValue{}
+		}
+	}
+	if targets == nil || !probe.matches(instance, true) {
+		return false
+	}
+
+	shape := c.taskLaunch.Inferred
+	shape.InferCallee = true
+	c.taskLaunch.InterfaceInputs = make([]ast.TypeRef, len(targets))
+	var layout strings.Builder
+	for i, target := range targets {
+		if target.Kind == Invalid {
+			layout.WriteByte('i')
+			continue
+		}
+		layout.WriteByte('e')
+		c.prepareGoTypeForEmission(&target, call.Span)
+		c.taskLaunch.InterfaceInputs[i] = typeRefFromType(target, call.Span)
+	}
+	if probe.captureTuple {
+		shape.TupleLayout = layout.String()
+	}
+	return true
 }
