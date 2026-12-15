@@ -759,6 +759,13 @@ capture and mutable bindings against Go. Duplicate and impossible labels
 are checked individually. `scoped_assignment_parity_test.go` covers writes
 to shadowed bindings in type switches, select receives and loop headers.
 
+The return checker recognizes final `goto` statements and conditionless
+loops (`for { ... }` and `for (;;) { ... }`), including labeled exits and
+nested switches. `upstream_go_termination_test.go` and `upstream_go_labels_test.go`
+check termination, empty and blank labels, jump scope and diagnostics.
+`upstream_go_termination_runtime_test.go` compares return values, side
+effects, deferred calls and panic timing against independent Go loops.
+
 ## OOP gaps and design decisions
 
 | Area | Current state | Required work |

@@ -28,6 +28,10 @@ func TestReturnTerminationRejectsFallthroughAndTrailingStatements(t *testing.T) 
 
 func TestReturnTerminationPreservesNestedBreaksAndReturns(t *testing.T) {
 	for _, input := range []string{
+		`function f(): (result:int) { for { result = 1; return; } }`,
+		`function f(): Result<int> { for { return ok(1); } }`,
+		`struct Counter { function run(): int { for { return 1; } } }`,
+		`class Counter { function run(): int { loop: goto loop; } }`,
 		`function f(): int { { return 1; } }`,
 		`function f(): int { goto end; end: return 1; }`,
 		`function f(): int { switch (1) { default { while (true) { break; } return 1; } } }`,

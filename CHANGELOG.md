@@ -11,6 +11,12 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Accept `for { ... }` as shorthand for `for (;;) { ... }`. A function
+  with a result can end in a `goto` or a conditionless loop with no
+  `break` targeting it. This also applies inside switch and select cases.
+- Support labels on empty statements and at the end of blocks. The blank
+  label `_:` can appear repeatedly and cannot be a jump target.
+
 - Allow a label on the final `fallthrough` of a non-final value switch case.
   A `goto` to that label enters the next body without testing its conditions.
   Empty statements (`;`) in blocks no longer count as syntax errors.

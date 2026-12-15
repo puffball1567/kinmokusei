@@ -290,6 +290,7 @@ var differentialGoCompatibilityScenarios = map[string][]string{
 	"result.test":                         {implementedGoCompatibilityContracts[16]},
 	"valueswitch.test":                    {implementedGoCompatibilityContracts[17], implementedGoCompatibilityContracts[69]},
 	"upstream-go-switch.test":             {implementedGoCompatibilityContracts[17], implementedGoCompatibilityContracts[19], implementedGoCompatibilityContracts[66], implementedGoCompatibilityContracts[69]},
+	"upstream-go-termination.test":        {implementedGoCompatibilityContracts[0], implementedGoCompatibilityContracts[17], implementedGoCompatibilityContracts[19], implementedGoCompatibilityContracts[66]},
 	"switch-flow.test":                    {implementedGoCompatibilityContracts[14], implementedGoCompatibilityContracts[17], implementedGoCompatibilityContracts[53], implementedGoCompatibilityContracts[69]},
 	"switch-constants.test":               {implementedGoCompatibilityContracts[17], implementedGoCompatibilityContracts[69]},
 	"switch-comparison.test":              {implementedGoCompatibilityContracts[17]},

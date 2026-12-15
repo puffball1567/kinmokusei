@@ -161,6 +161,41 @@ function sum(limit: int): int {
 	}
 }
 
+func TestConditionlessForAndEmptyLabels(t *testing.T) {
+	program, count := parseSource(t, `function run(): void {
+	  for { break; }
+	  for (;;) { break; }
+	  next:;
+	  return;
+	  end:
+	}`)
+	if count != 0 {
+		t.Fatalf("got %d parser diagnostics", count)
+	}
+	body := program.Declarations[0].(*ast.FunctionDecl).Body.Statements
+	if len(body) != 5 {
+		t.Fatalf("got %d statements", len(body))
+	}
+	for _, stmt := range body[:2] {
+		loop, ok := stmt.(*ast.ForStmt)
+		if !ok || loop.Initializer != nil || loop.Condition != nil || loop.Post != nil || len(loop.Body.Statements) != 1 {
+			t.Fatalf("unexpected loop: %#v", stmt)
+		}
+	}
+	for _, i := range []int{2, 4} {
+		target := body[i].(*ast.LabeledStmt).Statement
+		if block, ok := target.(*ast.BlockStmt); !ok || len(block.Statements) != 0 {
+			t.Fatalf("expected empty label target, got %#v", target)
+		}
+	}
+	if _, ok := body[3].(*ast.ReturnStmt); !ok {
+		t.Fatalf("statement after empty label = %T", body[3])
+	}
+	if _, count := parseSource(t, `function bad(): void { for true {} }`); count == 0 {
+		t.Fatal("explicit conditions still require a parenthesized header")
+	}
+}
+
 func TestParsesCollectionRangeBindingShapes(t *testing.T) {
 	program, diagnosticCount := parseSource(t, `
 function ranges(items: int[]): void {

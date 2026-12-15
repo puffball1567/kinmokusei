@@ -471,7 +471,14 @@ func (p *Parser) parseBranch(start token.Token, kind ast.BranchKind) ast.Stateme
 
 func (p *Parser) parseLabeledStatement() ast.Statement {
 	label := p.advance()
-	p.advance() // ':'
+	colon := p.advance()
+	// Go permits a label on an empty statement, including immediately
+	// before the closing brace. An empty block gives the label a target
+	// without consuming the next statement or the enclosing brace.
+	if p.match(token.Semicolon) || p.at(token.RightBrace) {
+		empty := &ast.BlockStmt{Span: colon.Span.Merge(p.previous().Span)}
+		return &ast.LabeledStmt{Label: label.Lexeme, LabelSpan: label.Span, Statement: empty, Span: label.Span.Merge(empty.Span)}
+	}
 	statement := p.parseStatement()
 	if statement == nil {
 		p.report(label, "expected statement after label")

@@ -55,9 +55,13 @@ func TestLabelFailureMatrix(t *testing.T) {
 		source string
 		want   string
 	}{
+		{"blank label has no target", `function bad(): void { _: for { break _; } }`, `undefined label "_"`},
+		{"blank before named jump target", `function bad(p:*int|null):int { if(p===null){goto read;} _: read: return *p; }`, "must be checked against null"},
 		{"undefined goto", `function bad(): void { goto missing; }`, `undefined label "missing"`},
 		{"duplicate", `function bad(): void { goto same; same: call(); same: call(); }`, `duplicate label "same"`},
 		{"unused", `function bad(): void { unused: call(); }`, `label "unused" is declared but not used`},
+		{"break to previous loop", `function bad(): void { prev: for { break prev; } for { break prev; } }`, "does not enclose this branch"},
+		{"continue to previous loop", `function bad(): void { prev: for { break prev; } for { continue prev; } }`, "does not enclose this branch"},
 		{"break not enclosing", `function bad(): void { target: while (true) { break; } break target; }`, `does not enclose this branch`},
 		{"continue switch", `function bad(value: int): void { target: switch (value) { default { continue target; } } }`, `must target a loop`},
 		{"continue initialized switch", `function bad(): void { target: switch (const value = 1; value) { default { continue target; } } }`, `must target a loop`},

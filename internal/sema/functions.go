@@ -34,7 +34,7 @@ func (c *Checker) checkFunction(decl *ast.FunctionDecl, policy GoInteropPolicy) 
 	}
 	if !decl.Wasm.IsImport() {
 		c.checkBlock(decl.Body, false)
-		if c.result.Kind != Void && !definitelyReturns(decl.Body) {
+		if c.result.Kind != Void && !blockTerminates(decl.Body) {
 			c.report(decl.Span, fmt.Sprintf("function %q may complete without returning %s", decl.Name, c.result.String()))
 		}
 	}
@@ -125,7 +125,7 @@ func (c *Checker) checkArrowExpected(expr *ast.ArrowExpr, expected Type) Type {
 		if inference != nil {
 			result = c.finishArrowReturnInference(inference, expr)
 		}
-		if result.Kind != Void && result.Kind != Invalid && !definitelyReturns(expr.BlockBody) {
+		if result.Kind != Void && result.Kind != Invalid && !blockTerminates(expr.BlockBody) {
 			c.report(expr.Span, fmt.Sprintf("arrow function may complete without returning %s", result.String()))
 		}
 	}

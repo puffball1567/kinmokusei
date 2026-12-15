@@ -73,7 +73,7 @@ func (c *Checker) checkValueSwitch(stmt *ast.ValueSwitchStmt) {
 		} else {
 			fallthroughFlow = nil
 		}
-		if !clause.FallsThrough && !definitelyReturns(clause.Body) {
+		if !clause.FallsThrough && !blockTerminates(clause.Body) {
 			continuing = append(continuing, caseFlow)
 		}
 	}
