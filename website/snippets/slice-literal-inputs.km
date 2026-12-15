@@ -1,0 +1,10 @@
+import { console } from "kinmokusei/console"
+
+function main(): void {
+  const bytes: byte[] = []
+  const packet = append(bytes, [0, 128, 255]...)
+  const written = copy(packet, [42])
+  const same = append(packet, nil...)
+
+  console.log(written, len(same), same[0], same[2])
+}

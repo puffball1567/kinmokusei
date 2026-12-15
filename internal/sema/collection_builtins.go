@@ -109,8 +109,9 @@ func (c *Checker) checkCollectionAppend(expr *ast.CallExpr) Type {
 			c.report(expr.Span, fmt.Sprintf("spread append expects a destination and one expanded source, got %d arguments", len(expr.Arguments)))
 		}
 		if len(expr.Arguments) >= 2 {
-			source := c.singleValue(c.checkExpression(expr.Arguments[1]), expr.Arguments[1].GetSpan())
-			if !isBuiltinByte(element) || !isByteTransferSource(source) {
+			source := c.checkSliceTransferSource(expr.Arguments[1], destination)
+			// Untyped nil acquires the variadic slice type, not the element type.
+			if source.Kind != Nil && !(isBuiltinByte(element) && isByteTransferSource(source)) {
 				sourceElement, sourceOK := c.sliceElementType(source, expr.Arguments[1].GetSpan())
 				if !sourceOK {
 					if source.Kind != Invalid {
@@ -131,6 +132,17 @@ func (c *Checker) checkCollectionAppend(expr *ast.CallExpr) Type {
 		c.requireAssignable(element, actual, expr.Arguments[index].GetSpan())
 	}
 	return destination
+}
+
+// A fresh literal can use the destination element type before its first
+// element defaults (or when empty). Existing slices keep their own type.
+func (c *Checker) checkSliceTransferSource(input ast.Expression, destination Type) Type {
+	if literal, ok := input.(*ast.ArrayLiteralExpr); ok {
+		if element, ok := c.sliceElementType(destination, literal.Span); ok {
+			return c.checkArrayLiteralExpected(literal, Type{Kind: Array, Name: "array", Element: &element})
+		}
+	}
+	return c.singleValue(c.checkExpression(input), input.GetSpan())
 }
 
 func (c *Checker) checkCollectionCopy(expr *ast.CallExpr) Type {

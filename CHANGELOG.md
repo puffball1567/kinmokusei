@@ -11,6 +11,10 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Infer the element type of a fresh source literal from the destination
+  in `append(dst, [0, 255]...)` and `copy(dst, [42])`. Empty literals work
+  too. `append(dst, nil...)` preserves the original slice, including nil.
+
 - Pass multiple results directly to a generic Go Task, as in
   `go lib.Add(lib.HiddenPair(n))`, even when Go infers a private type.
   The producer runs once before launch. The worker receives the captured

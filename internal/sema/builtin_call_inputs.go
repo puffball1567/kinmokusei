@@ -38,6 +38,8 @@ func (c *Checker) checkBuiltinCallInputs(expr *ast.CallExpr, name string, count 
 		spans[i] = argument.GetSpan()
 		if checked != nil {
 			values[i] = c.singleValue(*checked, spans[i])
+		} else if expr.Builtin == ast.CopyCall && i == 1 {
+			values[i] = c.checkSliceTransferSource(argument, values[0])
 		} else {
 			values[i] = c.singleValue(c.checkExpression(argument), spans[i])
 		}
