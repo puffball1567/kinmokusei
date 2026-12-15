@@ -104,9 +104,9 @@ func (c *Checker) checkNativeGenericCall(expr *ast.CallExpr, callableName string
 	}
 	parameters := make([]Type, len(callable.Parameters))
 	for index, parameter := range callable.Parameters {
-		parameters[index] = substituteNativeTypeParameters(parameter, bindings)
+		parameters[index] = c.substituteNativeTypeParameters(parameter, bindings)
 	}
-	result := substituteNativeTypeParameters(*callable.Result, bindings)
+	result := c.substituteNativeTypeParameters(*callable.Result, bindings)
 	instantiated := Type{Kind: Function, Name: "function", Parameters: parameters, Variadic: callable.Variadic, Result: &result}
 	c.prepareGenericMethodExpressionCall(expr, instantiated, arguments)
 	c.recordCallSignature(expr, instantiated)
@@ -227,7 +227,7 @@ func (c *Checker) inferNativeTypeArguments(formal, actual Type, bindings nativeT
 			if class := c.classes[actual.Name]; class != nil {
 				classBindings := nativeClassBindings(class, actual)
 				for _, implemented := range class.implementedTypes {
-					candidates = append(candidates, substituteNativeTypeParameters(implemented, classBindings))
+					candidates = append(candidates, c.substituteNativeTypeParameters(implemented, classBindings))
 				}
 			}
 		}
@@ -246,7 +246,7 @@ func (c *Checker) inferNativeTypeArguments(formal, actual Type, bindings nativeT
 						}
 						continue
 					}
-					if !exactType(substituteNativeTypeParameters(formal, trial), ancestor) {
+					if !exactType(c.substituteNativeTypeParameters(formal, trial), ancestor) {
 						continue
 					}
 					if inferred != nil {
@@ -357,19 +357,14 @@ func (c *Checker) inferNativeTypeArguments(formal, actual Type, bindings nativeT
 }
 
 func unnamedInferenceCollection(value Type) bool {
-	switch value.Kind {
-	case Array, FixedArray, Map, GoChannel, GoPointer:
-		return true
-	default:
-		return false
-	}
+	return unnamedStorageCollection(value) || value.Kind == GoPointer
 }
 
-func substituteNativeTypeParameters(value Type, bindings nativeTypeBindings) Type {
+func (c *Checker) substituteNativeTypeParameters(value Type, bindings nativeTypeBindings) Type {
 	if len(bindings) == 0 {
 		return value
 	}
-	return substituteNativeTypeParametersSeen(value, bindings, map[string]bool{})
+	return c.substituteNativeTypeParametersSeen(value, bindings, map[string]bool{})
 }
 
 // substituteNativeMethodOwnerTypeParameters instantiates the generic owner of
@@ -400,27 +395,27 @@ func (c *Checker) substituteNativeMethodOwnerTypeParameters(value Type, bindings
 			bound := parameter.GoType.(*gotypes.TypeParam).Constraint()
 			methodParameters[i].GoType.(*gotypes.TypeParam).SetConstraint(substituteConstraintType(bound, goBindings))
 			if sourceBound, source := c.nativeInterfaceBounds[parameter.GoType.(*gotypes.TypeParam)]; source {
-				c.nativeInterfaceBounds[methodParameters[i].GoType.(*gotypes.TypeParam)] = substituteNativeTypeParameters(sourceBound, native)
+				c.nativeInterfaceBounds[methodParameters[i].GoType.(*gotypes.TypeParam)] = c.substituteNativeTypeParameters(sourceBound, native)
 			}
 			if arguments := c.nativeRawConstraintArguments[parameter.GoType.(*gotypes.TypeParam)]; len(arguments) != 0 {
 				instantiated := make([]Type, len(arguments))
 				for j, argument := range arguments {
-					instantiated[j] = substituteNativeTypeParameters(argument, native)
+					instantiated[j] = c.substituteNativeTypeParameters(argument, native)
 				}
 				c.nativeRawConstraintArguments[methodParameters[i].GoType.(*gotypes.TypeParam)] = instantiated
 			}
 			if shape, ok := c.parameterRangeShape(parameter.GoType.(*gotypes.TypeParam)); ok {
-				c.setParameterRangeShape(methodParameters[i].GoType.(*gotypes.TypeParam), substituteNativeTypeParameters(shape, native))
+				c.setParameterRangeShape(methodParameters[i].GoType.(*gotypes.TypeParam), c.substituteNativeTypeParameters(shape, native))
 			}
 			var terms []Type
 			for _, term := range c.collectionTerms(parameter.GoType.(*gotypes.TypeParam)) {
-				terms = append(terms, substituteNativeTypeParameters(term, native))
+				terms = append(terms, c.substituteNativeTypeParameters(term, native))
 			}
 			c.setParameterCollectionTerms(methodParameters[i].GoType.(*gotypes.TypeParam), terms)
 		}
 		bindings = native
 	}
-	result := substituteNativeTypeParameters(value, bindings)
+	result := c.substituteNativeTypeParameters(value, bindings)
 	if len(methodParameters) != 0 {
 		result.TypeParameters = methodParameters
 		result.Generic = true
@@ -428,7 +423,7 @@ func (c *Checker) substituteNativeMethodOwnerTypeParameters(value Type, bindings
 	return result
 }
 
-func substituteNativeTypeParametersSeen(value Type, bindings nativeTypeBindings, visiting map[string]bool) Type {
+func (c *Checker) substituteNativeTypeParametersSeen(value Type, bindings nativeTypeBindings, visiting map[string]bool) Type {
 	if value.Kind == TypeParameter {
 		if replacement, ok := bindings[value.GoType]; ok && replacement.Kind != Invalid {
 			return replacement
@@ -441,11 +436,11 @@ func substituteNativeTypeParametersSeen(value Type, bindings nativeTypeBindings,
 			result.Fields = nil
 			result.TypeArguments = append([]Type(nil), value.TypeArguments...)
 			for index := range result.TypeArguments {
-				result.TypeArguments[index] = substituteNativeTypeParametersSeen(result.TypeArguments[index], bindings, visiting)
+				result.TypeArguments[index] = c.substituteNativeTypeParametersSeen(result.TypeArguments[index], bindings, visiting)
 			}
 			result.TypeParameters = nil
 			result.Generic = false
-			return instantiateSubstitutedNamedType(result)
+			return c.instantiateSubstitutedNamedType(result)
 		}
 		visiting[value.Name] = true
 		defer delete(visiting, value.Name)
@@ -454,40 +449,40 @@ func substituteNativeTypeParametersSeen(value Type, bindings nativeTypeBindings,
 	result.Parameters = append([]Type(nil), value.Parameters...)
 	result.GoMethods = append([]GoInterfaceMethod(nil), value.GoMethods...)
 	for i := range result.GoMethods {
-		result.GoMethods[i].Type = substituteNativeTypeParametersSeen(result.GoMethods[i].Type, bindings, visiting)
+		result.GoMethods[i].Type = c.substituteNativeTypeParametersSeen(result.GoMethods[i].Type, bindings, visiting)
 	}
 	for index := range result.Parameters {
-		result.Parameters[index] = substituteNativeTypeParametersSeen(result.Parameters[index], bindings, visiting)
+		result.Parameters[index] = c.substituteNativeTypeParametersSeen(result.Parameters[index], bindings, visiting)
 	}
 	result.TypeParameters = nil
 	if value.Result != nil {
-		item := substituteNativeTypeParametersSeen(*value.Result, bindings, visiting)
+		item := c.substituteNativeTypeParametersSeen(*value.Result, bindings, visiting)
 		result.Result = &item
 	}
 	if value.Element != nil {
-		item := substituteNativeTypeParametersSeen(*value.Element, bindings, visiting)
+		item := c.substituteNativeTypeParametersSeen(*value.Element, bindings, visiting)
 		result.Element = &item
 	}
 	if value.Key != nil {
-		item := substituteNativeTypeParametersSeen(*value.Key, bindings, visiting)
+		item := c.substituteNativeTypeParametersSeen(*value.Key, bindings, visiting)
 		result.Key = &item
 	}
 	if value.Fields != nil {
 		result.Fields = make(map[string]Type, len(value.Fields))
 		for name, field := range value.Fields {
-			result.Fields[name] = substituteNativeTypeParametersSeen(field, bindings, visiting)
+			result.Fields[name] = c.substituteNativeTypeParametersSeen(field, bindings, visiting)
 		}
 	}
 	result.Results = append([]Type(nil), value.Results...)
 	for index := range result.Results {
-		result.Results[index] = substituteNativeTypeParametersSeen(result.Results[index], bindings, visiting)
+		result.Results[index] = c.substituteNativeTypeParametersSeen(result.Results[index], bindings, visiting)
 	}
 	result.TypeArguments = append([]Type(nil), value.TypeArguments...)
 	for index := range result.TypeArguments {
-		result.TypeArguments[index] = substituteNativeTypeParametersSeen(result.TypeArguments[index], bindings, visiting)
+		result.TypeArguments[index] = c.substituteNativeTypeParametersSeen(result.TypeArguments[index], bindings, visiting)
 	}
 	result.Generic = false
-	result = instantiateSubstitutedNamedType(result)
+	result = c.instantiateSubstitutedNamedType(result)
 	if value.Kind == GoInterface {
 		result.GoType = nil
 		if converted, ok := goTypeOf(result); ok {
@@ -528,7 +523,7 @@ func substituteNativeTypeParametersSeen(value Type, bindings nativeTypeBindings,
 
 // Keep the Go storage type in sync with substituted source arguments, also for
 // native structs nested in invariant collection types or recursive pointers.
-func instantiateSubstitutedNamedType(value Type) Type {
+func (c *Checker) instantiateSubstitutedNamedType(value Type) Type {
 	if len(value.TypeArguments) == 0 || (value.Kind != GoNamed && value.Kind != Struct && value.Kind != Function) {
 		return value
 	}
@@ -543,7 +538,7 @@ func instantiateSubstitutedNamedType(value Type) Type {
 	}
 	arguments := make([]gotypes.Type, len(value.TypeArguments))
 	for index, argument := range value.TypeArguments {
-		converted, ok := goTypeOf(argument)
+		converted, ok := c.nativeTypeArgumentStorage(argument)
 		if !ok {
 			return value
 		}

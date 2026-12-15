@@ -50,7 +50,7 @@ func (c *Checker) checkSelectedStructMember(expr *ast.MemberExpr, receiver, base
 		expr.Addressable = pointer || member.throughPointer || c.isAddressableExpression(expr.Object)
 		expr.GoFieldViaPointer = member.throughPointer
 		c.recordLayoutFieldReceiver(expr, receiver)
-		return substituteNativeTypeParameters(field.typeInfo, member.bindings)
+		return c.substituteNativeTypeParameters(field.typeInfo, member.bindings)
 	}
 	method := *member.method
 	if owner.Kind != Interface {
@@ -257,7 +257,7 @@ func (c *Checker) visitStructEmbedding(branch structEmbedding, owner Type, goNam
 		}
 		for _, name := range structure.embedded {
 			field := structure.fields[name]
-			embed(substituteNativeTypeParameters(field.typeInfo, bindings), field.goName)
+			embed(c.substituteNativeTypeParameters(field.typeInfo, bindings), field.goName)
 		}
 	}
 }
@@ -350,7 +350,7 @@ func (c *Checker) recordPromotedStructMembers(program *ast.Program) {
 			if !generic && !sameStructMemberPath(member, emitted[generatedIdentifier(goName)]) {
 				continue
 			}
-			value = substituteNativeTypeParameters(value, member.bindings)
+			value = c.substituteNativeTypeParameters(value, member.bindings)
 			info.Type = typeRefFromType(value, info.Declaration)
 			decl.PromotedMembers = append(decl.PromotedMembers, info)
 		}

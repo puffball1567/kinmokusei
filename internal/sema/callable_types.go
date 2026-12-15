@@ -110,7 +110,7 @@ func (c *Checker) inferNativeCallableConstraintArguments(parameter, value Type, 
 	if c.inferNativeTypeArguments(formal, actual, trial) != nil {
 		return
 	}
-	resolved := substituteNativeTypeParameters(formal, trial)
+	resolved := c.substituteNativeTypeParameters(formal, trial)
 	if !sameComposedMethodContract(resolved, actual) {
 		return
 	}

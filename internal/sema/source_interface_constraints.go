@@ -95,7 +95,7 @@ func (c *Checker) nativeSourceInterfaceConstraint(bound Type, span source.Span) 
 			return nil, false
 		}
 		goNames[method.goName] = true
-		callable := substituteNativeTypeParameters(method.typeInfo, bindings)
+		callable := c.substituteNativeTypeParameters(method.typeInfo, bindings)
 		storage, ok := c.goTypeForNativeStorage(callable)
 		signature, signatureOK := storage.(*gotypes.Signature)
 		if !ok || !signatureOK {
@@ -123,7 +123,7 @@ func (c *Checker) sourceConstraintArgumentMethod(argument Type, goName string) (
 		return Type{}, false
 	}
 	if methods, bindings, pointer, native := c.nativeConstraintMethods(argument); native {
-		return nativeConstraintMethod(methods, bindings, pointer, goName)
+		return c.nativeConstraintMethod(methods, bindings, pointer, goName)
 	}
 	storage, ok := goTypeOf(argument)
 	if !ok {
@@ -148,7 +148,7 @@ func (c *Checker) nativeSourceInterfaceArgumentSatisfies(bound, argument Type) b
 	for _, name := range sortedNativeConstraintMethodNames(methods) {
 		required := methods[name]
 		provided, ok := c.sourceConstraintArgumentMethod(argument, required.goName)
-		expected := substituteNativeTypeParameters(required.typeInfo, bindings)
+		expected := c.substituteNativeTypeParameters(required.typeInfo, bindings)
 		if !ok || !identicalMethodSignature(expected, provided) {
 			return false
 		}
@@ -179,9 +179,9 @@ func (c *Checker) inferNativeSourceInterfaceArguments(bound, argument Type, bind
 	}
 	for _, name := range sortedNativeConstraintMethodNames(methods) {
 		required := methods[name]
-		formal := substituteNativeTypeParameters(required.typeInfo, ownerBindings)
+		formal := c.substituteNativeTypeParameters(required.typeInfo, ownerBindings)
 		actual, ok := c.sourceConstraintArgumentMethod(argument, required.goName)
-		if !ok || c.inferNativeTypeArguments(formal, actual, trial) != nil || !identicalMethodSignature(substituteNativeTypeParameters(formal, trial), actual) {
+		if !ok || c.inferNativeTypeArguments(formal, actual, trial) != nil || !identicalMethodSignature(c.substituteNativeTypeParameters(formal, trial), actual) {
 			return
 		}
 	}
@@ -204,7 +204,7 @@ func (c *Checker) checkSourceConstraintMember(expr *ast.MemberExpr, bound Type, 
 		return Type{Kind: Invalid}
 	}
 	expr.ResolvedName, expr.ResolvedDeclaration = method.goName, method.declarationSpan
-	callable := substituteNativeTypeParameters(method.typeInfo, bindings)
+	callable := c.substituteNativeTypeParameters(method.typeInfo, bindings)
 	if method.goDeclaration != nil {
 		if !c.validateInheritedGoText(callable, expr.NameSpan) {
 			return Type{Kind: Invalid}

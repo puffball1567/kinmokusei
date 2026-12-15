@@ -19,14 +19,14 @@ func (c *Checker) sourceInterfaceConstraintOperand(term ast.TypeSetTerm, bound T
 	methods, bindings, _, _ := c.nativeConstraintMethods(bound)
 	return constraintOperand{
 		methods:       constraintMethods(underlyingGoInterface(storage)),
-		sourceMethods: substituteConstraintMethods(methods, bindings), valid: true,
+		sourceMethods: c.substituteConstraintMethods(methods, bindings), valid: true,
 	}
 }
 
-func substituteConstraintMethods(methods map[string]methodSymbol, bindings nativeTypeBindings) map[string]methodSymbol {
+func (c *Checker) substituteConstraintMethods(methods map[string]methodSymbol, bindings nativeTypeBindings) map[string]methodSymbol {
 	result := make(map[string]methodSymbol, len(methods))
 	for name, method := range methods {
-		method.typeInfo = substituteNativeTypeParameters(method.typeInfo, bindings)
+		method.typeInfo = c.substituteNativeTypeParameters(method.typeInfo, bindings)
 		result[name] = method
 	}
 	return result
@@ -34,12 +34,12 @@ func substituteConstraintMethods(methods map[string]methodSymbol, bindings nativ
 
 // This is checked source metadata, never a new runtime interface or a conversion.
 // Go storage still uses the original named constraint and its type set.
-func sourceConstraintMethodType(methods map[string]methodSymbol, bindings nativeTypeBindings) Type {
+func (c *Checker) sourceConstraintMethodType(methods map[string]methodSymbol, bindings nativeTypeBindings) Type {
 	bound := Type{Kind: GoInterface, Name: "source constraint"}
 	for _, name := range sortedNativeConstraintMethodNames(methods) {
 		method := methods[name]
 		bound.GoMethods = append(bound.GoMethods, GoInterfaceMethod{
-			Name: name, GoName: method.goName, Type: substituteNativeTypeParameters(method.typeInfo, bindings), DeclarationSpan: method.declarationSpan, GoDeclaration: method.goDeclaration,
+			Name: name, GoName: method.goName, Type: c.substituteNativeTypeParameters(method.typeInfo, bindings), DeclarationSpan: method.declarationSpan, GoDeclaration: method.goDeclaration,
 			FromAnonymousInterface: method.fromAnonymousInterface,
 		})
 	}

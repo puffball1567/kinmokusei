@@ -18,7 +18,7 @@ func (c *Checker) structuralNativeTextContract(template Type, parameters []Type,
 		bindings := textContractOpenBindings(parameters)
 		matches := true
 		for _, required := range contract.GoMethods {
-			provided, found := nativeConstraintMethod(methods, owner, methodPointer, required.GoName)
+			provided, found := c.nativeConstraintMethod(methods, owner, methodPointer, required.GoName)
 			if !found || c.inferNativeTypeArguments(provided, required.Type, bindings) != nil {
 				matches = false
 				break
@@ -34,7 +34,7 @@ func (c *Checker) structuralNativeTextContract(template Type, parameters []Type,
 		for i, parameter := range parameters {
 			bindings[parameter.GoType] = arguments[i]
 		}
-		instance := substituteNativeTypeParameters(candidate, bindings)
+		instance := c.substituteNativeTypeParameters(candidate, bindings)
 		if c.nativeSourceInterfaceArgumentSatisfies(contract, instance) && c.containsTextContract(instance, visiting, unknown) {
 			return true
 		}

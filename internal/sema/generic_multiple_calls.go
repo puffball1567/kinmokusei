@@ -54,9 +54,9 @@ func (c *Checker) checkNativeGenericMultipleCall(call *ast.CallExpr, name string
 	parameters := make([]Type, len(callable.Parameters))
 	call.NativeContractArguments = nativeContracts(arguments)
 	for i, parameter := range callable.Parameters {
-		parameters[i] = substituteNativeTypeParameters(parameter, bindings)
+		parameters[i] = c.substituteNativeTypeParameters(parameter, bindings)
 	}
-	result := substituteNativeTypeParameters(*callable.Result, bindings)
+	result := c.substituteNativeTypeParameters(*callable.Result, bindings)
 	instantiated := Type{Kind: Function, Name: "function", Parameters: parameters, Variadic: callable.Variadic, Result: &result}
 	c.recordCallSignature(call, instantiated)
 	c.checkMultipleCallArguments(call, name, instantiated, values)

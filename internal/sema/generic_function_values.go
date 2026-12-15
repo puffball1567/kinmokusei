@@ -64,7 +64,7 @@ func (c *Checker) checkGenericFunctionValue(expr *ast.IndexExpr, callable Type) 
 		if !c.validateNativeTypeArguments(callable.TypeParameters, arguments, refs, expr.Span, "generic function value") {
 			return invalid
 		}
-		instantiated = substituteNativeTypeParameters(callable, bindings)
+		instantiated = c.substituteNativeTypeParameters(callable, bindings)
 		expr.NativeContractArguments = nativeContracts(arguments)
 		instantiated.Generic, instantiated.TypeParameters, instantiated.GoType = false, nil, nil
 	} else {

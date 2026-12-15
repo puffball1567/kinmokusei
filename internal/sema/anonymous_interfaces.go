@@ -140,7 +140,7 @@ func (c *Checker) anonymousInterfaceEmbedding(ref ast.TypeRef) ([]GoInterfaceMet
 		if !c.validateInterfaceTextArguments(symbol, bindings, ref.Span) {
 			return nil, false
 		}
-		return sourceConstraintMethodType(symbol.methods, bindings).GoMethods, true
+		return c.sourceConstraintMethodType(symbol.methods, bindings).GoMethods, true
 	}
 	if base.Kind == GoNamed || base.Kind == GoInterface {
 		if contract := underlyingGoInterface(base.GoType); contract != nil {

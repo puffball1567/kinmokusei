@@ -1,0 +1,30 @@
+import { console } from "kinmokusei/console"
+
+interface Reader {
+  function read(): int
+}
+
+class Counter implements Reader {
+  constructor(public value: int) {}
+
+  public function read(): int {
+    return this.value
+  }
+}
+
+type List<T> = distinct T[]
+type Labels = distinct Map<Counter, string>
+
+function first<T>(values: List<T>): T {
+  return values[0]
+}
+
+function main(): void {
+  const counter = new Counter(2)
+  const readers: List<Reader> = [counter]
+  const labels = make[Labels]()
+  labels[counter] = "visits"
+
+  counter.value++
+  console.log(labels[counter], first(readers).read())
+}

@@ -112,7 +112,7 @@ func (c *Checker) projectStructMethods(contract *gotypes.Interface, actual Type)
 			signatures = append(signatures, gotypes.NewFunc(0, required.Pkg(), required.Name(), provided.Type().(*gotypes.Signature)))
 			continue
 		}
-		provided, ok := nativeConstraintMethod(methods, bindings, pointer, required.Name())
+		provided, ok := c.nativeConstraintMethod(methods, bindings, pointer, required.Name())
 		if !ok {
 			return nil
 		}

@@ -102,7 +102,7 @@ func (c *Checker) checkConstraintMethodBindings(bound gotypes.Type, bindings nat
 		if err != nil {
 			continue // The ordinary argument checker reports unsupported types.
 		}
-		arguments[i] = substituteNativeTypeParameters(argument, bindings)
+		arguments[i] = c.substituteNativeTypeParameters(argument, bindings)
 	}
 	return c.checkConstraintMethodArguments(named.Origin(), arguments, span)
 }

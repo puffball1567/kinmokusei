@@ -81,7 +81,7 @@ func (c *Checker) constraintArgumentContractMismatch(parameter *gotypes.TypePara
 		}
 		var mismatch string
 		for _, term := range expected {
-			shape := c.constraintArgumentShape(substituteNativeTypeParameters(term, bindings))
+			shape := c.constraintArgumentShape(c.substituteNativeTypeParameters(term, bindings))
 			other, ok := c.goTypeForNativeStorage(shape)
 			if ok && gotypes.Identical(storage.Underlying(), other.Underlying()) {
 				mismatch = constraintTermMismatch(shape, value)

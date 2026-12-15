@@ -61,7 +61,7 @@ func (c *Checker) nativeConstraintMethods(argument Type) (map[string]methodSymbo
 	return nil, nil, false, false
 }
 
-func nativeMethodsSatisfyConstraint(methods map[string]methodSymbol, bindings nativeTypeBindings, pointer bool, constraint *gotypes.Interface) bool {
+func (c *Checker) nativeMethodsSatisfyConstraint(methods map[string]methodSymbol, bindings nativeTypeBindings, pointer bool, constraint *gotypes.Interface) bool {
 	for i := 0; i < constraint.NumMethods(); i++ {
 		required := constraint.Method(i)
 		if !required.Exported() {
@@ -71,7 +71,7 @@ func nativeMethodsSatisfyConstraint(methods map[string]methodSymbol, bindings na
 		if err != nil {
 			return false
 		}
-		provided, ok := nativeConstraintMethod(methods, bindings, pointer, required.Name())
+		provided, ok := c.nativeConstraintMethod(methods, bindings, pointer, required.Name())
 		if !ok || !identicalMethodSignature(provided, requiredType) {
 			return false
 		}
@@ -79,10 +79,10 @@ func nativeMethodsSatisfyConstraint(methods map[string]methodSymbol, bindings na
 	return true
 }
 
-func nativeConstraintMethod(methods map[string]methodSymbol, bindings nativeTypeBindings, pointer bool, name string) (Type, bool) {
+func (c *Checker) nativeConstraintMethod(methods map[string]methodSymbol, bindings nativeTypeBindings, pointer bool, name string) (Type, bool) {
 	for _, method := range methods {
 		if method.goName == name && method.visibility == ast.Public && !method.static && (!method.pointerReceiver || pointer) && !method.typeInfo.Generic && len(method.typeInfo.TypeParameters) == 0 {
-			return substituteNativeTypeParameters(method.typeInfo, bindings), true
+			return c.substituteNativeTypeParameters(method.typeInfo, bindings), true
 		}
 	}
 	return Type{}, false
@@ -111,7 +111,7 @@ func (c *Checker) inferNativeConstraintMethods(constraint *gotypes.Interface, ar
 		if err != nil {
 			return
 		}
-		actual, ok := nativeConstraintMethod(methods, ownerBindings, pointer, required.Name())
+		actual, ok := c.nativeConstraintMethod(methods, ownerBindings, pointer, required.Name())
 		if !ok {
 			return
 		}
@@ -119,7 +119,7 @@ func (c *Checker) inferNativeConstraintMethods(constraint *gotypes.Interface, ar
 			result := methodResultStorageShape(*actual.Result)
 			actual.Result = &result
 		}
-		if err := c.inferNativeTypeArguments(formal, actual, trial); err != nil || !identicalMethodSignature(substituteNativeTypeParameters(formal, trial), actual) {
+		if err := c.inferNativeTypeArguments(formal, actual, trial); err != nil || !identicalMethodSignature(c.substituteNativeTypeParameters(formal, trial), actual) {
 			return
 		}
 	}

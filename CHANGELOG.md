@@ -11,6 +11,11 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Store native class and interface references in named collections such
+  as `type Users = distinct User[]` and `List<User>`. Generic calls infer
+  the element type and keep its nullability. Indexing and iteration now
+  reject bounds that disagree on whether elements can be null.
+
 - Initialize named slices and fixed arrays directly from literals, including
   nested, generic and imported collections. A `Packet` declared as
   `distinct [2]byte` now accepts `[0, 255]` in a typed binding or return.

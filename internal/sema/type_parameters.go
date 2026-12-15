@@ -175,7 +175,7 @@ func (c *Checker) resolveNativeTypeParameterConstraint(ref ast.TypeRef, paramete
 					arguments[i] = c.resolveType(argument)
 					bindings[symbol.typeParameters[i].GoType] = arguments[i]
 				}
-				c.nativeInterfaceBounds[parameter] = sourceConstraintMethodType(symbol.constraintSourceMethods, bindings)
+				c.nativeInterfaceBounds[parameter] = c.sourceConstraintMethodType(symbol.constraintSourceMethods, bindings)
 				c.nativeRawConstraintArguments[parameter] = c.rawConstraintMethodArguments(symbol.goNamed, arguments)
 			}
 			return bound, shapes, valid
@@ -226,10 +226,10 @@ func (c *Checker) nativeTypeArgumentSatisfies(parameter, argument Type, bindings
 	}
 	if constraint.NumMethods() != 0 {
 		if sourceBound, source := c.nativeInterfaceBounds[goParameter]; source {
-			return ok && c.nativeSourceInterfaceArgumentSatisfies(substituteNativeTypeParameters(sourceBound, nativeBindings), argument) && gotypes.Satisfies(goArgument, constraintWithoutMethods(constraint))
+			return ok && c.nativeSourceInterfaceArgumentSatisfies(c.substituteNativeTypeParameters(sourceBound, nativeBindings), argument) && gotypes.Satisfies(goArgument, constraintWithoutMethods(constraint))
 		}
 		if methods, nativeBindings, pointer, native := c.nativeConstraintMethods(argument); native {
-			return ok && nativeMethodsSatisfyConstraint(methods, nativeBindings, pointer, constraint) && gotypes.Satisfies(goArgument, constraintWithoutMethods(constraint))
+			return ok && c.nativeMethodsSatisfyConstraint(methods, nativeBindings, pointer, constraint) && gotypes.Satisfies(goArgument, constraintWithoutMethods(constraint))
 		}
 	}
 	if ok {
@@ -265,7 +265,7 @@ func (c *Checker) validateNativeTypeArguments(parameters, arguments []Type, refs
 				rawArguments := c.nativeRawConstraintArguments[parameter]
 				instantiated := make([]Type, len(rawArguments))
 				for i, argument := range rawArguments {
-					instantiated[i] = substituteNativeTypeParameters(argument, nativeBindings)
+					instantiated[i] = c.substituteNativeTypeParameters(argument, nativeBindings)
 				}
 				if !c.checkRawConstraintMethodArguments(instantiated, fallback) {
 					valid = false
@@ -276,7 +276,7 @@ func (c *Checker) validateNativeTypeArguments(parameters, arguments []Type, refs
 					continue
 				}
 				shape, hasShape := c.parameterRangeShape(parameter)
-				matchesShape := !hasShape || sameConstraintNullability(substituteNativeTypeParameters(shape, nativeBindings), c.constraintArgumentShape(arguments[index]))
+				matchesShape := !hasShape || sameConstraintNullability(c.substituteNativeTypeParameters(shape, nativeBindings), c.constraintArgumentShape(arguments[index]))
 				mismatch := c.constraintArgumentContractMismatch(parameter, arguments[index], nativeBindings)
 				if !matchesShape {
 					mismatch = constraintNullabilityMismatch

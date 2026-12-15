@@ -111,7 +111,7 @@ func (c *Checker) restoreNativeRangeType(value Type) Type {
 				for i, argument := range value.TypeArguments {
 					bindings[symbol.typeParameters[i].GoType] = argument
 				}
-				result := substituteNativeTypeParameters(symbol.typeInfo, bindings)
+				result := c.substituteNativeTypeParameters(symbol.typeInfo, bindings)
 				result.GoType, result.TypeArguments = value.GoType, value.TypeArguments
 				result.Generic, result.TypeParameters = false, nil
 				return result

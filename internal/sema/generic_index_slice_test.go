@@ -49,7 +49,7 @@ func TestGenericIndexAndSlice(t *testing.T) {
 		{"map constant fraction", `constraint S=~Map<int,int>;function f<T extends S>(v:T):int{return v[1.5];}`, "cannot"},
 		{"map byte constant alias", `const tooBig=256;constraint S=~Map<byte,int>;function f<T extends S>(v:T):void{v[tooBig]=1;}`, "overflows"},
 		{"pointer class", `class C{public value:int=1;}constraint S=~*[2]C;function f<T extends S>(v:T):int{return v[:][0].value;}`, ""},
-		{"mixed nullable shapes", `class C{}alias Maybe=C|null;type A<E>=distinct E[];type B<E>=distinct E[];constraint S=A<C>|B<Maybe>;function f<T extends S>(v:T):C{return v[0];}`, "cannot yet be used"},
+		{"mixed nullable shapes", `class C{}alias Maybe=C|null;type A<E>=distinct E[];type B<E>=distinct E[];constraint S=A<C>|B<Maybe>;function f<T extends S>(v:T):C{return v[0];}`, "cannot be indexed"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			got := strings.Join(checkSource(t, test.source), "\n")

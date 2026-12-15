@@ -49,7 +49,7 @@ func (c *Checker) checkGenericCallbackArguments(call *ast.CallExpr, callable Typ
 			switch argument.(type) {
 			case *ast.ArrayLiteralExpr, *ast.ObjectLiteralExpr:
 				c.inferNativeConstraintArguments(callable.TypeParameters, contexts)
-				context := substituteNativeTypeParameters(formal, contexts)
+				context := c.substituteNativeTypeParameters(formal, contexts)
 				if !containsUnboundCallbackType(context, contexts) {
 					actual = c.checkExpressionExpectedSlot(&call.Arguments[i], context)
 				} else {
@@ -194,10 +194,10 @@ func (c *Checker) inferGenericArgumentContext(formal, actual Type, bindings nati
 // A common signature provides context for constructing the argument. Keep the
 // formal parameter itself for inference and the final type-set membership check.
 func (c *Checker) genericCallbackContext(formal Type, bindings nativeTypeBindings) Type {
-	context := c.arrowContext(substituteNativeTypeParameters(formal, bindings))
+	context := c.arrowContext(c.substituteNativeTypeParameters(formal, bindings))
 	if context.Kind == TypeParameter {
 		if signature, ok := c.constrainedCallableType(context); ok {
-			return substituteNativeTypeParameters(signature, bindings)
+			return c.substituteNativeTypeParameters(signature, bindings)
 		}
 	}
 	return context

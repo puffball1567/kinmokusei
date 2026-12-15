@@ -450,7 +450,7 @@ func (c *Checker) resolveNativeStructType(ref ast.TypeRef, symbol *structSymbol)
 	for index, parameter := range symbol.typeParameters {
 		bindings[parameter.GoType] = arguments[index]
 	}
-	result := substituteNativeTypeParameters(symbol.typeInfo, bindings)
+	result := c.substituteNativeTypeParameters(symbol.typeInfo, bindings)
 	result.TypeParameters = nil
 	result.TypeArguments = arguments
 	result.Generic = false
@@ -494,7 +494,7 @@ func (c *Checker) nativeDefinedUnderlyingSeen(symbol *nativeTypeSymbol, instanti
 	}
 	visiting[symbol.declaration.Name] = true
 	defer delete(visiting, symbol.declaration.Name)
-	underlying := substituteNativeTypeParameters(symbol.underlying, nativeDefinedTypeBindings(symbol, instantiated))
+	underlying := c.substituteNativeTypeParameters(symbol.underlying, nativeDefinedTypeBindings(symbol, instantiated))
 	dependency := c.nativeDefinedSymbol(underlying)
 	if dependency == nil {
 		return underlying
@@ -549,7 +549,7 @@ func (c *Checker) resolveNativeInterfaceType(ref ast.TypeRef, symbol *interfaceS
 
 func (c *Checker) validateInterfaceTextArguments(symbol *interfaceSymbol, bindings nativeTypeBindings, at source.Span) bool {
 	for _, method := range symbol.methods {
-		if method.goInterfaceMethod && !c.validateInheritedGoText(substituteNativeTypeParameters(method.typeInfo, bindings), at) {
+		if method.goInterfaceMethod && !c.validateInheritedGoText(c.substituteNativeTypeParameters(method.typeInfo, bindings), at) {
 			return false
 		}
 	}

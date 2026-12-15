@@ -129,7 +129,7 @@ func (c *Checker) embeddedGoInterfaceMethods(base Type, contract *gotypes.Interf
 			continue
 		}
 		inheritGoQualifier(&methodType, base)
-		methodType = substituteNativeTypeParameters(methodType, bindings)
+		methodType = c.substituteNativeTypeParameters(methodType, bindings)
 		signature := required.Type().(*gotypes.Signature)
 		methodType.ParameterNames = make([]string, signature.Params().Len())
 		for j := range methodType.ParameterNames {
