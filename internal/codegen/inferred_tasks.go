@@ -39,15 +39,18 @@ func generateInferredTask(expr *ast.TaskStartExpr) (goast.Expr, error) {
 		// The producer is the sole argument to the packer and runs before
 		// launch. No producer expression is copied into the worker.
 		var explicit []ast.TypeRef
-		for _, ref := range expr.Call.CaptureArgumentTypes {
+		for _, ref := range expr.InterfaceInputs {
 			if ref.IsSpecified() {
 				explicit = append(explicit, ref)
 			}
 		}
 		pack := indexedGoType(goast.NewIdent(taskTuplePackerName(layout)), explicit)
 		call.Args = []goast.Expr{&goast.CallExpr{Fun: pack, Args: call.Args}}
-	} else {
-		for i, ref := range expr.Call.CaptureArgumentTypes {
+	} else if len(expr.InterfaceInputs) != 0 {
+		if len(expr.InterfaceInputs) != len(call.Args) {
+			return nil, fmt.Errorf("generic Task has %d input contexts for %d arguments", len(expr.InterfaceInputs), len(call.Args))
+		}
+		for i, ref := range expr.InterfaceInputs {
 			if ref.IsSpecified() {
 				call.Args[i] = &goast.CallExpr{Fun: goType(ref), Args: []goast.Expr{call.Args[i]}}
 			}

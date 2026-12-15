@@ -15,6 +15,7 @@ func (c *Checker) isTaskLaunch(call *ast.CallExpr) bool {
 func (c *Checker) checkTaskStart(expr *ast.TaskStartExpr) Type {
 	c.usesTasks = true
 	expr.Inferred = nil
+	expr.InterfaceInputs = nil
 	previous := c.taskLaunch
 	c.taskLaunch = expr
 	result := c.checkExpression(expr.Call)

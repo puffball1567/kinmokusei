@@ -1054,12 +1054,15 @@ type TaskCallShape struct {
 }
 
 type TaskStartExpr struct {
-	Inferred   *TaskCallShape
-	Call       *CallExpr
-	ValueType  TypeRef
-	ResultTask bool
-	Void       bool
-	Span       source.Span
+	// InterfaceInputs describes conversions in a generic launch, indexed by
+	// argument or by result for a sole multi-result argument.
+	InterfaceInputs []TypeRef
+	Inferred        *TaskCallShape
+	Call            *CallExpr
+	ValueType       TypeRef
+	ResultTask      bool
+	Void            bool
+	Span            source.Span
 }
 
 func (*TaskStartExpr) expression()            {}

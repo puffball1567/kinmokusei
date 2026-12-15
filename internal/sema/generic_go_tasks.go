@@ -17,7 +17,6 @@ func (c *Checker) prepareGenericGoTask(call *ast.CallExpr, probe goGenericCallPr
 	shape := &ast.TaskCallShape{Parameters: probe.signature.Params().Len(), Variadic: probe.signature.Variadic(), Void: probe.signature.Results().Len() == 0}
 	c.taskLaunch.Inferred = shape
 	call.ResolvedTypeArguments = nil
-	call.CaptureArgumentTypes = nil
 	if len(probe.explicit) == instance.TypeArgs.Len() {
 		return
 	}
@@ -100,7 +99,7 @@ func (c *Checker) captureGoTaskInterfaces(call *ast.CallExpr, probe goGenericCal
 
 	shape := c.taskLaunch.Inferred
 	shape.InferCallee = true
-	call.CaptureArgumentTypes = make([]ast.TypeRef, len(targets))
+	c.taskLaunch.InterfaceInputs = make([]ast.TypeRef, len(targets))
 	var layout strings.Builder
 	for i, target := range targets {
 		if target.Kind == Invalid {
@@ -109,7 +108,7 @@ func (c *Checker) captureGoTaskInterfaces(call *ast.CallExpr, probe goGenericCal
 		}
 		layout.WriteByte('e')
 		c.prepareGoTypeForEmission(&target, call.Span)
-		call.CaptureArgumentTypes[i] = typeRefFromType(target, call.Span)
+		c.taskLaunch.InterfaceInputs[i] = typeRefFromType(target, call.Span)
 	}
 	if probe.captureTuple {
 		shape.TupleLayout = layout.String()
