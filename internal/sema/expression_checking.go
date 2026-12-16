@@ -26,7 +26,13 @@ func (c *Checker) checkExpressionExpected(expr ast.Expression, expected Type) Ty
 	if array, ok := expr.(*ast.ArrayLiteralExpr); ok {
 		return c.checkArrayLiteralExpected(array, expected)
 	}
-	if object, ok := expr.(*ast.ObjectLiteralExpr); ok && expected.Kind == Object {
+	if object, ok := expr.(*ast.ObjectLiteralExpr); ok {
+		if result, handled := c.checkMapLiteral(object.Fields, expected, object.Span, &object.ResolvedMapType); handled {
+			return result
+		}
+		if expected.Kind != Object {
+			return c.checkObjectLiteral(object)
+		}
 		if ast.IsDecoratorBuiltinObjectTypeName(expected.Name) {
 			c.checkObjectLiteral(object)
 			c.report(object.Span, fmt.Sprintf("%s is compiler-owned and cannot be constructed with an object literal", expected.Name))
@@ -134,11 +140,20 @@ func (c *Checker) checkArrayLiteralExpected(expr *ast.ArrayLiteralExpr, expected
 }
 
 func (c *Checker) checkObjectLiteral(expr *ast.ObjectLiteralExpr) Type {
+	expr.ResolvedMapType = nil
 	fields := map[string]Type{}
+	goNames := map[string]string{}
 	fieldNames := map[string]string{}
 	expr.ResolvedFieldTypes = make([]ast.TypeRef, len(expr.Fields))
 	expr.ResolvedFieldNames = make([]string, len(expr.Fields))
 	for i, field := range expr.Fields {
+		if field.LiteralKey != nil {
+			c.report(field.NameSpan, "literal keys require a map type")
+			continue
+		}
+		if !c.recordObjectFieldName(goNames, field.Name, field.NameSpan) {
+			continue
+		}
 		if _, exists := fields[field.Name]; exists {
 			c.report(field.Span, fmt.Sprintf("duplicate object field %q", field.Name))
 		}
@@ -325,6 +340,9 @@ func (c *Checker) checkGoCompositeLiteral(expr *ast.GoCompositeLiteralExpr) Type
 			c.checkExpression(field.Value)
 		}
 		return result
+	}
+	if mapped, handled := c.checkMapLiteral(expr.Fields, result, expr.Span, &expr.ResolvedMapType); handled {
+		return mapped
 	}
 	literalStructure := result
 	if result.Kind == GoNamed && result.GoQualifier == "" {

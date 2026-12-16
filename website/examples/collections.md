@@ -43,6 +43,22 @@ The program prints `visits 3`. The list still refers to the same counter
 after its value changes. A class key uses instance identity, so the label
 is still available. A new `Counter(3)` would be a different key.
 
+## Initialize a map with entries
+
+**Unreleased.** An annotation such as `scores: Scores` makes `{alice: 10}`
+a map literal. You can also write the type immediately before the braces,
+as in `Map<string, int>{"early-bird": 5}`.
+
+<<< ../snippets/map-literals.km{ts}
+
+The program prints `30 36 5`. Each entry in `rounds` expects a `Scores`
+map, so the second round needs no additional type annotation.
+
+A bare key like `alice` means the string `"alice"`. To use a variable as
+the key, assign it after construction with `scores[player] = points`.
+See [map literals](../reference/types#map-literals) for key types and
+duplicate checks.
+
 ## Use a coordinate as a map key
 
 **Unreleased.** A fixed array can group two coordinates into one key.

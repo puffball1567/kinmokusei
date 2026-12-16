@@ -1,6 +1,10 @@
 package ast
 
-import "github.com/puffball1567/kinmokusei/internal/source"
+import (
+	"strconv"
+
+	"github.com/puffball1567/kinmokusei/internal/source"
+)
 
 type Node interface{ GetSpan() source.Span }
 
@@ -1213,6 +1217,9 @@ func (*ArrayLiteralExpr) expression()            {}
 func (e *ArrayLiteralExpr) GetSpan() source.Span { return e.Span }
 
 type ObjectField struct {
+	// LiteralKey is set only for a scalar literal key. Bare identifiers
+	// remain field names until the checker establishes a map context.
+	LiteralKey          Expression
 	Name                string
 	NameSpan            source.Span
 	ResolvedDeclaration source.Span
@@ -1220,7 +1227,15 @@ type ObjectField struct {
 	Span                source.Span
 }
 
+func (f ObjectField) MapKey() Expression {
+	if f.LiteralKey != nil {
+		return f.LiteralKey
+	}
+	return &LiteralExpr{Kind: StringLiteral, Text: strconv.Quote(f.Name), Span: f.NameSpan}
+}
+
 type ObjectLiteralExpr struct {
+	ResolvedMapType    *TypeRef
 	Fields             []ObjectField
 	ResolvedFieldTypes []TypeRef
 	ResolvedFieldNames []string
@@ -1231,6 +1246,7 @@ func (*ObjectLiteralExpr) expression()            {}
 func (e *ObjectLiteralExpr) GetSpan() source.Span { return e.Span }
 
 type GoCompositeLiteralExpr struct {
+	ResolvedMapType    *TypeRef
 	Type               TypeRef
 	Fields             []ObjectField
 	ResolvedFieldNames []string

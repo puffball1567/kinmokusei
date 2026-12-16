@@ -337,9 +337,31 @@ Map keys and `T extends comparable` use the same constraint.
 
 Fixed array length is part of identity. No implicit array/slice conversion exists. Slice bounds use Go byte/index rules and aliasing; static invalid bounds are rejected and dynamic invalid bounds panic.
 
-Map lookup with one value returns the zero value for a missing key. Two-name binding or reassignment yields `[value, present]`, evaluating map and key once.
+For a missing key, a single lookup follows the [absence rules](#zero-values-and-absence).
+A two-name binding or reassignment yields `[value, present]` and evaluates the map and key once.
 
 Slices support two-index and full three-index slicing. The result aliases the original backing array. `append` may reuse or replace that array exactly as Go does; use the returned slice. Map iteration order is unspecified. Channel operations retain blocking, close, nil-channel, and panic behavior.
+
+### Map literals
+
+**Unreleased.** Write `Map<string, int>{ok: 200}` or use a named map
+such as `Codes{ok: 200}`. A known map type in a binding, assignment,
+argument, return or nested collection also allows just `{ok: 200}`.
+Without a map context, `const x = {ok: 200}` still creates a structural
+object. An empty map literal `{}` allocates a writable map.
+
+- Bare identifiers are case-sensitive string keys. Use quotes for reserved
+  words, punctuation and empty strings.
+- Quoted strings, `b"..."` byte strings, booleans and numeric literals
+  must be assignable to the map key type. Numbers may have a leading sign.
+- Repeating a key is a compile-time error. For example, `ok` and `"ok"`
+  denote the same key. Numeric keys use the precision of the destination.
+- Values are evaluated in source order. Each value uses the map's element
+  type, including nullability, fixed-array length and callback signature.
+  Map iteration order remains unspecified.
+
+For computed keys use `m[key] = value`. See the
+[example with nested maps](../examples/collections#initialize-a-map-with-entries).
 
 ## Native named types
 

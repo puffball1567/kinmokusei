@@ -11,6 +11,12 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Initialize maps with entries using `Map<string, int>{ok: 200}` or
+  `{ok: 200}` in a typed map context. The compiler checks duplicate keys
+  and uses the element type for nested values.
+- Diagnose object fields such as `a` and `A` that generate the same Go
+  field name. These names remain distinct as map keys.
+
 - Store native class and interface references in named collections such
   as `type Users = distinct User[]` and `List<User>`. Generic calls infer
   the element type and keep its nullability. Indexing and iteration now
