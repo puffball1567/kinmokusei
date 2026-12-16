@@ -1,0 +1,21 @@
+import { console } from "kinmokusei/console"
+import go maps from "maps"
+
+function dict<K extends comparable, V>(entries: Map<K, V>): Map<K, V> {
+  return entries
+}
+
+function first<T>(pair: [2]T): T {
+  return pair[0]
+}
+
+function main(): void {
+  const scores = dict({alice: 12, bob: 8})
+  const groups = dict({empty: [], active: [2, 3]})
+  const copy = maps.Clone({a: 1, b: 2})
+
+  console.log(scores["alice"])
+  console.log(len(groups["empty"]), groups["active"][1])
+  console.log(first([4, 9]))
+  console.log(copy["b"])
+}

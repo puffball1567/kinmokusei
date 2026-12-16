@@ -502,6 +502,23 @@ reads, function calls or closures, provide the context before the literal,
 for example `pick<byte>([nextByte()], fallback)`. Arguments still run once
 in source order.
 
+**Unreleased.** A generic parameter such as `Map<K, V>` or `[2]T` supplies
+the collection shape. If typed arguments leave a key or element type open,
+a fresh literal can supply it. In the example below, `scores` has type
+`Map<string, int>`. The `active` entry gives both values in `groups` the
+type `int[]`, even though the first slice is empty.
+
+<<< ../snippets/generic-collection-shapes.km{ts}
+
+<<< ../snippets/generic-collection-shapes.stdout{text}
+
+A bare map key is verified text in a native call. Go calls such as
+`maps.Clone` use `bstring` for Go string storage. The checker validates all
+entries, including duplicate keys and numeric ranges, against the inferred
+types. Fixed arrays must have the declared length. For an empty map without
+another source of type information, write `dict<string, int>({})`.
+An object literal outside a map context keeps its record semantics.
+
 Generic classes support inherited state, virtual dispatch, abstract contracts,
 and static methods. Static fields/accessors remain shared across instantiations
 and cannot refer to class type parameters. Generic aliases expand transparently;

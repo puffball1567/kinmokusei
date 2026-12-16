@@ -162,7 +162,7 @@ func (c *Checker) checkGenericCallbackArguments(call *ast.CallExpr, callable Typ
 			progress = true
 		}
 		if !progress {
-			if index := genericLiteralFallback(call, callable, literals); index >= 0 {
+			if index := c.genericLiteralFallback(call, callable, literals, bindings); index >= 0 {
 				// Infer one independent type, then retry its dependents.
 				i := literals[index]
 				arg := call.Arguments[i]
@@ -180,6 +180,11 @@ func (c *Checker) checkGenericCallbackArguments(call *ast.CallExpr, callable Typ
 					}
 				}
 				defaultsApplied = true
+				continue
+			}
+			// A declared shape such as Map<K, V> or [2]T still needs a
+			// concrete key or element before the literal can be constructed.
+			if c.inferLiteralShapes(call, callable, literals, bindings, callbacks != nil) {
 				continue
 			}
 			// No more sources of context. Check the remaining literals in
