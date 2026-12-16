@@ -162,13 +162,8 @@ func (c *Checker) checkGenericCallbackArguments(call *ast.CallExpr, callable Typ
 			progress = true
 		}
 		if !progress {
-			if index := c.genericLiteralFallback(call, callable, literals, bindings); index >= 0 {
-				// Infer one independent type, then retry its dependents.
-				i := literals[index]
-				arg := call.Arguments[i]
-				actuals[i] = c.singleValue(c.checkExpression(arg), arg.GetSpan())
-				c.inferGenericArgumentContext(genericArgumentParameter(callable, call, i), actuals[i], bindings)
-				literals = append(literals[:index], literals[index+1:]...)
+			if rest, inferred := c.inferStandaloneLiteral(call, callable, literals, bindings, actuals, callbacks != nil); inferred {
+				literals = rest
 				continue
 			}
 			if !defaultsApplied {

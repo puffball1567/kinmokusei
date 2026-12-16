@@ -42,6 +42,15 @@ func (c *Checker) inferLiteralShape(expr ast.Expression, formal Type, bindings n
 			}
 		}
 	case *ast.ObjectLiteralExpr:
+		// Match records by field name in source order. The contextual
+		// checker validates missing, extra and duplicate fields afterwards.
+		if shape.Kind == Object {
+			for _, field := range e.Fields {
+				if target, ok := shape.Fields[field.Name]; field.Key == nil && ok && c.inferLiteralShape(field.Value, target, bindings, goCall) {
+					return true
+				}
+			}
+		}
 		if shape.Kind == Map && shape.Key != nil && shape.Element != nil {
 			for _, field := range e.Fields {
 				if c.inferLiteralShape(field.MapKey(), *shape.Key, bindings, goCall) ||
@@ -65,6 +74,9 @@ func (c *Checker) literalShapeDefault(expr ast.Expression, goCall bool) Type {
 		}
 		return Type{}
 	}
+	if record, ok := expr.(*ast.ObjectLiteralExpr); ok {
+		return c.literalRecordDefault(record, goCall)
+	}
 	info, ok := c.scalarConstant(expr)
 	if !ok {
 		return Type{}
@@ -79,6 +91,32 @@ func (c *Checker) literalShapeDefault(expr ast.Expression, goCall bool) Type {
 		return builtins["string"]
 	}
 	return value
+}
+
+// A bare object in a type-parameter slot supplies a structural type only
+// when every field has a default. Leave keyed maps and incomplete records
+// for another argument to contextualize.
+func (c *Checker) literalRecordDefault(record *ast.ObjectLiteralExpr, goCall bool) Type {
+	if len(record.Fields) == 0 {
+		return Type{}
+	}
+	fields := make(map[string]Type, len(record.Fields))
+	names := make(map[string]string, len(record.Fields))
+	seen := make(map[string]bool, len(record.Fields))
+	for _, field := range record.Fields {
+		name := memberGoName(field.Name, ast.Public)
+		if field.Key != nil || seen[name] {
+			return Type{}
+		}
+		value := c.literalShapeDefault(field.Value, goCall)
+		if value.Kind == Invalid {
+			return Type{}
+		}
+		fields[field.Name] = value
+		names[field.Name] = name
+		seen[name] = true
+	}
+	return Type{Kind: Object, Name: "object", Fields: fields, FieldNames: names}
 }
 
 func verifiedLiteralText(expr ast.Expression) bool {

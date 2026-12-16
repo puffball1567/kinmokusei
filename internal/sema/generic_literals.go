@@ -71,7 +71,7 @@ func canDeferGenericLiteral(expr ast.Expression) bool {
 // A standalone array defaults to a slice and a standalone object to a record.
 // Neither supplies the shape of a map or fixed array. Prefer a literal with
 // an independent element type, e.g. the second argument of same([], [1]).
-func (c *Checker) genericLiteralFallback(call *ast.CallExpr, callable Type, literals []int, bindings nativeTypeBindings) int {
+func (c *Checker) inferStandaloneLiteral(call *ast.CallExpr, callable Type, literals []int, bindings nativeTypeBindings, actuals []Type, goCall bool) ([]int, bool) {
 	for index, i := range literals {
 		formal := genericArgumentParameter(callable, call, i)
 		// A nested map or fixed array would lose its declared shape if
@@ -80,11 +80,24 @@ func (c *Checker) genericLiteralFallback(call *ast.CallExpr, callable Type, lite
 		for context.Kind == Array && context.Element != nil {
 			context = *context.Element
 		}
-		if (context.Kind == TypeParameter || context.Kind == Object) && hasStandaloneLiteralType(call.Arguments[i]) {
-			return index
+		arg := call.Arguments[i]
+		if !hasStandaloneLiteralType(arg) {
+			continue
+		}
+		switch context.Kind {
+		case Object:
+			// Keep the declared types of sibling fields. Checking the whole
+			// record without context would turn maps into anonymous objects.
+			if c.inferLiteralShape(arg, formal, bindings, goCall) {
+				return literals, true
+			}
+		case TypeParameter:
+			actuals[i] = c.singleValue(c.checkExpression(arg), arg.GetSpan())
+			c.inferGenericArgumentContext(formal, actuals[i], bindings)
+			return append(literals[:index], literals[index+1:]...), true
 		}
 	}
-	return -1
+	return literals, false
 }
 
 func hasStandaloneLiteralType(expr ast.Expression) bool {

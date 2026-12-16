@@ -11,6 +11,11 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Infer generic arguments across fields of fresh object literals. For
+  example, a parameter of type `{items: T[], fallback: T}` accepts
+  `{items: [], fallback: 7}` with `T` inferred as `int`. Nested records
+  retain declared map and fixed-array field types.
+
 - Infer missing key and element types from constant entries in generic
   map and fixed-array arguments, including named and nested collections.
   For example, `dict({a: 1})` infers `Map<string, int>` when the parameter

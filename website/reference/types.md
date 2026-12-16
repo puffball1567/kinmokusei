@@ -519,6 +519,20 @@ types. Fixed arrays must have the declared length. For an empty map without
 another source of type information, write `dict<string, int>({})`.
 An object literal outside a map context keeps its record semantics.
 
+The compiler also matches object fields by name. In `pick` below, the
+`fallback` field supplies `T` as `{id: int}`, so `items` can be empty.
+In `scores`, the declared type of `rows` makes the inner braces a map.
+The values `12` and `8` give it the type `Map<string, int>`.
+
+<<< ../snippets/generic-records.km{ts}
+
+<<< ../snippets/generic-records.stdout{text}
+
+The same inference works through nested records, slices and fixed arrays.
+All required fields must be present exactly once. When a field contains a
+variable read or a call, give the compiler the type up front if needed,
+as in `pick<int>({items: [], fallback: nextId()})`.
+
 Generic classes support inherited state, virtual dispatch, abstract contracts,
 and static methods. Static fields/accessors remain shared across instantiations
 and cannot refer to class type parameters. Generic aliases expand transparently;
