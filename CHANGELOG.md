@@ -12,8 +12,9 @@ changes source/public APIs and requires the migration described below.
 ## [Unreleased]
 
 - Initialize maps with entries using `Map<string, int>{ok: 200}` or
-  `{ok: 200}` in a typed map context. The compiler checks duplicate keys
-  and uses the element type for nested values.
+  `{ok: 200}` in a typed map context. Write `{[player]: 10}` to use a
+  variable or expression as the key. The compiler checks duplicate
+  constants and uses the element type for nested values.
 - Diagnose object fields such as `a` and `A` that generate the same Go
   field name. These names remain distinct as map keys.
 

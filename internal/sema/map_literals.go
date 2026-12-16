@@ -18,7 +18,7 @@ func (c *Checker) checkMapLiteral(fields []ast.ObjectField, expected Type, span 
 	}
 	if shape.Kind != Map || shape.Key == nil || shape.Element == nil {
 		for _, field := range fields {
-			if field.LiteralKey != nil {
+			if field.Key != nil {
 				c.report(field.NameSpan, "literal keys require a map type")
 				return Type{Kind: Invalid}, true
 			}
@@ -41,6 +41,10 @@ func (c *Checker) checkMapLiteral(fields []ast.ObjectField, expected Type, span 
 		field := &fields[i]
 		key := field.MapKey()
 		c.checkMapKey(&key, *shape.Key)
+		if field.Key != nil {
+			// Keep any class upcast inserted by the shared map key checker.
+			field.Key = key
+		}
 		if id, ok := c.literalMapKey(key, *shape.Key); ok {
 			if seen[id] {
 				c.report(field.NameSpan, "duplicate map key "+id.value)
@@ -64,6 +68,9 @@ type literalMapKey struct {
 // Compare the stored constants. A concrete floating key can round two
 // literals to the same number. Interface keys also retain their dynamic type.
 func (c *Checker) literalMapKey(key ast.Expression, target Type) (literalMapKey, bool) {
+	if !initializerEmitsConstant(key) {
+		return literalMapKey{}, false
+	}
 	info, known := c.scalarConstant(key)
 	if !known {
 		return literalMapKey{}, false

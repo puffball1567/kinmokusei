@@ -515,12 +515,14 @@ func (s *Server) symbolOccurrencesWithText(program *ast.Program, textByPath map[
 			}
 		case *ast.ObjectLiteralExpr:
 			for _, field := range expression.Fields {
+				walkExpression(field.Key)
 				walkExpression(field.Value)
 			}
 		case *ast.GoCompositeLiteralExpr:
 			walkType(&expression.Type)
 			for _, field := range expression.Fields {
 				add(field.NameSpan, field.ResolvedDeclaration)
+				walkExpression(field.Key)
 				walkExpression(field.Value)
 			}
 		case *ast.MemberExpr:

@@ -138,13 +138,13 @@ func evaluationMayHaveEffects(expression ast.Expression) bool {
 		}
 	case *ast.ObjectLiteralExpr:
 		for _, field := range expr.Fields {
-			if evaluationMayHaveEffects(field.Value) {
+			if evaluationMayHaveEffects(field.Key) || evaluationMayHaveEffects(field.Value) {
 				return true
 			}
 		}
 	case *ast.GoCompositeLiteralExpr:
 		for _, field := range expr.Fields {
-			if evaluationMayHaveEffects(field.Value) {
+			if evaluationMayHaveEffects(field.Key) || evaluationMayHaveEffects(field.Value) {
 				return true
 			}
 		}
@@ -181,6 +181,14 @@ func orderFieldValues(source []ast.ObjectField, values []goast.Expr) {
 			field.Value = snapshotOrderedValue(source[i].Value, field.Value)
 		}
 		later = later || evaluationMayHaveEffects(source[i].Value)
+		// A computed map key precedes its own value as well as later
+		// entries. Preserve a plain read before either can change it.
+		if key := source[i].Key; key != nil {
+			if later {
+				field.Key = snapshotOrderedValue(key, field.Key)
+			}
+			later = later || evaluationMayHaveEffects(key)
+		}
 	}
 }
 

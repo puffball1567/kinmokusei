@@ -490,7 +490,7 @@ func (p *Parser) parseArrayLiteral() ast.Expression {
 }
 
 // A brace literal can be an object, struct or map. A bare name is a
-// string key in a map. Other keys are literals, never variable lookups.
+// string key in a map. Brackets opt into evaluating a key expression.
 func (p *Parser) parseLiteralFields(kind string) ([]ast.ObjectField, bool) {
 	var fields []ast.ObjectField
 	for !p.at(token.RightBrace) && !p.at(token.EOF) {
@@ -499,8 +499,19 @@ func (p *Parser) parseLiteralFields(kind string) ([]ast.ObjectField, bool) {
 		switch start.Kind {
 		case token.Identifier:
 			p.advance()
+		case token.LeftBracket:
+			p.advance()
+			field.Key = p.parseExpression()
+			if field.Key == nil {
+				return nil, false
+			}
+			end, ok := p.expect(token.RightBracket, "expected ']' after computed map key")
+			if !ok {
+				return nil, false
+			}
+			field.NameSpan = start.Span.Merge(end.Span)
 		case token.String, token.ByteString, token.Integer, token.Float, token.Imaginary, token.True, token.False:
-			field.LiteralKey = p.parsePrimary()
+			field.Key = p.parsePrimary()
 		case token.Minus, token.Plus:
 			p.advance()
 			if !p.at(token.Integer) && !p.at(token.Float) && !p.at(token.Imaginary) {
@@ -509,7 +520,7 @@ func (p *Parser) parseLiteralFields(kind string) ([]ast.ObjectField, bool) {
 			}
 			number := p.parsePrimary()
 			field.NameSpan = start.Span.Merge(number.GetSpan())
-			field.LiteralKey = &ast.UnaryExpr{Operator: start.Lexeme, Operand: number, Span: field.NameSpan}
+			field.Key = &ast.UnaryExpr{Operator: start.Lexeme, Operand: number, Span: field.NameSpan}
 		default:
 			p.report(start, "expected "+kind+" field name or literal map key")
 			return nil, false

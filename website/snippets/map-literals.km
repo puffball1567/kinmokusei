@@ -7,7 +7,8 @@ function total(scores: Scores): int {
 }
 
 function main(): void {
-  const scores: Scores = {alice: 10, bob: 20}
+  const player = "alice"
+  const scores: Scores = {[player]: 10, bob: 20}
   const bonus = Map<string, int>{"early-bird": 5}
   const rounds: Map<int, Scores> = {
     1: scores,

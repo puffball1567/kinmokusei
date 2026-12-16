@@ -215,12 +215,14 @@ func (c *Checker) markResolvedTypeRefs(program *ast.Program) {
 				visitType(&expression.ResolvedFieldTypes[i])
 			}
 			for _, field := range expression.Fields {
+				visitExpression(field.Key)
 				visitExpression(field.Value)
 			}
 		case *ast.GoCompositeLiteralExpr:
 			visitType(expression.ResolvedMapType)
 			visitType(&expression.Type)
 			for _, field := range expression.Fields {
+				visitExpression(field.Key)
 				visitExpression(field.Value)
 			}
 		case *ast.MemberExpr:
