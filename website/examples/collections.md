@@ -54,8 +54,10 @@ as in `Map<string, int>{"early-bird": 5}`.
 The program prints `30 36 5`. Each entry in `rounds` expects a `Scores`
 map, so the second round needs no additional type annotation.
 
-A bare key like `alice` means the string `"alice"`. To use a variable as
-the key, assign it after construction with `scores[player] = points`.
+The brackets in `[player]` read the variable and use its value, `"alice"`,
+as the key. Writing `player: 10` would create an entry for the string
+`"player"`. A bracketed expression can also call a function or construct
+a fixed array. For a `Map<[2]int, string>`, write `{[[4, 9]]: "start"}`.
 See [map literals](../reference/types#map-literals) for key types and
 duplicate checks.
 

@@ -493,11 +493,13 @@ func (linker *sourceLinker) linkExpression(expression ast.Expression, visible mo
 		}
 	case *ast.ObjectLiteralExpr:
 		for _, field := range expression.Fields {
+			linker.linkExpression(field.Key, visible, locals)
 			linker.linkExpression(field.Value, visible, locals)
 		}
 	case *ast.GoCompositeLiteralExpr:
 		linker.linkType(&expression.Type, visible, locals)
 		for _, field := range expression.Fields {
+			linker.linkExpression(field.Key, visible, locals)
 			linker.linkExpression(field.Value, visible, locals)
 		}
 	case *ast.MemberExpr:

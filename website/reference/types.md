@@ -354,13 +354,17 @@ object. An empty map literal `{}` allocates a writable map.
   words, punctuation and empty strings.
 - Quoted strings, `b"..."` byte strings, booleans and numeric literals
   must be assignable to the map key type. Numbers may have a leading sign.
-- Repeating a key is a compile-time error. For example, `ok` and `"ok"`
-  denote the same key. Numeric keys use the precision of the destination.
-- Values are evaluated in source order. Each value uses the map's element
-  type, including nullability, fixed-array length and callback signature.
-  Map iteration order remains unspecified.
+- Use `[expression]` for a computed key. In `{[player]: 10, player: 20}`,
+  the first key uses the value of `player` and the second is `"player"`.
+  The expression follows the same key type rules as `m[expression]`.
+- Duplicate constant keys are a compile-time error. For example, `ok` and
+  `["o" + "k"]` denote the same key. Numeric keys use the precision of
+  the destination. If runtime keys coincide, the later entry wins.
+- Each key is evaluated before its value, in source order. Values use the
+  map's element type, including nullability, fixed-array length and callback
+  signature. Map iteration order remains unspecified.
 
-For computed keys use `m[key] = value`. See the
+For updates after construction use `m[key] = value`. See the
 [example with nested maps](../examples/collections#initialize-a-map-with-entries).
 
 ## Native named types

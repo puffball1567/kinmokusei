@@ -147,7 +147,7 @@ func (c *Checker) checkObjectLiteral(expr *ast.ObjectLiteralExpr) Type {
 	expr.ResolvedFieldTypes = make([]ast.TypeRef, len(expr.Fields))
 	expr.ResolvedFieldNames = make([]string, len(expr.Fields))
 	for i, field := range expr.Fields {
-		if field.LiteralKey != nil {
+		if field.Key != nil {
 			c.report(field.NameSpan, "literal keys require a map type")
 			continue
 		}

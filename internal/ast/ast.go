@@ -1217,9 +1217,9 @@ func (*ArrayLiteralExpr) expression()            {}
 func (e *ArrayLiteralExpr) GetSpan() source.Span { return e.Span }
 
 type ObjectField struct {
-	// LiteralKey is set only for a scalar literal key. Bare identifiers
-	// remain field names until the checker establishes a map context.
-	LiteralKey          Expression
+	// Key holds a scalar literal or a bracketed expression. A bare
+	// identifier stays in Name and denotes a string in a map context.
+	Key                 Expression
 	Name                string
 	NameSpan            source.Span
 	ResolvedDeclaration source.Span
@@ -1228,8 +1228,8 @@ type ObjectField struct {
 }
 
 func (f ObjectField) MapKey() Expression {
-	if f.LiteralKey != nil {
-		return f.LiteralKey
+	if f.Key != nil {
+		return f.Key
 	}
 	return &LiteralExpr{Kind: StringLiteral, Text: strconv.Quote(f.Name), Span: f.NameSpan}
 }
