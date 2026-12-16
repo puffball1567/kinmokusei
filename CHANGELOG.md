@@ -11,6 +11,11 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Infer the types of fresh array and object literals from later arguments
+  in generic calls. For example, `pick([], byte(7))` can now infer `byte[]`
+  for the empty slice. This also works with imported Go functions such as
+  `slices.Equal` and `maps.Equal`. Stored collections keep their original types.
+
 - Initialize maps with entries using `Map<string, int>{ok: 200}` or
   `{ok: 200}` in a typed map context. Write `{[player]: 10}` to use a
   variable or expression as the key. The compiler checks duplicate

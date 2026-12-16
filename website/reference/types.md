@@ -474,18 +474,33 @@ intersections are checked rather than approximated.
 
 Generic named types require explicit full instantiation. Function and generic
 method calls can infer arguments or accept a partial/full explicit prefix.
-Known type arguments and preceding typed arguments contextualize fresh array
-and object literals, including nested literals and variadic arguments:
+Explicit type arguments and earlier typed arguments supply the expected type
+for fresh array and object literals, including nested and variadic arguments.
 
 ```km
 function accept<T>(values: T[]): void {}
 accept<bstring>(["a", "b"]);
 ```
 
-This constructs new raw-text storage; it does not reinterpret an existing
-`string[]` as `bstring[]`. Existing arrays retain their element contracts, even
-when nested inside a fresh literal. Untyped scalar constants still defer to
-typed arguments during inference, and argument evaluation stays in source order.
+The call constructs fresh `bstring[]` storage. Existing arrays keep their
+element type, even inside another literal. Passing a stored `string[]` to
+`accept<bstring>` is an error.
+
+For literals made entirely of other literals and constant expressions, a
+later argument can also supply the type. Here `fallback` fixes `T` to `byte`,
+so both `[]` and `[255]` become `byte[]`. The same rule applies to imported
+Go functions such as `slices.Equal`.
+
+<<< ../snippets/generic-literal-context.km{ts}
+
+<<< ../snippets/generic-literal-context.stdout{text}
+
+The compiler checks the elements against the inferred type, so
+`pick([256], fallback)` fails. If no argument determines the element type
+of `[]`, supply an explicit type argument. For literals containing variable
+reads, function calls or closures, provide the context before the literal,
+for example `pick<byte>([nextByte()], fallback)`. Arguments still run once
+in source order.
 
 Generic classes support inherited state, virtual dispatch, abstract contracts,
 and static methods. Static fields/accessors remain shared across instantiations

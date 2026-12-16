@@ -23,14 +23,13 @@ func genericArgumentParameter(callable Type, call *ast.CallExpr, index int) Type
 	return expected
 }
 
-// Direct arrow construction and generic declaration references do not execute
-// user code. Delay their checking until other arguments provide their contexts;
-// never reorder emitted arguments
-// or evaluate a source expression twice. The ordinary call checker remains the
-// authority for argument compatibility, arity, constants, and constraints.
+// Delay callbacks and pure literals until other arguments supply their context.
+// Check each expression once and keep the emitted arguments in source order.
+// The ordinary call checker still verifies compatibility, arity and constraints.
 func (c *Checker) checkGenericCallbackArguments(call *ast.CallExpr, callable Type, bindings nativeTypeBindings, callbacks *goCallbackProbes) []Type {
 	actuals := make([]Type, len(call.Arguments))
 	pending := make(map[int]*ast.ArrowExpr)
+	var literals []int
 	// Keep contextual construction separate from authoritative inference below.
 	// Explicit arguments and preceding typed values can fix a fresh literal's
 	// storage, but must not default an earlier constant or recheck an expression.
@@ -52,6 +51,9 @@ func (c *Checker) checkGenericCallbackArguments(call *ast.CallExpr, callable Typ
 				context := c.substituteNativeTypeParameters(formal, contexts)
 				if !containsUnboundCallbackType(context, contexts) {
 					actual = c.checkExpressionExpectedSlot(&call.Arguments[i], context)
+				} else if canDeferGenericLiteral(argument) {
+					literals = append(literals, i)
+					continue
 				} else {
 					actual = c.checkExpression(argument)
 				}
@@ -77,7 +79,11 @@ func (c *Checker) checkGenericCallbackArguments(call *ast.CallExpr, callable Typ
 		}
 	}
 	if len(pending) == 0 {
-		return actuals
+		if len(literals) == 0 {
+			return actuals
+		}
+		// Without callbacks these provisional bindings are local to construction.
+		bindings = contexts
 	}
 	numeric := c.genericNumericArguments(call.Arguments, actuals)
 	defaults := map[gotypes.Type]int{}
@@ -111,13 +117,16 @@ func (c *Checker) checkGenericCallbackArguments(call *ast.CallExpr, callable Typ
 				continue
 			}
 		}
-		c.inferGenericArgumentContext(expected, actual, bindings)
+		if len(pending) != 0 && actual.Kind != Invalid {
+			c.inferGenericArgumentContext(expected, actual, bindings)
+		}
 	}
-	c.inferNativeConstraintArguments(callable.TypeParameters, bindings)
 	defaultsApplied := false
-	for len(pending) != 0 {
+	for len(pending) != 0 || len(literals) != 0 {
 		c.inferNativeConstraintArguments(callable.TypeParameters, bindings)
-		progress := false
+		remaining := c.checkReadyGenericLiterals(call, callable, bindings, actuals, literals)
+		progress := len(remaining) < len(literals)
+		literals = remaining
 		// Source order makes independent callbacks and diagnostics deterministic.
 		for i := range call.Arguments {
 			arrow, ok := pending[i]
@@ -153,6 +162,15 @@ func (c *Checker) checkGenericCallbackArguments(call *ast.CallExpr, callable Typ
 			progress = true
 		}
 		if !progress {
+			if index := genericLiteralFallback(call, callable, literals); index >= 0 {
+				// Infer one independent type, then retry its dependents.
+				i := literals[index]
+				arg := call.Arguments[i]
+				actuals[i] = c.singleValue(c.checkExpression(arg), arg.GetSpan())
+				c.inferGenericArgumentContext(genericArgumentParameter(callable, call, i), actuals[i], bindings)
+				literals = append(literals[:index], literals[index+1:]...)
+				continue
+			}
 			if !defaultsApplied {
 				// A callback with known inputs can supply a typed result before
 				// constants default. Otherwise defaults may unlock its inputs.
@@ -163,6 +181,12 @@ func (c *Checker) checkGenericCallbackArguments(call *ast.CallExpr, callable Typ
 				}
 				defaultsApplied = true
 				continue
+			}
+			// No more sources of context. Check the remaining literals in
+			// source order for ordinary missing-type diagnostics.
+			for _, i := range literals {
+				arg := call.Arguments[i]
+				actuals[i] = c.singleValue(c.checkExpression(arg), arg.GetSpan())
 			}
 			// Report missing annotations rather than inventing a type for a cycle.
 			for i := range call.Arguments {
