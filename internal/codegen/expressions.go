@@ -10,6 +10,25 @@ import (
 	kinmokuseiAST "github.com/puffball1567/kinmokusei/internal/ast"
 )
 
+func generateMapLiteral(target kinmokuseiAST.TypeRef, fields []kinmokuseiAST.ObjectField) (goast.Expr, error) {
+	elements := make([]goast.Expr, len(fields))
+	for i, field := range fields {
+		key, err := generateExpression(field.MapKey())
+		if err != nil {
+			return nil, err
+		}
+		value, err := generateExpression(field.Value)
+		if err != nil {
+			return nil, err
+		}
+		elements[i] = &goast.KeyValueExpr{Key: key, Value: value}
+	}
+	orderFieldValues(fields, elements)
+	literal := &goast.CompositeLit{Type: goType(target), Elts: elements}
+	// Named literals in Go control-flow headers need parentheses.
+	return &goast.ParenExpr{X: literal}, nil
+}
+
 func generateExpression(expr kinmokuseiAST.Expression) (goast.Expr, error) {
 	value, err := generateUncheckedExpression(expr)
 	if err != nil {
@@ -446,6 +465,9 @@ func generateUncheckedExpression(expr kinmokuseiAST.Expression) (goast.Expr, err
 		}
 		return literal, nil
 	case *kinmokuseiAST.ObjectLiteralExpr:
+		if expr.ResolvedMapType != nil {
+			return generateMapLiteral(*expr.ResolvedMapType, expr.Fields)
+		}
 		fields := make([]*goast.Field, 0, len(expr.Fields))
 		values := make([]goast.Expr, 0, len(expr.Fields))
 		indices := make([]int, len(expr.Fields))
@@ -480,6 +502,9 @@ func generateUncheckedExpression(expr kinmokuseiAST.Expression) (goast.Expr, err
 		orderFieldValues(expr.Fields, values)
 		return &goast.CompositeLit{Type: &goast.StructType{Fields: &goast.FieldList{List: fields}}, Elts: values}, nil
 	case *kinmokuseiAST.GoCompositeLiteralExpr:
+		if expr.ResolvedMapType != nil {
+			return generateMapLiteral(*expr.ResolvedMapType, expr.Fields)
+		}
 		fields := make([]goast.Expr, 0, len(expr.Fields))
 		for index, field := range expr.Fields {
 			value, err := generateExpression(field.Value)

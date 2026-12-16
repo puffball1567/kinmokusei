@@ -132,6 +132,7 @@ The [generics](../internal/compiler/upstream_go_generics_test.go),
 [built-ins](../internal/compiler/upstream_go_builtins_test.go),
 [slice inputs](../internal/compiler/upstream_go_collection_inputs_test.go),
 [map keys](../internal/compiler/upstream_go_map_keys_test.go),
+[map literals](../internal/compiler/upstream_go_map_literals_test.go),
 [named reference collections](../internal/compiler/upstream_go_reference_collections_test.go),
 [named collection literals](../internal/compiler/upstream_go_named_literals_test.go),
 [complex numbers](../internal/compiler/upstream_go_complex_test.go),
@@ -165,7 +166,7 @@ source line and the reason for the rejection in both implementations.
 | [builtins0.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/builtins0.go) | 147 | Contextual delete keys, nil spread, contextual slice literals, complex construction and projection, typed and untyped components, built-in arity, named types, spread, multiple-result forwarding, constant and runtime lengths, collection mutation, capacity, and ordered operands |
 | [const1.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/const1.go) | 22 | Typed Go constants compared with integer enum members, exact numeric expressions, explicit conversions, rounding and representability |
 | [shifts.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/shifts.go) | 21 | Constant operands, signed shift counts, contextual types, width overflow, and rejection of floating runtime shifts |
-| [expr3.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/expr3.go) | 157 | Named class and interface collections, named collection literals, fixed-array map keys, interface arguments, slice expansion, generic Task calls with fixed and variadic parameters, multiple results and explicit type arguments, array and pointer indexing, raw string byte offsets, array addressability, slice type identity, and static bounds |
+| [expr3.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/expr3.go) | 195 | Map literal typing and duplicate keys, named class and interface collections, named collection literals, fixed-array map keys, interface arguments, slice expansion, generic Task calls with fixed and variadic parameters, multiple results and explicit type arguments, array and pointer indexing, raw string byte offsets, array addressability, slice type identity, and static bounds |
 | [stmt0.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/stmt0.go) | 216 | Type switch scopes and case identity, bound defaults, write-only headers, switch operands, duplicate constants, labeled fallthrough, array, pointer, slice and string range bindings, map-slot assignment and addressability, typed keys and values, checked channel receives, direction checks, channel range, select cases, multiple assignment, return and argument forwarding, and `go`/`defer` call rules |
 | [stmt1.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/stmt1.go) | 64 | Final statements, conditional returns, loops, nested breaks, switch fallthrough, type switches and select |
 | [gotos.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/gotos.go) | 18 | Forward, backward and outward jumps, block-end targets, skipped declarations and illegal block entry |
@@ -175,7 +176,7 @@ source line and the reason for the rejection in both implementations.
 | [range.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/spec/range.go) | 21 | Iterator signatures, named callbacks, zero to two yielded values and binding types |
 | [expr2.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/expr2.go) | 34 | Array, record, pointer, interface, and channel comparison, named type identity, and nil-only comparison |
 
-The matrices contain 845 pairs, with 446 accepted and 399 rejected.
+The matrices contain 883 pairs, with 468 accepted and 415 rejected.
 Each pair checks one type-checking decision. The runtime comparisons below
 count input combinations separately.
 
@@ -245,6 +246,10 @@ plus 195 comparisons of interfaces, callbacks and virtual dispatch. It checks
 nil preservation, storage sharing, truncation and panic timing. The handwritten
 Go copy case sequences the shift before the next call explicitly to test
 Kinmokusei's left-to-right evaluation rule.
+
+The [map literal comparison](../internal/compiler/upstream_go_map_literals_runtime_test.go)
+runs 512 checks across named and nested maps, imported HTTP headers, byte-string
+keys, callbacks, class values, shared storage and value evaluation order.
 
 The [reference collection comparison](../internal/compiler/upstream_go_reference_collections_runtime_test.go)
 uses 256 signed inputs across three checks. These 768 comparisons cover

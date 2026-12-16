@@ -145,9 +145,13 @@ func (c *Checker) resolveType(ref ast.TypeRef) Type {
 		return Type{Kind: Function, Name: "function", Parameters: parameters, Variadic: ref.Variadic, Result: &result}
 	}
 	if ref.IsObject() {
+		goNames := map[string]string{}
 		fields := map[string]Type{}
 		fieldNames := map[string]string{}
 		for _, field := range ref.ObjectFields {
+			if !c.recordObjectFieldName(goNames, field.Name, field.Span) {
+				continue
+			}
 			if _, duplicate := fields[field.Name]; duplicate {
 				c.report(field.Span, fmt.Sprintf("duplicate object type field %q", field.Name))
 				continue
