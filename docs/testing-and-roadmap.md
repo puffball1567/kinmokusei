@@ -132,6 +132,7 @@ The [generics](../internal/compiler/upstream_go_generics_test.go),
 [built-ins](../internal/compiler/upstream_go_builtins_test.go),
 [slice inputs](../internal/compiler/upstream_go_collection_inputs_test.go),
 [map keys](../internal/compiler/upstream_go_map_keys_test.go),
+[generic collection shapes](../internal/compiler/upstream_go_generic_collection_shapes_test.go),
 [generic literal inference](../internal/compiler/upstream_go_generic_literal_context_test.go),
 [computed map keys](../internal/compiler/upstream_go_computed_map_keys_test.go),
 [map literals](../internal/compiler/upstream_go_map_literals_test.go),
@@ -163,7 +164,7 @@ source line and the reason for the rejection in both implementations.
 | [issue59956.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/fixedbugs/issue59956.go) | 7 | Independent callback instantiation, typed variadic arguments before and after generic callbacks, explicit empty calls, missing or conflicting type information |
 | [issue50426.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/fixedbugs/issue50426.go) | 6 | Constraint inference before untyped constant defaulting, named slice identity, exact dependent result types, incompatible element types |
 | [issue60562.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/fixedbugs/issue60562.go) | 2 | Transparent aliases and distinct types in inferred callback signatures |
-| [typeinference.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/typeinference.go) | 33 | Explicit generic defined-type arity, dependent constraints and literal inference from other arguments |
+| [typeinference.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/typeinference.go) | 65 | Explicit generic defined-type arity, dependent constraints and literal inference from other arguments or collection entries |
 | [comparable.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/spec/comparable.go) | 4 | Defined scalars, pointers to slices, slices, and arrays with slice elements |
 | [builtins0.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/builtins0.go) | 147 | Contextual delete keys, nil spread, contextual slice literals, complex construction and projection, typed and untyped components, built-in arity, named types, spread, multiple-result forwarding, constant and runtime lengths, collection mutation, capacity, and ordered operands |
 | [const1.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/const1.go) | 22 | Typed Go constants compared with integer enum members, exact numeric expressions, explicit conversions, rounding and representability |
@@ -178,7 +179,7 @@ source line and the reason for the rejection in both implementations.
 | [range.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/spec/range.go) | 21 | Iterator signatures, named callbacks, zero to two yielded values and binding types |
 | [expr2.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/expr2.go) | 34 | Array, record, pointer, interface, and channel comparison, named type identity, and nil-only comparison |
 
-The matrices contain 943 pairs, with 507 accepted and 436 rejected.
+The matrices contain 975 pairs, with 529 accepted and 446 rejected.
 Each pair checks one type-checking decision. The runtime comparisons below
 count input combinations separately.
 
@@ -248,6 +249,11 @@ plus 195 comparisons of interfaces, callbacks and virtual dispatch. It checks
 nil preservation, storage sharing, truncation and panic timing. The handwritten
 Go copy case sequences the shift before the next call explicitly to test
 Kinmokusei's left-to-right evaluation rule.
+
+The [generic collection comparison](../internal/compiler/upstream_go_generic_collection_shapes_runtime_test.go)
+checks 512 results against explicit Go constructions. It exercises inferred
+keys, nested slices, named fixed arrays, mutations, `maps.Clone` and
+callback invocation counts.
 
 The [generic literal comparison](../internal/compiler/upstream_go_generic_literal_context_runtime_test.go)
 checks 512 outcomes against handwritten Go with explicit composite types.

@@ -11,6 +11,11 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Infer missing key and element types from constant entries in generic
+  map and fixed-array arguments, including named and nested collections.
+  For example, `dict({a: 1})` infers `Map<string, int>` when the parameter
+  is `Map<K, V>`. Go calls such as `maps.Clone({a: 1})` use raw string keys.
+
 - Infer the types of fresh array and object literals from later arguments
   in generic calls. For example, `pick([], byte(7))` can now infer `byte[]`
   for the empty slice. This also works with imported Go functions such as

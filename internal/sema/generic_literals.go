@@ -71,10 +71,16 @@ func canDeferGenericLiteral(expr ast.Expression) bool {
 // A standalone array defaults to a slice and a standalone object to a record.
 // Neither supplies the shape of a map or fixed array. Prefer a literal with
 // an independent element type, e.g. the second argument of same([], [1]).
-func genericLiteralFallback(call *ast.CallExpr, callable Type, literals []int) int {
+func (c *Checker) genericLiteralFallback(call *ast.CallExpr, callable Type, literals []int, bindings nativeTypeBindings) int {
 	for index, i := range literals {
 		formal := genericArgumentParameter(callable, call, i)
-		if (formal.Kind == Array || formal.Kind == TypeParameter || formal.Kind == Object) && hasStandaloneLiteralType(call.Arguments[i]) {
+		// A nested map or fixed array would lose its declared shape if
+		// checked as a standalone record or slice.
+		context := c.genericLiteralContext(formal, bindings)
+		for context.Kind == Array && context.Element != nil {
+			context = *context.Element
+		}
+		if (context.Kind == TypeParameter || context.Kind == Object) && hasStandaloneLiteralType(call.Arguments[i]) {
 			return index
 		}
 	}
