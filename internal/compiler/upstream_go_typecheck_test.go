@@ -22,6 +22,7 @@ type upstreamGoTypeCase struct {
 
 type upstreamGoTypeGroup struct {
 	upstream, topic, goSetup, kmSetup string
+	goVersion                         string
 	cases                             []upstreamGoTypeCase
 	prepareKM                         func(t *testing.T, root string)
 }
@@ -38,14 +39,14 @@ func runUpstreamGoTypeChecks(t *testing.T, groups []upstreamGoTypeGroup) {
 				t.Run(test.name, func(t *testing.T) {
 					goSource := "package baseline\n" + group.goSetup + "\nfunc probe() {\n" + test.goBody + "\n}\n"
 					kmSource := group.kmSetup + "\nfunction probe():void{\n" + test.kmBody + "\n}\n"
-					checkUpstreamGoTypeCase(t, goSource, kmSource, test.goError, test.kmError, group.prepareKM)
+					checkUpstreamGoTypeCase(t, goSource, kmSource, test.goError, test.kmError, group.goVersion, group.prepareKM)
 				})
 			}
 		})
 	}
 }
 
-func checkUpstreamGoTypeCase(t *testing.T, goSource, kmSource, goError, kmError string, prepareKM func(t *testing.T, root string)) {
+func checkUpstreamGoTypeCase(t *testing.T, goSource, kmSource, goError, kmError, goVersion string, prepareKM func(t *testing.T, root string)) {
 	t.Helper()
 	if (goError == "") != (kmError == "") {
 		t.Fatal("a parity case must expect acceptance or rejection in both languages")
@@ -56,8 +57,11 @@ func checkUpstreamGoTypeCase(t *testing.T, goSource, kmSource, goError, kmError 
 		t.Fatalf("parse handwritten Go: %v", err)
 	}
 	var goMessages []string
+	if goVersion == "" {
+		goVersion = "go1.23"
+	}
 	config := gotypes.Config{
-		GoVersion: "go1.23",
+		GoVersion: goVersion,
 		Importer:  goimporter.Default(),
 		Error: func(err error) {
 			goMessages = append(goMessages, err.Error())

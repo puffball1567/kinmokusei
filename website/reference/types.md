@@ -385,6 +385,13 @@ For updates after construction use `m[key] = value`. See the
 
 Finite recursive struct/defined shapes require slice, map, pointer, function, or channel indirection. Direct and fixed-array-only cycles are rejected.
 
+An alias can appear before the distinct type that closes the recursion. For
+example, `alias Link = *Node` followed by `type Node = distinct [1]Link` defines
+an array of pointers to `Node`. The same declaration order works with
+`alias Link<T> = *Node<T>` and `type Node<T> = distinct [1]Link<T>`. A recursive
+alias must reach a distinct type, struct, or another declaration with its own
+type identity.
+
 Structural objects differ from native structs: their field-name/type set determines identity and declaration order is irrelevant. They are useful at Go data-transfer boundaries but cannot declare methods. Native structs and classes are nominal even when their fields match.
 
 ## Functions, interfaces, and method sets

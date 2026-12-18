@@ -187,10 +187,24 @@ source line and the reason for the rejection in both implementations.
 | [range_int.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/spec/range_int.go) | 21 | Integer bounds, default and defined types, overflow and binding count |
 | [range.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/spec/range.go) | 21 | Iterator signatures, named callbacks, zero to two yielded values and binding types |
 | [expr2.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/expr2.go) | 34 | Array, record, pointer, interface, and channel comparison, named type identity, and nil-only comparison |
+| [typeAliases1.8.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/spec/typeAliases1.8.go) | 12 | Ordinary alias identity, distinct types, collection keys, channel direction, composite literals, and aliases of concrete generic instances |
+| [cycles5a.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/cycles5a.go) | 12 | Recursive declarations with aliases through pointers, arrays, slices, maps, channels, and functions, forward and reverse ordering, invalid map keys, and rejection of alias-only or by-value cycles |
+| [typeAliases1.23b.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/spec/typeAliases1.23b.go) | 21 | Generic alias arity, bound implication, argument permutations, nested aliases, inference, and identity |
 
-The matrices contain 1,208 pairs, with 665 accepted and 543 rejected.
+The matrices contain 1,253 pairs, with 694 accepted and 559 rejected.
 Each pair checks one type-checking decision. The runtime comparisons below
 count input combinations separately.
+
+### Go alias requirements
+
+The [alias matrices](../internal/compiler/upstream_go_alias_requirements_test.go)
+check alias identity and finite recursion. The generic alias matrix and the
+[Go package interop fixture](../internal/compiler/imported_generic_alias_requirements_test.go)
+use Go 1.24 or later, when Go generic aliases became stable. The interop
+fixture also compares method calls and shared mutation with handwritten Go.
+The [recursive alias fixture](../internal/compiler/recursive_alias_test.go)
+runs on Go 1.23 and later. It compares pointer identity, shared slice mutation,
+and function dispatch. Kinmokusei expands source generic aliases in emitted Go.
 
 ### Go comparison requirements
 

@@ -11,6 +11,10 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Support forward aliases in recursive distinct types when a pointer, slice,
+  map, channel, or function breaks the storage cycle. Check ordinary and
+  generic aliases against Go for type identity, argument bounds, and inference.
+
 - Check the range of untyped integer constants in comparisons against the
   operand type, including generic bounds and target-specific integer sizes.
   Structural objects now support equality when all fields are comparable.
