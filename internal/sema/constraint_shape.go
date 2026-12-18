@@ -183,7 +183,7 @@ func constraintTermMismatch(expected, actual Type) string {
 	if !sameConstraintNullability(expected, actual) {
 		return constraintNullabilityMismatch
 	}
-	if expected.Kind == Function && actual.Kind == Function && !sameComposedResultEffects(expected, actual) {
+	if expected.Kind == actual.Kind && (expected.Kind == Function || expected.Kind == GoPointer) && !sameComposedResultEffects(expected, actual) {
 		return constraintResultMismatch
 	}
 	return ""

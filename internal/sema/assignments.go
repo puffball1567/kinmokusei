@@ -179,6 +179,10 @@ func (c *Checker) checkAssignmentTarget(expr ast.Expression) Type {
 		target = c.checkIndexAccess(index, false, true)
 	} else {
 		target = c.checkExpression(expr)
+		if unary, ok := expr.(*ast.UnaryExpr); ok && unary.Operator == "*" {
+			// A store can initialize a reference slot whose previous value is nil.
+			clearReferenceRead(expr)
+		}
 	}
 	if member, ok := expr.(*ast.MemberExpr); ok {
 		if member.Constant {

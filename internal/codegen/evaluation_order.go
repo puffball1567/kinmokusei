@@ -246,7 +246,13 @@ func generateOrderedAssignment(source *ast.AssignmentStmt, target, value goast.E
 		target = &goast.IndexExpr{X: m, Index: key}
 	} else {
 		pointer := goast.NewIdent("__kinmokuseiAssignmentTarget")
-		body.List = append(body.List, &goast.AssignStmt{Lhs: []goast.Expr{pointer}, Tok: token.DEFINE, Rhs: []goast.Expr{&goast.UnaryExpr{Op: token.AND, X: target}}})
+		var address goast.Expr = &goast.UnaryExpr{Op: token.AND, X: target}
+		if dereference, ok := target.(*goast.StarExpr); ok {
+			// Capture the pointer operand. Taking &*p here would trigger a
+			// nil dereference before a plain assignment evaluates its RHS.
+			address = dereference.X
+		}
+		body.List = append(body.List, &goast.AssignStmt{Lhs: []goast.Expr{pointer}, Tok: token.DEFINE, Rhs: []goast.Expr{address}})
 		target = &goast.StarExpr{X: pointer}
 	}
 	if source.Operator != "" && source.Operator != "=" {

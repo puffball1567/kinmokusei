@@ -11,6 +11,11 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Support dereferencing and updating a type parameter whose constraint
+  alternatives are pointers to the same type. Preserve the source pointee
+  contract and evaluate a plain assignment's right side before a nil-pointer
+  store panics, as Go does.
+
 - Check constant operands on either side of arithmetic and bitwise operators,
   including representability across generic bounds. Keep zero divisors and
   negative shift counts from runtime loop bindings subject to Go's runtime

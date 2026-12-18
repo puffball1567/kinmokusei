@@ -191,10 +191,22 @@ source line and the reason for the rejection in both implementations.
 | [cycles5a.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/cycles5a.go) | 12 | Recursive declarations with aliases through pointers, arrays, slices, maps, channels, and functions, forward and reverse ordering, invalid map keys, and rejection of alias-only or by-value cycles |
 | [typeAliases1.23b.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/spec/typeAliases1.23b.go) | 21 | Generic alias arity, bound implication, argument permutations, nested aliases, inference, and identity |
 | [expr1.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/expr1.go) | 38 | Binary arithmetic and bitwise operand representability, defined numeric identity, generic bounds, constant zero diagnostics, and runtime divisors and shift counts |
+| [issues1.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/issues1.go) | 17 | Pointer-constrained reads, writes and address-taking, dependent and exact bounds, and rejection of nonpointer or differing pointee alternatives |
+| [expr0.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/expr0.go) | 5 | Invalid concrete dereferences, address-taking and pointer writes |
 
-The matrices contain 1,291 pairs, with 709 accepted and 582 rejected.
+The matrices contain 1,313 pairs, with 722 accepted and 591 rejected.
 Each pair checks one type-checking decision. The runtime comparisons below
 count input combinations separately.
+
+### Go pointer indirection requirements
+
+The [pointer matrix](../internal/compiler/upstream_go_pointer_indirection_test.go)
+checks plain and named pointers, aliases, pointee identity, and inferred
+dependent bounds. The [runtime comparison](../internal/compiler/upstream_go_pointer_indirection_runtime_test.go)
+checks shared mutation and copied values, an imported Go pointer constraint,
+single evaluation, and the timing of nil-pointer panics. The
+[source contract cases](../internal/sema/pointer_indirection_test.go) verify
+nullable and verified text pointees and callback `Result` contracts.
 
 ### Go arithmetic requirements
 
