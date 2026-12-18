@@ -92,13 +92,21 @@ Ordering accepts two values of the same ordered type. Numeric widths and signedn
 
 ## Numeric identity
 
-Typed binary operands normally require identical numeric types. A representable untyped constant can combine with a typed operand. Operations preserve defined-type identity where Go does. No implicit signed/unsigned or width conversion occurs.
+Typed binary operands normally require identical numeric types. An untyped
+constant on either side must fit the typed operand. For a type parameter, the
+constant must fit every type permitted by its constraint. Operations preserve
+defined-type identity where Go does. No implicit signed/unsigned or width
+conversion occurs.
 
 <<< ../snippets-invalid/mixed-width-operator.km{ts}
 
 Dynamic fixed-width arithmetic preserves Go overflow behavior. Statically known out-of-range constants are source diagnostics.
 
 Unary `+` and `-` require numeric values. Binary `+`, `-`, `*`, and `/` require compatible numeric operands; `%` is integer-only. `+` also concatenates two compatible strings. Constant integer division or remainder by zero is rejected, while a data-dependent zero divisor retains Go's runtime panic behavior.
+
+Bindings declared in a three-clause `for` initializer have runtime storage,
+including bindings declared with `const`. Integer division and shifts using
+those values follow the runtime rules.
 
 <<< ../snippets-invalid/constant-division-zero.km{ts}
 
