@@ -411,6 +411,13 @@ A struct can satisfy a named Kinmokusei interface by
 The effective method set must preserve the source signatures, including their
 text, nullability, and Result contracts.
 
+**Unreleased.** A type parameter bounded by a named Kinmokusei interface
+can be assigned to that interface or to a declared ancestor. For example,
+`T extends Store<int>` can be returned as `Reader<int>` when
+`Store<V> extends Reader<V>`. The destination's generic arguments must
+match, and publication to a non-null interface checks for a nil interface
+value. The same rules apply to forwarded results.
+
 Source and imported Go callables may have multiple results. A matching result
 list can be destructured, forwarded by `return call();`, or expanded as the sole
 argument to a matching call. An explicit `return first, second;` is also valid.

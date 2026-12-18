@@ -143,6 +143,7 @@ The [generics](../internal/compiler/upstream_go_generics_test.go),
 [conversions to type parameters](../internal/compiler/upstream_go_parameter_conversions_test.go),
 [nonconstant conversions](../internal/compiler/upstream_go_conversion_requirements_test.go),
 [tagged and unsafe Go conversions](../internal/compiler/upstream_go_conversion_imports_test.go),
+[assignability requirements](../internal/compiler/upstream_go_assignability_requirements_test.go),
 [integer enum constants](../internal/compiler/upstream_go_enum_constants_test.go),
 [shifts](../internal/compiler/upstream_go_shifts_test.go),
 [collections](../internal/compiler/upstream_go_collections_test.go),
@@ -170,6 +171,7 @@ source line and the reason for the rejection in both implementations.
 | [issue60562.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/fixedbugs/issue60562.go) | 2 | Transparent aliases and distinct types in inferred callback signatures |
 | [typeinference.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/typeinference.go) | 90 | Explicit generic defined-type arity, dependent constraints and literal inference from arguments, collection entries and object fields |
 | [comparable.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/spec/comparable.go) | 4 | Defined scalars, pointers to slices, slices, and arrays with slice elements |
+| [assignability.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/spec/assignability.go) | 68 | Named and unnamed types, bounded source and target types, channel direction and element identity, interface method bounds, nil eligibility, and constant representability |
 | [conversions.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/spec/conversions.go) | 78 | Constant representability, named records and pointers, numeric type sets, text and slices, slice-to-array conversion, and opt-in unsafe pointer conversions |
 | [builtins0.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/builtins0.go) | 147 | Contextual delete keys, nil spread, contextual slice literals, complex construction and projection, typed and untyped components, built-in arity, named types, spread, multiple-result forwarding, constant and runtime lengths, collection mutation, capacity, and ordered operands |
 | [const1.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/const1.go) | 22 | Typed Go constants compared with integer enum members, exact numeric expressions, explicit conversions, rounding and representability |
@@ -184,9 +186,32 @@ source line and the reason for the rejection in both implementations.
 | [range.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/spec/range.go) | 21 | Iterator signatures, named callbacks, zero to two yielded values and binding types |
 | [expr2.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/expr2.go) | 34 | Array, record, pointer, interface, and channel comparison, named type identity, and nil-only comparison |
 
-The matrices contain 1,078 pairs, with 592 accepted and 486 rejected.
+The matrices contain 1,146 pairs, with 633 accepted and 513 rejected.
 Each pair checks one type-checking decision. The runtime comparisons below
 count input combinations separately.
+
+### Go assignment requirements
+
+The [assignment rule matrix](../internal/compiler/upstream_go_assignability_requirements_test.go)
+exercises Go's assignability rules through implicit return assignments.
+The [runtime comparisons](../internal/compiler/upstream_go_assignability_requirements_runtime_test.go)
+check the observable behavior of the transfers.
+
+| Requirement | Source checks | Runtime comparisons |
+|---|---|---|
+| Identity and unnamed destinations | Nominal scalar identity, distinct named slices with equal storage, and bidirectional transfers between named and unnamed arrays, slices, maps, pointers and functions | Copied arrays, shared slices and maps, function calls and evaluation count |
+| Directional channels | Bidirectional sources, named direction targets, incompatible directions and element identities, and heterogeneous constraints | Send and receive on the same queue, capacity and closed-channel state |
+| Type parameters | Concrete-to-parameter and parameter-to-concrete transfers, exact terms, and independent parameters with the same constraint | Transfers into named collections and forwarding from an interface-constrained result |
+| Interface method sets | Named bounds, declared ancestry and generic arguments, and rejection of assignment from an interface to an unknown implementation | Mutation through one view is observable by other views. A boxed typed nil retains its Go method set |
+| Nil and untyped constants | All members of a constraint must accept nil or represent the constant, including signed and unsigned width boundaries | Native interface storage rejects a nil interface value after generic boxing, including when forwarding multiple results |
+
+Transfers using runtime interface bounds retain the named source-interface
+relationship and source method contracts. The
+[semantic cases](../internal/sema/interface_bound_assignment_test.go)
+exercise unrelated interfaces and mismatches in verified text and nullability.
+Other assignment forms, including tuple reassignment and statement ordering,
+have their own [type-check pairs](../internal/compiler/upstream_go_assignments_test.go)
+and [runtime cases](../internal/compiler/upstream_go_assignment_defer_runtime_test.go).
 
 The [type parameter conversion comparison](../internal/compiler/type_parameter_conversion_test.go)
 also checks five constant conversion results. It covers the implicit
