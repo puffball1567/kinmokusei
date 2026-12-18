@@ -2,6 +2,7 @@ package compiler
 
 import (
 	goast "go/ast"
+	goimporter "go/importer"
 	goparser "go/parser"
 	gotoken "go/token"
 	gotypes "go/types"
@@ -22,6 +23,7 @@ type upstreamGoTypeCase struct {
 type upstreamGoTypeGroup struct {
 	upstream, topic, goSetup, kmSetup string
 	cases                             []upstreamGoTypeCase
+	prepareKM                         func(t *testing.T, root string)
 }
 
 func runUpstreamGoTypeChecks(t *testing.T, groups []upstreamGoTypeGroup) {
@@ -36,14 +38,14 @@ func runUpstreamGoTypeChecks(t *testing.T, groups []upstreamGoTypeGroup) {
 				t.Run(test.name, func(t *testing.T) {
 					goSource := "package baseline\n" + group.goSetup + "\nfunc probe() {\n" + test.goBody + "\n}\n"
 					kmSource := group.kmSetup + "\nfunction probe():void{\n" + test.kmBody + "\n}\n"
-					checkUpstreamGoTypeCase(t, goSource, kmSource, test.goError, test.kmError)
+					checkUpstreamGoTypeCase(t, goSource, kmSource, test.goError, test.kmError, group.prepareKM)
 				})
 			}
 		})
 	}
 }
 
-func checkUpstreamGoTypeCase(t *testing.T, goSource, kmSource, goError, kmError string) {
+func checkUpstreamGoTypeCase(t *testing.T, goSource, kmSource, goError, kmError string, prepareKM func(t *testing.T, root string)) {
 	t.Helper()
 	if (goError == "") != (kmError == "") {
 		t.Fatal("a parity case must expect acceptance or rejection in both languages")
@@ -56,6 +58,7 @@ func checkUpstreamGoTypeCase(t *testing.T, goSource, kmSource, goError, kmError 
 	var goMessages []string
 	config := gotypes.Config{
 		GoVersion: "go1.23",
+		Importer:  goimporter.Default(),
 		Error: func(err error) {
 			goMessages = append(goMessages, err.Error())
 		},
@@ -88,7 +91,11 @@ func checkUpstreamGoTypeCase(t *testing.T, goSource, kmSource, goError, kmError 
 		}
 	}
 
-	path := filepath.Join(t.TempDir(), "baseline.km")
+	root := t.TempDir()
+	if prepareKM != nil {
+		prepareKM(t, root)
+	}
+	path := filepath.Join(root, "baseline.km")
 	if err := os.WriteFile(path, []byte(kmSource), 0o644); err != nil {
 		t.Fatal(err)
 	}

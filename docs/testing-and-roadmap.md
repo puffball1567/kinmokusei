@@ -141,6 +141,8 @@ The [generics](../internal/compiler/upstream_go_generics_test.go),
 [named collection literals](../internal/compiler/upstream_go_named_literals_test.go),
 [complex numbers](../internal/compiler/upstream_go_complex_test.go),
 [conversions to type parameters](../internal/compiler/upstream_go_parameter_conversions_test.go),
+[nonconstant conversions](../internal/compiler/upstream_go_conversion_requirements_test.go),
+[tagged and unsafe Go conversions](../internal/compiler/upstream_go_conversion_imports_test.go),
 [integer enum constants](../internal/compiler/upstream_go_enum_constants_test.go),
 [shifts](../internal/compiler/upstream_go_shifts_test.go),
 [collections](../internal/compiler/upstream_go_collections_test.go),
@@ -168,7 +170,7 @@ source line and the reason for the rejection in both implementations.
 | [issue60562.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/fixedbugs/issue60562.go) | 2 | Transparent aliases and distinct types in inferred callback signatures |
 | [typeinference.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/typeinference.go) | 90 | Explicit generic defined-type arity, dependent constraints and literal inference from arguments, collection entries and object fields |
 | [comparable.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/spec/comparable.go) | 4 | Defined scalars, pointers to slices, slices, and arrays with slice elements |
-| [conversions.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/spec/conversions.go) | 21 | Constant assignment and conversion against every type in a bound, default integer overflow, and rounding across numeric and text alternatives |
+| [conversions.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/spec/conversions.go) | 78 | Constant representability, named records and pointers, numeric type sets, text and slices, slice-to-array conversion, and opt-in unsafe pointer conversions |
 | [builtins0.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/builtins0.go) | 147 | Contextual delete keys, nil spread, contextual slice literals, complex construction and projection, typed and untyped components, built-in arity, named types, spread, multiple-result forwarding, constant and runtime lengths, collection mutation, capacity, and ordered operands |
 | [const1.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/const1.go) | 22 | Typed Go constants compared with integer enum members, exact numeric expressions, explicit conversions, rounding and representability |
 | [shifts.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/shifts.go) | 21 | Constant operands, signed shift counts, contextual types, width overflow, and rejection of floating runtime shifts |
@@ -182,7 +184,7 @@ source line and the reason for the rejection in both implementations.
 | [range.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/spec/range.go) | 21 | Iterator signatures, named callbacks, zero to two yielded values and binding types |
 | [expr2.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/expr2.go) | 34 | Array, record, pointer, interface, and channel comparison, named type identity, and nil-only comparison |
 
-The matrices contain 1,021 pairs, with 553 accepted and 468 rejected.
+The matrices contain 1,078 pairs, with 592 accepted and 486 rejected.
 Each pair checks one type-checking decision. The runtime comparisons below
 count input combinations separately.
 
@@ -191,6 +193,30 @@ also checks five constant conversion results. It covers the implicit
 `uint8` maximum, integer and text results from one mixed constraint, and
 the exact integer result and rounded floating-point bits when converting
 the largest `uint64` value.
+
+### Go conversion requirements
+
+The conversion review uses the rules exercised by Go 1.23.12's
+`spec/conversions.go`. Each row identifies the covered cases and the
+observable results checked against handwritten Go.
+
+| Requirement | Source checks | Runtime comparisons |
+|---|---|---|
+| Constants in a generic type set | Implicit assignment, explicit conversion, overflow, fractional and complex operands, default integer materialization, and rejection in constant-length contexts | Exact integer and text values, floating-point bits |
+| Same underlying type | Record identity, alternatives on the source and target, differing tags, and incompatible field types | Value copies and destination JSON tags |
+| Pointer base types | Compatible unnamed pointers, named pointer restrictions, and incompatible referents | Writes through the converted pointer |
+| Integer, floating-point, and complex types | All nine signed, unsigned, and real-float type-set combinations, complex widths, and incompatible unions | Truncation, rounding, signed zero, and infinity |
+| Integer, byte slice, or rune slice to text, and text to slices | Concrete and constrained operands, mixed type sets, and incompatible pointers | UTF-8 encoding, invalid code points, raw bytes, and decoding |
+| Slice to array or array pointer | Dependent element type and matching element identity | Copy, shared writes, and short lengths including slices with sufficient capacity |
+| Unsafe pointer and address types | Generic conversions with explicit unsafe permission, and rejection of incompatible integer types | Conversion to a named address type for a live pointer and nil |
+
+[Native runtime comparisons](../internal/compiler/upstream_go_conversion_requirements_runtime_test.go)
+and [imported runtime comparisons](../internal/compiler/upstream_go_conversion_imports_test.go)
+exercise these paths. Assignment rules also have a separate
+[pair matrix](../internal/compiler/upstream_go_assignments_test.go). The
+[text contract tests](../internal/sema/text_contracts_test.go) check the source
+rule requiring a `Result` when raw bytes may enter verified text. The unchecked
+integer-address-to-pointer forms are covered at type-check time.
 
 The [complex comparison](../internal/compiler/upstream_go_complex_runtime_test.go)
 checks 1,152 outcomes across two precisions, 144 component pairs and four

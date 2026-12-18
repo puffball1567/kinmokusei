@@ -71,5 +71,35 @@ func TestUpstreamGo123ParameterConversions(t *testing.T) {
 		})
 	}
 
+	groups = append(groups, []upstreamGoTypeGroup{
+		{
+			upstream: "spec/conversions.go",
+			topic:    "conversion result is nonconstant",
+			goSetup: `func convert[T ~uint8]() {
+value := T(1)
+_ = value
+var _ [value]byte // want-error
+}`,
+			kmSetup: `constraint Byte = ~uint8;
+function convert<T extends Byte>(): void {
+const value = T(1);
+_ = value;
+let array: [value]byte = [1]; // want-error
+}`,
+			cases: []upstreamGoTypeCase{{name: "array length", goError: "invalid array length", kmError: "array length"}},
+		},
+		{
+			upstream: "spec/conversions.go",
+			topic:    "constant against a method-only bound",
+			goSetup: `func convert[T interface{ Measure() int }]() T {
+return T(1) // want-error
+}`,
+			kmSetup: `interface Measurable { function Measure(): int; }
+function convert<T extends Measurable>(): T {
+return T(1); // want-error
+}`,
+			cases: []upstreamGoTypeCase{{name: "method-only bound", goError: "cannot convert", kmError: "cannot convert"}},
+		},
+	}...)
 	runUpstreamGoTypeChecks(t, groups)
 }
