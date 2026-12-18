@@ -447,6 +447,8 @@ var differentialGoCompatibilityScenarios = map[string][]string{
 	"integer-range.test":                  {implementedGoCompatibilityContracts[84]},
 	"interface-inheritance-linked.test":   {implementedGoCompatibilityContracts[85]},
 	"type-parameter-conversion.test":      {implementedGoCompatibilityContracts[86]},
+	"conversion-requirements.test":        {implementedGoCompatibilityContracts[86]},
+	"conversion-imports.test":             {implementedGoCompatibilityContracts[86]},
 	"iterator-range.test":                 {implementedGoCompatibilityContracts[87]},
 	"iterator-exception-control.test":     {implementedGoCompatibilityContracts[56], implementedGoCompatibilityContracts[87]},
 	"class-field-initializer.test":        {implementedGoCompatibilityContracts[88]},

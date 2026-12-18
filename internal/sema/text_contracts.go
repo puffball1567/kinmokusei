@@ -283,7 +283,15 @@ func (c *Checker) checkTextConversion(expr *ast.CallExpr, target, value Type) (T
 	if shape.Kind == BString || c.constraintArgumentShape(value).Kind == String {
 		return target, true
 	}
-	if slice, ok := gotypes.Unalias(valueGo).Underlying().(*gotypes.Slice); ok {
+	// A type parameter can guarantee a rune slice through its common
+	// constraint shape. Its Go underlying type is the constraint interface.
+	storage := valueGo
+	if value.Kind == TypeParameter {
+		if shape, ok := goTypeOf(c.constraintArgumentShape(value)); ok {
+			storage = shape
+		}
+	}
+	if slice, ok := gotypes.Unalias(storage).Underlying().(*gotypes.Slice); ok {
 		if basic, ok := gotypes.Unalias(slice.Elem()).Underlying().(*gotypes.Basic); ok && basic.Kind() == gotypes.Int32 {
 			return target, true
 		}

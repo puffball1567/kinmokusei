@@ -11,6 +11,10 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Convert a generic rune slice constrained to `~int32[]` directly to
+  verified text, just as with a concrete rune slice. Converting raw bytes
+  to verified text still checks UTF-8 and returns a `Result`.
+
 - Infer generic arguments across fields of fresh object literals. For
   example, a parameter of type `{items: T[], fallback: T}` accepts
   `{items: [], fallback: 7}` with `T` inferred as `int`. Nested records
