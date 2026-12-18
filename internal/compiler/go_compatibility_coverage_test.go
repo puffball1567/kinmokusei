@@ -401,6 +401,7 @@ var differentialGoCompatibilityScenarios = map[string][]string{
 	"example.com/staticapi":               {implementedGoCompatibilityContracts[57]},
 	"http-router.test":                    {implementedGoCompatibilityContracts[58]},
 	"nativegenerics.test":                 {implementedGoCompatibilityContracts[59]},
+	"pointer-indirection.test":            {implementedGoCompatibilityContracts[13], implementedGoCompatibilityContracts[59], implementedGoCompatibilityContracts[60]},
 	"nativegenerics-linked.test":          {implementedGoCompatibilityContracts[59]},
 	"nativegenerics-public.test":          {implementedGoCompatibilityContracts[59]},
 	"definedtypes.test":                   {implementedGoCompatibilityContracts[60]},

@@ -271,26 +271,7 @@ func (c *Checker) checkUnaryOperand(expr *ast.UnaryExpr, operand Type) Type {
 			c.recordGoTypeExpression(expr, result)
 			return result
 		}
-		if operand.Kind == GoPointer && operand.Element != nil {
-			return *operand.Element
-		}
-		goType, ok := goTypeOf(operand)
-		if !ok {
-			c.report(expr.Span, fmt.Sprintf("operator * requires a pointer operand, got %s", operand.String()))
-			return Type{Kind: Invalid, Name: "<invalid>"}
-		}
-		pointer, ok := gotypes.Unalias(goType).Underlying().(*gotypes.Pointer)
-		if !ok {
-			c.report(expr.Span, fmt.Sprintf("operator * requires a pointer operand, got %s", operand.String()))
-			return Type{Kind: Invalid, Name: "<invalid>"}
-		}
-		result, err := kinmokuseiTypeFromGo(pointer.Elem())
-		if err != nil {
-			c.report(expr.Span, err.Error())
-			return Type{Kind: Invalid, Name: "<invalid>"}
-		}
-		inheritGoQualifier(&result, operand)
-		return result
+		return c.checkPointerIndirection(operand, expr.Span)
 	case "^":
 		if operand.Kind != Invalid && !operand.IsInteger() {
 			c.report(expr.Span, "operator ^ requires an integer operand")
@@ -306,6 +287,32 @@ func (c *Checker) checkUnaryOperand(expr *ast.UnaryExpr, operand Type) Type {
 		}
 		return operand
 	}
+}
+
+func (c *Checker) checkPointerIndirection(operand Type, span source.Span) Type {
+	terms := []Type{operand}
+	if parameter, ok := operand.GoType.(*gotypes.TypeParam); operand.Kind == TypeParameter && ok {
+		terms = c.collectionTerms(parameter)
+	}
+	var element Type
+	for i, term := range terms {
+		shape := c.constraintArgumentShape(term)
+		if shape.Kind != GoPointer || shape.Element == nil {
+			element = Type{Kind: Invalid}
+			break
+		}
+		if i > 0 && (!c.identicalCollectionElement(element, *shape.Element) || !sameComposedResultEffects(element, *shape.Element)) {
+			c.report(span, fmt.Sprintf("operator * requires the same pointee type in every alternative of %s", operand.String()))
+			return Type{Kind: Invalid, Name: "<invalid>"}
+		}
+		element = *shape.Element
+	}
+	if element.Kind == Invalid {
+		c.report(span, fmt.Sprintf("operator * requires a pointer operand, got %s", operand.String()))
+		return Type{Kind: Invalid, Name: "<invalid>"}
+	}
+	inheritGoQualifier(&element, operand)
+	return element
 }
 
 func (c *Checker) isAddressableExpression(expression ast.Expression) bool {

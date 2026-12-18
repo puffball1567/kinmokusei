@@ -228,6 +228,18 @@ Slice assignment copies a header and aliases backing storage. Map/channel assign
 
 Address acquisition with `&` requires a named binding, an addressable field/index, or dereferenced pointer. Call results, conversion results, map indexes, string indexes, and other temporary values are not addressable. Pointer receiver methods likewise require a pointer or an addressable value from which the compiler can take one.
 
+A pointer type parameter supports `*value`, `*value = replacement`, and
+`&*value` when every constraint alternative points to the same type. With
+`constraint Pointer<T> = ~*T` and a type parameter declared as
+`P extends Pointer<T>`, dereferencing a value of type `P` produces a `T`.
+Pointee types must agree on their source nullability, text and callback
+contracts.
+
+Raw nil pointers follow Go's runtime behavior. A plain assignment through a
+pointer evaluates the pointer operand and the right-hand side before the store
+can fail. A pointer declared as `P | null` requires a null check before
+dereferencing.
+
 ## Zero values and absence
 
 Generated code preserves the corresponding Go zero value: numeric zero, `false`, empty string, zeroed array/struct/object, and nil for nil-backed reference shapes. Source-level construction rules may require explicit initialization even when Go has a zero value—for example, every non-null class field must be initialized on every completing constructor path.
