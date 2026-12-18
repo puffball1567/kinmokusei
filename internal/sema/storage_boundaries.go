@@ -56,8 +56,11 @@ func (c *Checker) needsStorageBoundary(expected, actual Type, expression ast.Exp
 			return false
 		}
 	}
+	// A method-bound parameter may carry an interface with a nil value even
+	// when the entire type set does not support a direct comparison to nil.
+	boxedParameter := actual.Kind == TypeParameter && expected.Kind == Interface
 	return actual.Kind != Invalid && (c.requiresUniformNativeNonNull(expected, nil) || mask != 0 || ambiguous) &&
-		(isNilable(actual) || mask != 0 || ambiguous) && c.isAssignable(expected, actual) &&
+		(isNilable(actual) || boxedParameter || mask != 0 || ambiguous) && c.isAssignable(expected, actual) &&
 		(expression == nil || !c.assignmentProvesNonNull(actual, expression))
 }
 

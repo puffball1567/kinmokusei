@@ -11,6 +11,10 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Assign a type parameter with a named source interface bound to that
+  interface or one of its declared ancestors. Generic substitutions and
+  non-null checks also apply when forwarding multiple results.
+
 - Convert a generic rune slice constrained to `~int32[]` directly to
   verified text, just as with a concrete rune slice. Converting raw bytes
   to verified text still checks UTF-8 and returns a `Result`.

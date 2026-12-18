@@ -124,6 +124,9 @@ func (c *Checker) isAssignable(target, value Type) bool {
 	if target.Kind == Interface && value.Kind == Interface {
 		return c.interfaceExtends(value, target)
 	}
+	if target.Kind == Interface && value.Kind == TypeParameter {
+		return c.typeParameterExtendsInterface(value, target)
+	}
 	if value.Kind == Interface && (target.Kind == GoNamed || target.Kind == GoInterface) && underlyingGoInterface(target.GoType) != nil {
 		if underlyingGoInterface(target.GoType).NumMethods() == 0 {
 			return true
@@ -194,9 +197,21 @@ func (c *Checker) isAssignable(target, value Type) bool {
 
 func exactType(left, right Type) bool { return assignable(left, right) && assignable(right, left) }
 
+func (c *Checker) typeParameterExtendsInterface(value, target Type) bool {
+	parameter, ok := value.GoType.(*gotypes.TypeParam)
+	if value.Kind != TypeParameter || target.Kind != Interface || !ok {
+		return false
+	}
+	// Preserve declared source-interface ancestry and generic arguments.
+	// The Go method set alone erases source text and nullability contracts.
+	bound := c.nativeInterfaceBounds[parameter]
+	return bound.Kind == Interface && c.interfaceExtends(bound, target)
+}
+
 // Go can forward directly assignable results without inserting per-slot
 // adapters such as a source class upcast.
 func (c *Checker) isDirectlyAssignable(target, value Type) bool {
 	return c.isAssignable(target, value) && (assignable(target, value) ||
+		c.typeParameterExtendsInterface(value, target) ||
 		c.nativeStructSatisfiesGoInterface(target, value) || c.nativeStructSatisfiesSourceInterface(target, value))
 }
