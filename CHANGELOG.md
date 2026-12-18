@@ -11,6 +11,10 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Check the range of untyped integer constants in comparisons against the
+  operand type, including generic bounds and target-specific integer sizes.
+  Structural objects now support equality when all fields are comparable.
+
 - Assign a type parameter with a named source interface bound to that
   interface or one of its declared ancestors. Generic substitutions and
   non-null checks also apply when forwarding multiple results.
