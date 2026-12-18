@@ -12,10 +12,14 @@ import (
 func (c *Checker) resolveTypeThroughNativeIndirection(ref ast.TypeRef) Type {
 	c.nativeTypeIndirectionDepth++
 	defer func() { c.nativeTypeIndirectionDepth-- }()
-	return c.resolveType(ref)
+	return c.resolveTypeRef(ref, true)
 }
 
 func (c *Checker) resolveType(ref ast.TypeRef) Type {
+	return c.resolveTypeRef(ref, false)
+}
+
+func (c *Checker) resolveTypeRef(ref ast.TypeRef, indirect bool) Type {
 	if ref.GoInterface && !ref.Nullable {
 		return c.resolveAnonymousInterface(ref)
 	}
@@ -76,7 +80,7 @@ func (c *Checker) resolveType(ref ast.TypeRef) Type {
 		if ref.IsSlice() {
 			element = c.resolveTypeThroughNativeIndirection(*ref.Element)
 		} else {
-			element = c.resolveType(*ref.Element)
+			element = c.resolveTypeRef(*ref.Element, indirect)
 		}
 		if containsTaskType(element) {
 			c.report(ref.Element.Span, "Task cannot be nested inside an array type")
@@ -188,7 +192,7 @@ func (c *Checker) resolveType(ref ast.TypeRef) Type {
 			return c.resolveType(ref)
 		}
 		if named, ok := c.nativeTypes[ref.Name]; ok && c.isTopLevelAllowed(ref.Span, ref.Name) {
-			return c.resolveNativeDefinedType(ref, named)
+			return c.resolveNativeDefinedType(ref, named, indirect)
 		}
 	}
 	if ref.Name == "Result" {

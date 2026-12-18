@@ -104,7 +104,7 @@ func (c *Checker) checkCall(expr *ast.CallExpr) Type {
 					expanded := instantiateGenericAliasTypeRef(targetRef, named.declaration)
 					expr.ConversionType = &expanded
 				}
-				return c.checkNativeTypeConversion(expr, c.resolveNativeDefinedType(targetRef, named))
+				return c.checkNativeTypeConversion(expr, c.resolveNativeDefinedType(targetRef, named, false))
 			}
 			if structure, exists := c.structs[name.Name]; exists && c.isTopLevelAllowed(name.Span, name.Name) {
 				name.ResolvedDeclaration = structure.declarationSpan

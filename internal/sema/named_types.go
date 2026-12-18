@@ -451,6 +451,10 @@ func (c *Checker) checkEnum(declaration *ast.EnumDecl) {
 }
 
 func (c *Checker) resolveNativeType(symbol *nativeTypeSymbol) Type {
+	return c.resolveNativeTypeReference(symbol, false)
+}
+
+func (c *Checker) resolveNativeTypeReference(symbol *nativeTypeSymbol, indirect bool) Type {
 	if symbol == nil {
 		return Type{Kind: Invalid, Name: "<invalid>"}
 	}
@@ -473,9 +477,18 @@ func (c *Checker) resolveNativeType(symbol *nativeTypeSymbol) Type {
 		symbol.typeInfo = Type{Kind: Invalid, Name: symbol.declaration.Name}
 		return symbol.typeInfo
 	}
+	// An alias can use a distinct type's identity through indirection before
+	// its storage is known. Resolving the storage here could re-enter the
+	// alias, even though its expansion terminates at the distinct type.
+	if indirect && c.resolvingNativeAlias && symbol.goNamed != nil && !symbol.declaration.Alias {
+		return symbol.typeInfo
+	}
 	symbol.state = 1
 	c.pushTypeParameterScope(symbol.typeParamScope)
-	underlying := c.resolveType(symbol.declaration.Underlying)
+	previousAlias := c.resolvingNativeAlias
+	c.resolvingNativeAlias = symbol.declaration.Alias
+	underlying := c.resolveTypeRef(symbol.declaration.Underlying, indirect && symbol.declaration.Alias)
+	c.resolvingNativeAlias = previousAlias
 	c.popTypeParameterScope()
 	symbol.underlying = underlying
 	if !symbol.declaration.Alias && underlying.Kind == Struct && underlying.GoType == nil && !c.structGoTypesFinalized {
@@ -554,8 +567,8 @@ func (c *Checker) nativeTypeArgumentStorage(argument Type) (gotypes.Type, bool) 
 	return c.goTypeForNativeStorage(argument)
 }
 
-func (c *Checker) resolveNativeDefinedType(ref ast.TypeRef, symbol *nativeTypeSymbol) Type {
-	base := c.resolveNativeType(symbol)
+func (c *Checker) resolveNativeDefinedType(ref ast.TypeRef, symbol *nativeTypeSymbol, indirect bool) Type {
+	base := c.resolveNativeTypeReference(symbol, indirect)
 	if base.Kind == Invalid {
 		return base
 	}
