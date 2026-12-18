@@ -329,7 +329,12 @@ assignment preserves null rather than boxing it into a non-null interface.
 
 ## Comparability
 
-Scalars, pointers, channels, class references, interfaces, and enums are comparable where the corresponding Go value is comparable. Arrays and structs are comparable only when every contained field/element is comparable. Slices, maps, and functions are not comparable except for permitted nil/null checks at their boundary.
+Scalars, pointers, channels, class references, interfaces, and enums are comparable where the corresponding Go value is comparable. Arrays, structs, and structural objects support equality when every element or field is comparable. Slices, maps, and functions are not comparable except for permitted nil/null checks at their boundary.
+
+An untyped integer constant in a comparison must fit the other operand's
+type. For example, comparing a `byte` with `256` is a compile-time error.
+When the other operand is a type parameter, the constant must fit every
+type in its bound.
 
 Map keys and `T extends comparable` use the same constraint.
 

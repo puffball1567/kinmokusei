@@ -150,6 +150,7 @@ The [generics](../internal/compiler/upstream_go_generics_test.go),
 [channels](../internal/compiler/upstream_go_channels_test.go),
 [method sets](../internal/compiler/upstream_go_methodsets_test.go),
 [equality](../internal/compiler/upstream_go_equality_test.go),
+[comparison requirements](../internal/compiler/upstream_go_comparison_requirements_test.go),
 [range](../internal/compiler/upstream_go_range_test.go),
 [switches](../internal/compiler/upstream_go_switch_test.go),
 [terminating statements](../internal/compiler/upstream_go_termination_test.go),
@@ -170,7 +171,8 @@ source line and the reason for the rejection in both implementations.
 | [issue50426.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/fixedbugs/issue50426.go) | 6 | Constraint inference before untyped constant defaulting, named slice identity, exact dependent result types, incompatible element types |
 | [issue60562.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/fixedbugs/issue60562.go) | 2 | Transparent aliases and distinct types in inferred callback signatures |
 | [typeinference.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/typeinference.go) | 90 | Explicit generic defined-type arity, dependent constraints and literal inference from arguments, collection entries and object fields |
-| [comparable.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/spec/comparable.go) | 4 | Defined scalars, pointers to slices, slices, and arrays with slice elements |
+| [comparable.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/spec/comparable.go) | 15 | Defined scalars, pointers to slices, noncomparable collections, explicit and inferred type arguments, and interface type arguments |
+| [comparisons.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/spec/comparisons.go) | 51 | Equality and order, mixed type sets, typed and untyped operands, target range checks, nil comparison, and nested structural fields |
 | [assignability.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/spec/assignability.go) | 68 | Named and unnamed types, bounded source and target types, channel direction and element identity, interface method bounds, nil eligibility, and constant representability |
 | [conversions.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/spec/conversions.go) | 78 | Constant representability, named records and pointers, numeric type sets, text and slices, slice-to-array conversion, and opt-in unsafe pointer conversions |
 | [builtins0.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/builtins0.go) | 147 | Contextual delete keys, nil spread, contextual slice literals, complex construction and projection, typed and untyped components, built-in arity, named types, spread, multiple-result forwarding, constant and runtime lengths, collection mutation, capacity, and ordered operands |
@@ -186,9 +188,27 @@ source line and the reason for the rejection in both implementations.
 | [range.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/spec/range.go) | 21 | Iterator signatures, named callbacks, zero to two yielded values and binding types |
 | [expr2.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/expr2.go) | 34 | Array, record, pointer, interface, and channel comparison, named type identity, and nil-only comparison |
 
-The matrices contain 1,146 pairs, with 633 accepted and 513 rejected.
+The matrices contain 1,208 pairs, with 665 accepted and 543 rejected.
 Each pair checks one type-checking decision. The runtime comparisons below
 count input combinations separately.
+
+### Go comparison requirements
+
+The [comparison rule matrix](../internal/compiler/upstream_go_comparison_requirements_test.go)
+covers Go 1.23 equality, ordering, and satisfaction of `comparable` bounds.
+The [runtime comparisons](../internal/compiler/upstream_go_comparison_requirements_runtime_test.go)
+check values and recovered panics.
+
+| Requirement | Source checks | Runtime comparisons |
+|---|---|---|
+| Ordered types | Integer, float, and string terms, mixed ordered bounds, and invalid boolean or complex ordering | All six comparison operators on integer, text, and floating-point values, including NaN and signed zero |
+| Constant operands | Range and rounding on both sides of a comparison, representability across the entire bound, and boxing to an interface | Byte endpoints, shifted operands and negative-shift panics, float32 rounding, and wide unsigned constants |
+| Composite types | Arrays, structural fields, and comparable pointers, including fields or elements that prevent value comparison | Field comparison order, single evaluation of operands, and early exit before an uncomparable dynamic field |
+| Nil and channel direction | Compatible channel directions, incompatible channel type sets, and nil comparisons with constrained pointers, slices and maps | The [existing equality comparisons](../internal/compiler/upstream_go_equality_runtime_test.go) cover nil interface and typed-nil cases |
+| Comparable type arguments | Interface arguments, comparable parameter forwarding, and rejection of slices, maps, and unconstrained parameters | Generic equality over interface values, including conflicting dynamic types and panics for matching noncomparable dynamic types |
+
+The [target-width tests](../internal/sema/target_numeric_test.go) also check
+integer comparison diagnostics on 386, amd64, arm and arm64.
 
 ### Go assignment requirements
 

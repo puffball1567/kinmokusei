@@ -216,12 +216,14 @@ func (t Type) isComparable(visiting map[string]bool) bool {
 		return t.Element != nil && t.Element.IsComparable()
 	case FixedArray:
 		return t.Element != nil && t.Element.isComparable(visiting)
-	case Struct:
-		if visiting[t.Name] {
-			return false
+	case Struct, Object:
+		if t.Kind == Struct {
+			if visiting[t.Name] {
+				return false
+			}
+			visiting[t.Name] = true
+			defer delete(visiting, t.Name)
 		}
-		visiting[t.Name] = true
-		defer delete(visiting, t.Name)
 		for _, field := range t.Fields {
 			if !field.isComparable(visiting) {
 				return false

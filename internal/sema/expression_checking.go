@@ -697,6 +697,8 @@ func (c *Checker) checkBinaryOperands(expr *ast.BinaryExpr, left, right Type) Ty
 			if left.Kind != Invalid && right.Kind != Invalid {
 				c.report(expr.Span, fmt.Sprintf("operator %s requires operands of the same ordered type", expr.Operator))
 			}
+		} else {
+			c.checkComparisonIntegerConstants(expr, left, right)
 		}
 		return builtins["boolean"]
 	case "==", "===", "!=", "!==":
@@ -708,6 +710,8 @@ func (c *Checker) checkBinaryOperands(expr *ast.BinaryExpr, left, right Type) Ty
 			c.report(expr.Span, fmt.Sprintf("cannot compare %s and %s", left.String(), right.String()))
 		} else if left.Kind != Nil && right.Kind != Nil && left.Kind != Null && right.Kind != Null && (!left.IsComparable() || !right.IsComparable()) {
 			c.report(expr.Span, fmt.Sprintf("type %s is not comparable", left.String()))
+		} else {
+			c.checkComparisonIntegerConstants(expr, left, right)
 		}
 		return builtins["boolean"]
 	case "&&", "||":
@@ -717,4 +721,16 @@ func (c *Checker) checkBinaryOperands(expr *ast.BinaryExpr, left, right Type) Ty
 		return builtins["boolean"]
 	}
 	return Type{Kind: Invalid, Name: "<invalid>"}
+}
+
+// Assignability of the operand types does not prove that the particular
+// untyped constant fits. A comparison uses the peer's type as its context.
+// Two untyped operands can be compared at constant precision.
+func (c *Checker) checkComparisonIntegerConstants(expr *ast.BinaryExpr, left, right Type) {
+	if left.Kind == UntypedInt && right.Kind != UntypedInt {
+		c.checkNumericMaterialization(expr.Left, right)
+	}
+	if right.Kind == UntypedInt && left.Kind != UntypedInt {
+		c.checkNumericMaterialization(expr.Right, left)
+	}
 }
