@@ -11,6 +11,11 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Check constant operands on either side of arithmetic and bitwise operators,
+  including representability across generic bounds. Keep zero divisors and
+  negative shift counts from runtime loop bindings subject to Go's runtime
+  behavior.
+
 - Support forward aliases in recursive distinct types when a pointer, slice,
   map, channel, or function breaks the storage cycle. Check ordinary and
   generic aliases against Go for type identity, argument bounds, and inference.

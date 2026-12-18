@@ -631,7 +631,7 @@ func (c *Checker) checkBinaryOperands(expr *ast.BinaryExpr, left, right Type) Ty
 			return Type{Kind: Invalid, Name: "<invalid>"}
 		}
 		if (expr.Operator == "/" || expr.Operator == "%") && left.IsInteger() && right.IsInteger() {
-			if divisor, known := c.resolvedIntegerConstantValue(expr.Right); known && divisor.Sign() == 0 {
+			if divisor, known := c.declarationIntegerConstant(expr.Right); known && divisor.Sign() == 0 {
 				c.report(expr.Right.GetSpan(), fmt.Sprintf("operator %s integer divisor cannot be zero", expr.Operator))
 				return Type{Kind: Invalid, Name: "<invalid>"}
 			}
@@ -640,11 +640,8 @@ func (c *Checker) checkBinaryOperands(expr *ast.BinaryExpr, left, right Type) Ty
 			c.report(expr.Span, fmt.Sprintf("operator %s cannot mix %s and %s without an explicit conversion", expr.Operator, left.Name, right.Name))
 			return Type{Kind: Invalid, Name: "<invalid>"}
 		}
-		if right.Kind == UntypedInt && left.Kind != UntypedInt {
-			if value, known := c.resolvedIntegerConstantValue(expr.Right); known && !c.integerConstantFitsFixedType(value, left) {
-				c.report(expr.Right.GetSpan(), fmt.Sprintf("integer constant %s cannot be represented as %s", value.String(), left.String()))
-				return Type{Kind: Invalid, Name: "<invalid>"}
-			}
+		if !c.checkBinaryUntypedIntegerOperand(expr, left, right) {
+			return Type{Kind: Invalid, Name: "<invalid>"}
 		}
 		if left.Kind == UntypedInt {
 			return right
@@ -661,17 +658,8 @@ func (c *Checker) checkBinaryOperands(expr *ast.BinaryExpr, left, right Type) Ty
 			c.report(expr.Span, fmt.Sprintf("operator %s cannot mix %s and %s without an explicit conversion", expr.Operator, left.Name, right.Name))
 			return Type{Kind: Invalid, Name: "<invalid>"}
 		}
-		if left.Kind == UntypedInt && right.Kind != UntypedInt {
-			if value, known := c.resolvedIntegerConstantValue(expr.Left); known && !c.integerConstantFitsFixedType(value, right) {
-				c.report(expr.Left.GetSpan(), fmt.Sprintf("integer constant %s cannot be represented as %s", value.String(), right.String()))
-				return Type{Kind: Invalid, Name: "<invalid>"}
-			}
-		}
-		if right.Kind == UntypedInt && left.Kind != UntypedInt {
-			if value, known := c.resolvedIntegerConstantValue(expr.Right); known && !c.integerConstantFitsFixedType(value, left) {
-				c.report(expr.Right.GetSpan(), fmt.Sprintf("integer constant %s cannot be represented as %s", value.String(), left.String()))
-				return Type{Kind: Invalid, Name: "<invalid>"}
-			}
+		if !c.checkBinaryUntypedIntegerOperand(expr, left, right) {
+			return Type{Kind: Invalid, Name: "<invalid>"}
 		}
 		if left.Kind == UntypedInt {
 			return right
@@ -684,7 +672,7 @@ func (c *Checker) checkBinaryOperands(expr *ast.BinaryExpr, left, right Type) Ty
 			}
 			return Type{Kind: Invalid, Name: "<invalid>"}
 		}
-		if amount, known := c.resolvedIntegerConstantValue(expr.Right); known && amount.Sign() < 0 {
+		if amount, known := c.declarationIntegerConstant(expr.Right); known && amount.Sign() < 0 {
 			c.report(expr.Right.GetSpan(), fmt.Sprintf("operator %s shift amount cannot be negative", expr.Operator))
 			return Type{Kind: Invalid, Name: "<invalid>"}
 		} else if known && initializerEmitsConstant(expr.Left) && (!amount.IsUint64() || amount.Uint64() > maximumGoConstantShift) {
@@ -721,6 +709,27 @@ func (c *Checker) checkBinaryOperands(expr *ast.BinaryExpr, left, right Type) Ty
 		return builtins["boolean"]
 	}
 	return Type{Kind: Invalid, Name: "<invalid>"}
+}
+
+func (c *Checker) checkBinaryUntypedIntegerOperand(expr *ast.BinaryExpr, left, right Type) bool {
+	if (left.Kind == UntypedInt) == (right.Kind == UntypedInt) {
+		return true
+	}
+	if left.Kind == UntypedInt {
+		return c.checkUntypedIntegerOperand(expr.Left, right)
+	}
+	return c.checkUntypedIntegerOperand(expr.Right, left)
+}
+
+func (c *Checker) checkUntypedIntegerOperand(expr ast.Expression, target Type) bool {
+	if target.Kind != TypeParameter && target.IsInteger() {
+		if value, known := c.declarationIntegerConstant(expr); known && !c.integerConstantFitsFixedType(value, target) {
+			c.report(expr.GetSpan(), fmt.Sprintf("integer constant %s cannot be represented as %s", value.String(), target.String()))
+			return false
+		}
+		return true
+	}
+	return c.checkNumericMaterialization(expr, target)
 }
 
 // Assignability of the operand types does not prove that the particular

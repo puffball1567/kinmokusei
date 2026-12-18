@@ -190,10 +190,23 @@ source line and the reason for the rejection in both implementations.
 | [typeAliases1.8.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/spec/typeAliases1.8.go) | 12 | Ordinary alias identity, distinct types, collection keys, channel direction, composite literals, and aliases of concrete generic instances |
 | [cycles5a.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/cycles5a.go) | 12 | Recursive declarations with aliases through pointers, arrays, slices, maps, channels, and functions, forward and reverse ordering, invalid map keys, and rejection of alias-only or by-value cycles |
 | [typeAliases1.23b.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/spec/typeAliases1.23b.go) | 21 | Generic alias arity, bound implication, argument permutations, nested aliases, inference, and identity |
+| [expr1.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/expr1.go) | 38 | Binary arithmetic and bitwise operand representability, defined numeric identity, generic bounds, constant zero diagnostics, and runtime divisors and shift counts |
 
-The matrices contain 1,253 pairs, with 694 accepted and 559 rejected.
+The matrices contain 1,291 pairs, with 709 accepted and 582 rejected.
 Each pair checks one type-checking decision. The runtime comparisons below
 count input combinations separately.
+
+### Go arithmetic requirements
+
+The [arithmetic matrix](../internal/compiler/upstream_go_arithmetic_test.go)
+checks constant operands on both sides, named numeric types, and
+representability across constraint alternatives.
+The [runtime comparison](../internal/compiler/upstream_go_arithmetic_runtime_test.go)
+checks all 256 inputs for signed and unsigned 8-bit arithmetic, generic
+instances at two widths, floating-point division by zero, and evaluation before
+integer division and shift panics. The
+[target-size tests](../internal/sema/target_numeric_test.go) compare machine-width
+arithmetic and bitwise updates with Go on 32-bit and 64-bit targets.
 
 ### Go alias requirements
 
