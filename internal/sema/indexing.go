@@ -131,7 +131,7 @@ func (c *Checker) checkedIndexResult(expr *ast.IndexExpr, element Type, checked,
 		c.report(expr.Span, "checked index binding requires a map operand")
 		return Type{Kind: Invalid, Name: "<invalid>"}
 	}
-	return Type{Kind: MultiValue, Name: "checked map lookup", Results: []Type{element, builtins["boolean"]}}
+	return checkedPresenceResult("checked map lookup", element)
 }
 
 // Common Go storage can erase source nullability. Only index a constrained

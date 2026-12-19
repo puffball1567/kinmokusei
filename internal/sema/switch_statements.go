@@ -46,6 +46,7 @@ func (c *Checker) checkSelectReceive(clause *ast.SelectCase, value Type) {
 	clause.Upcasts = nil
 	clause.NonNullResults = nil
 	clause.FieldPointerPaths = nil
+	clause.ContextualStatus = false
 	clause.NonNullCondition = ast.NonNullAlways
 	count := selectReceiveTargetCount(clause)
 	if count == 0 {
@@ -107,6 +108,9 @@ func (c *Checker) checkSelectReceive(clause *ast.SelectCase, value Type) {
 		}
 		if i < len(results) {
 			c.requireAssignable(targetType, results[i], target.GetSpan())
+			if count == 2 && i == 1 {
+				clause.ContextualStatus = c.needsCheckedStatusContext(targetType, results[i])
+			}
 			var slot ast.Expression = &ast.IdentifierExpr{Name: "__kinmokuseiSelectValue", Span: target.GetSpan()}
 			c.applyClassUpcast(&slot, targetType, results[i])
 			clause.Upcasts[i], _ = slot.(*ast.ClassUpcastExpr)

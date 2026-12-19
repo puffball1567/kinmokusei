@@ -75,6 +75,7 @@ func (c *Checker) checkMultiAssignment(stmt *ast.MultiAssignmentStmt) {
 	results := c.multipleResults(value, len(stmt.Targets), stmt.Value.GetSpan())
 	stmt.Upcasts = make([]*ast.ClassUpcastExpr, len(stmt.Targets))
 	stmt.NonNullResults = make([]*ast.TypeRef, len(stmt.Targets))
+	stmt.ContextualStatus = false
 	stmt.NonNullCondition = ast.NonNullAlways
 	if value.Kind == Result {
 		stmt.NonNullCondition = ast.NonNullIfNoError
@@ -89,6 +90,9 @@ func (c *Checker) checkMultiAssignment(stmt *ast.MultiAssignmentStmt) {
 		declared := targets[i]
 		actual := results[i]
 		c.requireAssignable(declared, actual, binding.Span)
+		if stmt.NonNullCondition == ast.NonNullIfPresent && i == len(results)-1 {
+			stmt.ContextualStatus = c.needsCheckedStatusContext(declared, actual)
+		}
 		var slot ast.Expression = &ast.IdentifierExpr{Name: "_", Span: binding.Span}
 		c.applyClassUpcast(&slot, declared, actual)
 		stmt.Upcasts[i], _ = slot.(*ast.ClassUpcastExpr)

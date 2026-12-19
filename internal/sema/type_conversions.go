@@ -86,6 +86,9 @@ func (c *Checker) checkTypeAssertion(expr *ast.GoTypeAssertionExpr, value Type, 
 	if !expr.Checked {
 		return asserted
 	}
+	if expr.CheckedResultHandled {
+		return checkedPresenceResult("checked type assertion", asserted)
+	}
 	return Type{Kind: MultiValue, Name: "checked type assertion", Results: []Type{asserted, builtins["boolean"]}}
 }
 
