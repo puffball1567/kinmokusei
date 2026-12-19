@@ -29,6 +29,11 @@ func generateMultiAssignment(stmt *ast.MultiAssignmentStmt) (goast.Stmt, error) 
 		}
 	}
 	needsPreparation := hasProperty || hasReferenceBoundaries(stmt.NonNullResults)
+	if _, helperCall := producer.(*goast.CallExpr); helperCall && stmt.ContextualStatus {
+		// A lowered assertion helper returns a typed bool, whereas a native
+		// comma-ok expression can use Go's assignment context directly.
+		needsPreparation = true
+	}
 	for _, upcast := range stmt.Upcasts {
 		needsPreparation = needsPreparation || upcast != nil
 	}
@@ -124,10 +129,16 @@ func generateMultiAssignment(stmt *ast.MultiAssignmentStmt) (goast.Stmt, error) 
 		if hasProperty {
 			saved := fresh(fmt.Sprintf("__assignmentChecked%d", i))
 			body.List = append(body.List, &goast.AssignStmt{Lhs: []goast.Expr{saved}, Tok: token.DEFINE, Rhs: []goast.Expr{value}})
+			value = saved
+		}
+		if stmt.ContextualStatus && i == len(values)-1 {
+			value = contextualStatusValue(value)
+		}
+		if hasProperty {
 			if properties[i] != "" {
-				writes = append(writes, &goast.ExprStmt{X: propertyCall(targets[i], properties[i], saved)})
+				writes = append(writes, &goast.ExprStmt{X: propertyCall(targets[i], properties[i], value)})
 			} else {
-				writes = append(writes, &goast.AssignStmt{Lhs: []goast.Expr{targets[i]}, Tok: token.ASSIGN, Rhs: []goast.Expr{saved}})
+				writes = append(writes, &goast.AssignStmt{Lhs: []goast.Expr{targets[i]}, Tok: token.ASSIGN, Rhs: []goast.Expr{value}})
 			}
 		} else {
 			lhs = append(lhs, targets[i])

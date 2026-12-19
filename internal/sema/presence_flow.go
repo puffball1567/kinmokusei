@@ -3,6 +3,7 @@ package sema
 import (
 	"fmt"
 	"go/constant"
+	gotypes "go/types"
 
 	"github.com/puffball1567/kinmokusei/internal/ast"
 	"github.com/puffball1567/kinmokusei/internal/source"
@@ -18,6 +19,16 @@ type presenceFlow struct {
 	errorGuard        bool
 	nonNullOnSuccess  bool
 	guard, payload    source.Span
+}
+
+// A Go comma-ok expression leaves the status untyped until assignment.
+func checkedPresenceResult(name string, payload Type) Type {
+	flag := preserveUntypedScalar(builtins["boolean"], gotypes.Typ[gotypes.UntypedBool])
+	return Type{Kind: MultiValue, Name: name, Results: []Type{payload, flag}}
+}
+
+func (c *Checker) needsCheckedStatusContext(target, result Type) bool {
+	return result.GoType == gotypes.Typ[gotypes.UntypedBool] && !c.isAssignable(target, builtins["boolean"])
 }
 
 func checkedPresenceProducer(expression ast.Expression) bool {

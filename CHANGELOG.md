@@ -11,6 +11,9 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Allow checked map lookups, channel receives and Go interface assertions to
+  assign their success flag to an existing defined boolean type.
+
 - Match Go's write and panic timing for two-result select receives into nested
   struct fields and fixed array fields. Keep receive temporaries clear of Go
   import aliases in targets and case bodies.

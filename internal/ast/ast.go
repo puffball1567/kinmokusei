@@ -650,6 +650,7 @@ func (s *IncDecStmt) GetSpan() source.Span { return s.Span }
 type MultiAssignmentStmt struct {
 	NonNullCondition NonNullCondition
 	NonNullResults   []*TypeRef // Target reference checks before publishing results.
+	ContextualStatus bool       // Reapply the final comma-ok result's boolean context after capture.
 	Targets          []Expression
 	Upcasts          []*ClassUpcastExpr // Per-result source class coercions, when required.
 	Value            Expression
@@ -746,6 +747,7 @@ const (
 type SelectCase struct {
 	NonNullResults   []*TypeRef
 	NonNullCondition NonNullCondition
+	ContextualStatus bool               // Reapply the receive status's boolean context after capture.
 	Upcasts          []*ClassUpcastExpr // Receive-assignment conversions after selection.
 	Kind             SelectCaseKind
 	Constant         bool

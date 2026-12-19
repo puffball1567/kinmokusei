@@ -65,7 +65,7 @@ func (c *Checker) checkChannelReceive(expr *ast.UnaryExpr, checked bool) Type {
 func (c *Checker) checkChannelReceiveAccess(expr *ast.UnaryExpr, checked, discard bool) Type {
 	result := func(element Type) Type {
 		if checked {
-			return Type{Kind: MultiValue, Name: "checked channel receive", Results: []Type{element, builtins["boolean"]}}
+			return checkedPresenceResult("checked channel receive", element)
 		}
 		if discard {
 			return element

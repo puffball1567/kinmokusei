@@ -27,6 +27,13 @@ func referenceSuccess(condition ast.NonNullCondition, flag goast.Expr) goast.Exp
 	}
 }
 
+// A temporary defaults a comma-ok flag to bool. A Go comparison makes it an
+// untyped boolean again at the write or setter call, including for private
+// destination types that cannot be named by the generated package.
+func contextualStatusValue(flag goast.Expr) goast.Expr {
+	return &goast.BinaryExpr{X: flag, Op: token.EQL, Y: goast.NewIdent("true")}
+}
+
 // Checked declarations have a payload and a presence/error result. Their
 // inferred native payload type supplies the helper's public result contract.
 // Keeping validation in the initializer also supports Go for initializers.

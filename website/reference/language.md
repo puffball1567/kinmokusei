@@ -150,6 +150,16 @@ in place. For a checked map lookup, channel receive or `Result` with no safe
 zero payload, bind the payload and its status to locals and check the status
 before storing the payload.
 
+The success flag of a checked map lookup, channel receive, or assertion against
+a Go interface adapts to an existing defined boolean destination. A fresh
+binding infers `boolean`.
+
+```ts
+type Found = distinct boolean
+let found: Found = false;
+[_, found] = scores[name]
+```
+
 Multiple results are not tuple values and cannot be stored as one value. Source
 functions, methods, arrows, interfaces, and function types may declare a result
 list such as `(int, boolean)`. Use `return value, present;` or forward a matching
