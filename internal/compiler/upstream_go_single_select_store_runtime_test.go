@@ -72,10 +72,10 @@ export function ReplaceRow(input:GoReceiveChannel<int>, log:*int):[2]int {
 }
 
 export function Aliases(input:GoReceiveChannel<int>):int {
-  const values=[0];
+  const values=[[0]];
   select {
-    case values[len(__kinmokuseiSelectValue0.Itoa(7))-1] = <-input {
-      return len(__kinmokuseiSelectBase0_0.Repeat("x",values[0]))+len(__kinmokuseiSelectValue0.Itoa(values[0]));
+    case values[0][len(__kinmokuseiSelectValue0.Itoa(7))-1] = <-input {
+      return len(__kinmokuseiSelectBase0_0.Repeat("x",values[0][0]))+len(__kinmokuseiSelectValue0.Itoa(values[0][0]));
     }
     default { return -1; }
   }
@@ -143,10 +143,10 @@ func ReplaceRow(input <-chan int, log *int) [2]int {
   return [2]int{first[0],second[0]}
 }
 func Aliases(input <-chan int) int {
-  values:=[]int{0}
+  values:=[][]int{{0}}
   select {
-  case values[len(strconv.Itoa(7))-1] = <-input:
-    return len(strings.Repeat("x",values[0]))+len(strconv.Itoa(values[0]))
+  case values[0][len(strconv.Itoa(7))-1] = <-input:
+    return len(strings.Repeat("x",values[0][0]))+len(strconv.Itoa(values[0][0]))
   default:return -1
   }
 }

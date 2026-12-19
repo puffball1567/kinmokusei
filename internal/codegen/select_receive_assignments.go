@@ -21,7 +21,7 @@ func generateSelectReceiveAssignment(clause *ast.SelectCase, receive goast.Expr,
 			preflight = true
 		}
 		if _, ok := target.(*ast.IdentifierExpr); !ok &&
-			(len(clause.Targets) != 1 || evaluationMayHaveEffects(target) || assignmentIndexArrayRow(target) != nil) {
+			(len(clause.Targets) != 1 || selectStoreNeedsOperandCapture(target)) {
 			plainTargets = false
 		}
 		if i < len(clause.Upcasts) && clause.Upcasts[i] != nil {
@@ -120,6 +120,17 @@ func generateSelectReceiveAssignment(clause *ast.SelectCase, receive goast.Expr,
 		renameSelectStoreTemporaries(temporaries, comm, &goast.BlockStmt{List: prefix}, body)
 	}
 	return comm, prefix, nil
+}
+
+func selectStoreNeedsOperandCapture(target ast.Expression) bool {
+	switch target := target.(type) {
+	case *ast.IndexExpr:
+		return isStorePath(target.Object) || assignmentIndexArrayRow(target) != nil
+	case *ast.MemberExpr:
+		return isStorePath(target.Object)
+	default:
+		return false
+	}
 }
 
 // Source Go aliases can use the compiler prefix. Rename these generated
