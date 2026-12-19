@@ -215,29 +215,7 @@ func generateStatement(stmt kinmokuseiAST.Statement) (goast.Stmt, error) {
 		}
 		return &goast.IncDecStmt{X: target, Tok: operator}, nil
 	case *kinmokuseiAST.MultiAssignmentStmt:
-		value, err := generateExpression(stmt.Value)
-		if err != nil {
-			return nil, err
-		}
-		targets := make([]goast.Expr, len(stmt.Bindings))
-		for i, binding := range stmt.Bindings {
-			targets[i] = goast.NewIdent(goName(binding.Name))
-			if binding.GoMember != nil {
-				targets[i], err = generateExpression(binding.GoMember)
-				if err != nil {
-					return nil, err
-				}
-			}
-		}
-		for _, upcast := range stmt.Upcasts {
-			if upcast != nil {
-				return generateCoercedMultiAssignment(stmt, targets, value)
-			}
-		}
-		if hasReferenceBoundaries(stmt.NonNullResults) {
-			return generateCoercedMultiAssignment(stmt, targets, value)
-		}
-		return &goast.AssignStmt{Lhs: targets, Tok: token.ASSIGN, Rhs: []goast.Expr{value}}, nil
+		return generateMultiAssignment(stmt)
 	case *kinmokuseiAST.WhileStmt:
 		condition, err := generateExpression(stmt.Condition)
 		if err != nil {

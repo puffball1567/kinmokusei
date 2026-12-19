@@ -11,6 +11,10 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Allow multiple assignment to fields, indexed elements, pointer targets and
+  properties. Evaluate target operands and results once, then write the
+  results in target order.
+
 - Preserve Go's evaluation and store order for a single select receive
   assignment into a nested index or struct field. Evaluate target operands
   only on selection and keep generated bindings clear of Go import names.

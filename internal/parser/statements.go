@@ -342,18 +342,15 @@ func (p *Parser) parseSimpleStatement(requireSemicolon bool) ast.Statement {
 				p.synchronizeStatement()
 				return nil
 			}
-			bindings := make([]ast.Binding, len(array.Elements))
-			for i, element := range array.Elements {
-				identifier, valid := element.(*ast.IdentifierExpr)
-				if !valid {
-					p.report(p.previous(), "multiple assignment targets must be names")
+			for _, element := range array.Elements {
+				if !isAssignmentTarget(element) {
+					p.report(operator, "invalid multiple assignment target")
 					p.synchronizeStatement()
 					return nil
 				}
-				bindings[i] = ast.Binding{Name: identifier.Name, Span: identifier.Span}
 			}
-			if len(bindings) == 0 {
-				p.report(p.previous(), "multiple assignment requires at least one target")
+			if len(array.Elements) == 0 {
+				p.report(operator, "multiple assignment requires at least one target")
 			}
 			right := p.parseExpression()
 			if right == nil {
@@ -368,7 +365,7 @@ func (p *Parser) parseSimpleStatement(requireSemicolon bool) ast.Statement {
 					end = tok.Span
 				}
 			}
-			return &ast.MultiAssignmentStmt{Bindings: bindings, Value: right, Span: value.GetSpan().Merge(end)}
+			return &ast.MultiAssignmentStmt{Targets: array.Elements, Value: right, Span: value.GetSpan().Merge(end)}
 		}
 		if !isAssignmentTarget(value) {
 			p.report(operator, "invalid assignment target")

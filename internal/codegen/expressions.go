@@ -30,7 +30,14 @@ func generateMapLiteral(target kinmokuseiAST.TypeRef, fields []kinmokuseiAST.Obj
 }
 
 func generateExpression(expr kinmokuseiAST.Expression) (goast.Expr, error) {
-	value, err := generateUncheckedExpression(expr)
+	return generateExpressionWithStorePath(expr, false)
+}
+
+// A native Go assignment evaluates a storage path in two phases. In that
+// path, a value snapshot can move an index read or a nil check ahead of a
+// later target operand or the producer.
+func generateExpressionWithStorePath(expr kinmokuseiAST.Expression, storePath bool) (goast.Expr, error) {
+	value, err := generateUncheckedExpression(expr, storePath)
 	if err != nil {
 		return nil, err
 	}
@@ -40,7 +47,7 @@ func generateExpression(expr kinmokuseiAST.Expression) (goast.Expr, error) {
 	return value, nil
 }
 
-func generateUncheckedExpression(expr kinmokuseiAST.Expression) (goast.Expr, error) {
+func generateUncheckedExpression(expr kinmokuseiAST.Expression, storePath bool) (goast.Expr, error) {
 	switch expr := expr.(type) {
 	case *kinmokuseiAST.RegexExpr:
 		return goast.NewIdent(regexLiteralName(expr.Index)), nil
@@ -76,7 +83,7 @@ func generateUncheckedExpression(expr kinmokuseiAST.Expression) (goast.Expr, err
 		if expr.Operator == kinmokuseiAST.NonNullOperator {
 			return generateNonNullAssertion(expr)
 		}
-		value, err := generateExpression(expr.Operand)
+		value, err := generateExpressionWithStorePath(expr.Operand, storePath && expr.Operator == "*")
 		if err != nil {
 			return nil, err
 		}
@@ -543,7 +550,7 @@ func generateUncheckedExpression(expr kinmokuseiAST.Expression) (goast.Expr, err
 			}
 			return goast.NewIdent(goName(expr.ResolvedName)), nil
 		}
-		object, err := generateExpression(expr.Object)
+		object, err := generateExpressionWithStorePath(expr.Object, storePath)
 		if err != nil {
 			return nil, err
 		}
@@ -566,7 +573,7 @@ func generateUncheckedExpression(expr kinmokuseiAST.Expression) (goast.Expr, err
 		if expr.Instantiated {
 			return generateInstantiatedValue(expr, nil)
 		}
-		object, err := generateExpression(expr.Object)
+		object, err := generateExpressionWithStorePath(expr.Object, storePath)
 		if err != nil {
 			return nil, err
 		}
@@ -574,7 +581,7 @@ func generateUncheckedExpression(expr kinmokuseiAST.Expression) (goast.Expr, err
 		if err != nil {
 			return nil, err
 		}
-		if evaluationMayHaveEffects(expr.Index) {
+		if !storePath && evaluationMayHaveEffects(expr.Index) {
 			if expr.FixedArrayStorage {
 				object = &goast.StarExpr{X: evaluatedValue(&goast.UnaryExpr{Op: token.AND, X: object})}
 			} else {

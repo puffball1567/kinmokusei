@@ -843,6 +843,9 @@ func visitProgramExpressions(program *ast.Program, visit func(ast.Expression)) {
 		case *ast.IncDecStmt:
 			expression(value.Target)
 		case *ast.MultiAssignmentStmt:
+			for _, target := range value.Targets {
+				expression(target)
+			}
 			expression(value.Value)
 		case *ast.WhileStmt:
 			expression(value.Condition)

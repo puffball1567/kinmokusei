@@ -519,14 +519,12 @@ func (*VariableDecl) statement()             {}
 func (d *VariableDecl) GetSpan() source.Span { return d.Span }
 
 type Binding struct {
-	Name                string
-	GoMember            *MemberExpr
-	Used                bool
-	Assigned            bool
-	NonNull             bool // Validate an inferred native reference on publication.
-	ResolvedDeclaration source.Span
-	ResolvedType        TypeRef
-	Span                source.Span
+	Name         string
+	Used         bool
+	Assigned     bool
+	NonNull      bool // Validate an inferred native reference on publication.
+	ResolvedType TypeRef
+	Span         source.Span
 }
 
 type MultiVariableDecl struct {
@@ -652,7 +650,7 @@ func (s *IncDecStmt) GetSpan() source.Span { return s.Span }
 type MultiAssignmentStmt struct {
 	NonNullCondition NonNullCondition
 	NonNullResults   []*TypeRef // Target reference checks before publishing results.
-	Bindings         []Binding
+	Targets          []Expression
 	Upcasts          []*ClassUpcastExpr // Per-result source class coercions, when required.
 	Value            Expression
 	Span             source.Span
