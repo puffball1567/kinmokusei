@@ -61,20 +61,16 @@ func generateSelectReceiveAssignment(clause *ast.SelectCase, receive goast.Expr,
 			continue
 		}
 		used = true
-		name := bindings[i].(*goast.Ident).Name
 		value := goast.Expr(bindings[i])
 		if i < len(clause.Upcasts) && clause.Upcasts[i] != nil {
-			conversion := *clause.Upcasts[i]
-			conversion.Value = &ast.IdentifierExpr{Name: name, Span: source.GetSpan()}
-			var err error
-			value, err = generateExpression(&conversion)
-			if err != nil {
-				return nil, nil, err
-			}
+			// Keep the captured Go identifier as the operand so renaming
+			// it also updates the conversion.
+			value = generateClassUpcast(clause.Upcasts[i], value)
 		}
 		if i < len(clause.NonNullResults) && clause.NonNullResults[i] != nil {
 			boundary := clause.NonNullResults[i]
 			checked := goast.NewIdent(fmt.Sprintf("__kinmokuseiSelectChecked%d", i))
+			temporaries = append(temporaries, checked)
 			success := referenceSuccess(clause.NonNullCondition, bindings[len(bindings)-1])
 			validation := generateNonNullReferenceWhen(value, *boundary, boundary.Span, "non-null storage boundary", success)
 			validate = append(validate, &goast.AssignStmt{
@@ -89,6 +85,7 @@ func generateSelectReceiveAssignment(clause *ast.SelectCase, receive goast.Expr,
 			}
 			if receiver != nil {
 				stored := goast.NewIdent(fmt.Sprintf("__kinmokuseiSelectReceiver%d", i))
+				temporaries = append(temporaries, stored)
 				prepare = append(prepare, &goast.AssignStmt{Lhs: []goast.Expr{stored}, Tok: token.DEFINE, Rhs: []goast.Expr{receiver}})
 				receiver = stored
 			}
@@ -116,9 +113,7 @@ func generateSelectReceiveAssignment(clause *ast.SelectCase, receive goast.Expr,
 	}
 	comm := &goast.AssignStmt{Lhs: bindings, Tok: token.DEFINE, Rhs: []goast.Expr{receive}}
 	prefix := append(append(prepare, validate...), writes...)
-	if plainStore {
-		renameSelectStoreTemporaries(temporaries, comm, &goast.BlockStmt{List: prefix}, body)
-	}
+	renameSelectStoreTemporaries(temporaries, comm, &goast.BlockStmt{List: prefix}, body)
 	return comm, prefix, nil
 }
 

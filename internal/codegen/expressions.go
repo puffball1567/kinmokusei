@@ -659,11 +659,15 @@ func generateUncheckedExpression(expr kinmokuseiAST.Expression, storePath bool) 
 		if err != nil {
 			return nil, err
 		}
-		if expr.NullableInterface {
-			return generateNullableInterfaceUpcast(expr, value), nil
-		}
-		return &goast.CallExpr{Fun: indexedGoType(goast.NewIdent(upcastName(expr.SourceClass, expr.TargetClass)), expr.SourceType.GenericArguments), Args: []goast.Expr{value}}, nil
+		return generateClassUpcast(expr, value), nil
 	default:
 		return nil, fmt.Errorf("unsupported expression %T", expr)
 	}
+}
+
+func generateClassUpcast(expr *kinmokuseiAST.ClassUpcastExpr, value goast.Expr) goast.Expr {
+	if expr.NullableInterface {
+		return generateNullableInterfaceUpcast(expr, value)
+	}
+	return &goast.CallExpr{Fun: indexedGoType(goast.NewIdent(upcastName(expr.SourceClass, expr.TargetClass)), expr.SourceType.GenericArguments), Args: []goast.Expr{value}}
 }

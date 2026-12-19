@@ -42,10 +42,17 @@ func captureAssignmentTarget(source ast.Expression, preflight, plainStore bool, 
 		saved := capture("Pointer", pointer.X)
 		return &goast.StarExpr{X: saved}, nil
 	}
-	if member, ok := source.(*ast.MemberExpr); ok && plainStore && member.StoreReceiver != ast.NoFieldStoreReceiver {
+	if field, ok := target.(*goast.SelectorExpr); ok && !preflight && fieldPath != nil {
+		field.X = capture("Receiver", embeddedReceiver(field.X, fieldPath))
+		return field, nil
+	}
+	if member, ok := source.(*ast.MemberExpr); ok && !preflight && member.StoreReceiver != ast.NoFieldStoreReceiver {
 		field := target.(*goast.SelectorExpr)
-		if isStorePath(member.Object) {
-			base, err := captureAssignmentTarget(member.Object, false, true, nil, capture)
+		// Fields of value records stay attached to their enclosing storage.
+		// Taking the address of the final field would check that storage
+		// before earlier writes in a parallel select receive.
+		if (plainStore || member.StoreReceiver == ast.FieldStoreReceiverAddress) && isStorePath(member.Object) {
+			base, err := captureAssignmentTarget(member.Object, false, plainStore, nil, capture)
 			if err != nil {
 				return nil, err
 			}
@@ -57,10 +64,6 @@ func captureAssignmentTarget(source ast.Expression, preflight, plainStore bool, 
 		}
 		return field, nil
 	}
-	if field, ok := target.(*goast.SelectorExpr); ok && !preflight && fieldPath != nil {
-		field.X = capture("Receiver", embeddedReceiver(field.X, fieldPath))
-		return field, nil
-	}
 	// Setters and checked source storage retain their target-address preflight.
 	// Mixed sequence types can denote array storage or a copied slice/pointer
 	// descriptor, so preserve their storage identity by taking the address.
@@ -69,8 +72,8 @@ func captureAssignmentTarget(source ast.Expression, preflight, plainStore bool, 
 }
 
 func captureAssignmentIndexBase(index *ast.IndexExpr, plainStore bool, capture func(string, goast.Expr) *goast.Ident) (goast.Expr, error) {
-	if plainStore && isStorePath(index.Object) {
-		return captureAssignmentTarget(index.Object, false, true, nil, capture)
+	if (plainStore || index.FixedArrayStorage) && isStorePath(index.Object) {
+		return captureAssignmentTarget(index.Object, false, plainStore, nil, capture)
 	}
 	if row := assignmentIndexArrayRow(index); row != nil {
 		// Keep the inner index attached to addressable array storage.
