@@ -20,7 +20,7 @@ func generateSelectReceiveAssignment(clause *ast.SelectCase, receive goast.Expr)
 		if member, ok := target.(*ast.MemberExpr); ok && member.Property {
 			preflight = true
 		}
-		if _, ok := target.(*ast.IdentifierExpr); !ok && (len(clause.Targets) != 1 || assignmentIndexRow(target, false) != nil) {
+		if _, ok := target.(*ast.IdentifierExpr); !ok && (len(clause.Targets) != 1 || assignmentIndexArrayRow(target) != nil) {
 			plainTargets = false
 		}
 		if i < len(clause.Upcasts) && clause.Upcasts[i] != nil {

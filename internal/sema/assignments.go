@@ -227,6 +227,26 @@ func (c *Checker) markAssignmentTargetRead(expr ast.Expression) {
 	}
 }
 
+// A plain store can follow fields of the original receiver after evaluating
+// the RHS. Keep addressable value receivers attached to their storage.
+func (c *Checker) prepareFieldStoreReceivers(expr ast.Expression) {
+	switch target := expr.(type) {
+	case *ast.MemberExpr:
+		target.StoreReceiver = ast.NoFieldStoreReceiver
+		receiver := c.goFieldReceivers[target]
+		if receiver == nil || target.Property || target.Static {
+			return
+		}
+		target.StoreReceiver = ast.FieldStoreReceiverValue
+		if !goTypeIsPointer(receiver) && c.isAddressableExpression(target.Object) {
+			target.StoreReceiver = ast.FieldStoreReceiverAddress
+		}
+		c.prepareFieldStoreReceivers(target.Object)
+	case *ast.IndexExpr:
+		c.prepareFieldStoreReceivers(target.Object)
+	}
+}
+
 func (c *Checker) checkLoopCondition(expr ast.Expression) {
 	condition, trueFlow, falseFlow := c.checkCondition(expr)
 	if condition.Kind != Invalid && !condition.IsBoolean() {

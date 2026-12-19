@@ -458,6 +458,7 @@ func (c *Checker) checkStatement(stmt ast.Statement) {
 			c.report(stmt.Target.GetSpan(), "Task bindings cannot be reassigned")
 		}
 		if stmt.Operator == "" || stmt.Operator == "=" {
+			c.prepareFieldStoreReceivers(stmt.Target)
 			value := c.checkStorageExpressionExpectedSlot(&stmt.Value, target)
 			c.requireAssignable(target, value, stmt.Value.GetSpan())
 			c.updateAssignmentFlow(stmt.Target, value, stmt.Value)

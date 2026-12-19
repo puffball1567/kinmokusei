@@ -167,6 +167,11 @@ by the store and the nil check for an array pointer happen after the right-hand
 side runs. For nested indexes, the store follows the captured path through
 the original outer collection.
 
+Plain struct field assignments also retain the original receiver and follow
+the field path at the store. This applies to promoted fields and fields of
+indexed struct values. A nil pointer reached while following that path
+panics after the right-hand side has run.
+
 Strings support only `+=`. Remainder and bitwise updates require integers. Map indexes are writable; string indexes, methods, constants, and non-addressable temporary fields/array indexes are not.
 
 ## Assertions and conversions

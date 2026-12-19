@@ -11,6 +11,10 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Preserve Go's store timing for plain struct field assignments through
+  pointers, promoted fields and indexed receivers. Evaluate the receiver
+  operands and RHS before following the field path to write.
+
 - Delay bounds and nil checks performed by indexed stores until after the
   right-hand side runs, including stores through nested slices and arrays.
   Capture each base and index operand once and preserve typed index contexts.

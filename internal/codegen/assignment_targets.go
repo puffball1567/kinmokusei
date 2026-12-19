@@ -7,9 +7,9 @@ import (
 	"github.com/puffball1567/kinmokusei/internal/ast"
 )
 
-func captureAssignmentTarget(source ast.Expression, preflight, deferNestedIndexes bool, fieldPath []string, capture func(string, goast.Expr) *goast.Ident) (goast.Expr, error) {
+func captureAssignmentTarget(source ast.Expression, preflight, plainStore bool, fieldPath []string, capture func(string, goast.Expr) *goast.Ident) (goast.Expr, error) {
 	if index, ok := source.(*ast.IndexExpr); ok && (index.MapIndex || !preflight && !index.MixedArrayStorage) {
-		base, err := captureAssignmentIndexBase(index, deferNestedIndexes, capture)
+		base, err := captureAssignmentIndexBase(index, plainStore, capture)
 		if err != nil {
 			return nil, err
 		}
@@ -42,6 +42,21 @@ func captureAssignmentTarget(source ast.Expression, preflight, deferNestedIndexe
 		saved := capture("Pointer", pointer.X)
 		return &goast.StarExpr{X: saved}, nil
 	}
+	if member, ok := source.(*ast.MemberExpr); ok && plainStore && member.StoreReceiver != ast.NoFieldStoreReceiver {
+		field := target.(*goast.SelectorExpr)
+		if isStorePath(member.Object) {
+			base, err := captureAssignmentTarget(member.Object, false, true, nil, capture)
+			if err != nil {
+				return nil, err
+			}
+			field.X = base
+		} else if member.StoreReceiver == ast.FieldStoreReceiverAddress {
+			field.X = capture("Receiver", &goast.UnaryExpr{Op: token.AND, X: field.X})
+		} else {
+			field.X = capture("Receiver", field.X)
+		}
+		return field, nil
+	}
 	if field, ok := target.(*goast.SelectorExpr); ok && !preflight && fieldPath != nil {
 		field.X = capture("Receiver", embeddedReceiver(field.X, fieldPath))
 		return field, nil
@@ -53,11 +68,13 @@ func captureAssignmentTarget(source ast.Expression, preflight, deferNestedIndexe
 	return &goast.StarExpr{X: pointer}, nil
 }
 
-func captureAssignmentIndexBase(index *ast.IndexExpr, deferNestedIndexes bool, capture func(string, goast.Expr) *goast.Ident) (goast.Expr, error) {
-	if row := assignmentIndexRow(index, deferNestedIndexes); row != nil {
-		// Capture the complete path's operands before a plain store. The
-		// inner index remains a selector into the captured outer container.
-		return captureAssignmentTarget(row, false, deferNestedIndexes, nil, capture)
+func captureAssignmentIndexBase(index *ast.IndexExpr, plainStore bool, capture func(string, goast.Expr) *goast.Ident) (goast.Expr, error) {
+	if plainStore && isStorePath(index.Object) {
+		return captureAssignmentTarget(index.Object, false, true, nil, capture)
+	}
+	if row := assignmentIndexArrayRow(index); row != nil {
+		// Keep the inner index attached to addressable array storage.
+		return captureAssignmentTarget(row, false, plainStore, nil, capture)
 	}
 	base, err := generateExpression(index.Object)
 	if err != nil {
@@ -73,12 +90,29 @@ func captureAssignmentIndexBase(index *ast.IndexExpr, deferNestedIndexes bool, c
 	return &goast.StarExpr{X: capture("Base", address)}, nil
 }
 
-func assignmentIndexRow(target ast.Expression, deferNestedIndexes bool) *ast.IndexExpr {
+func isStorePath(expr ast.Expression) bool {
+	// Keep source reference checks at the operand that requires them.
+	if slot := ast.ReferenceReadSlot(expr); slot != nil && *slot != nil {
+		return false
+	}
+	switch expr := expr.(type) {
+	case *ast.MemberExpr:
+		return expr.StoreReceiver != ast.NoFieldStoreReceiver
+	case *ast.IndexExpr:
+		return !expr.MixedArrayStorage
+	case *ast.UnaryExpr:
+		return expr.Operator == "*"
+	default:
+		return false
+	}
+}
+
+func assignmentIndexArrayRow(target ast.Expression) *ast.IndexExpr {
 	index, ok := target.(*ast.IndexExpr)
-	if !ok || (!index.FixedArrayStorage && !deferNestedIndexes) {
+	if !ok || !index.FixedArrayStorage {
 		return nil
 	}
-	if row, ok := index.Object.(*ast.IndexExpr); ok && row.NonNullRead == nil && (row.Addressable || deferNestedIndexes) {
+	if row, ok := index.Object.(*ast.IndexExpr); ok && row.NonNullRead == nil && row.Addressable {
 		return row
 	}
 	return nil
