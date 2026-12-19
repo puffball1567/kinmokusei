@@ -101,6 +101,9 @@ func (c *Checker) checkSelectReceive(clause *ast.SelectCase, value Type) {
 			continue
 		}
 		targetType := c.checkAssignmentTarget(target)
+		if count == 1 {
+			c.prepareFieldStoreReceivers(target)
+		}
 		if member, ok := target.(*ast.MemberExpr); ok && count == 2 {
 			clause.FieldPointerPaths[i] = selectFieldPointerPath(c.goFieldReceivers[member], member.ResolvedName)
 		}

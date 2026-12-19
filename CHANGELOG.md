@@ -11,6 +11,10 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Preserve Go's evaluation and store order for a single select receive
+  assignment into a nested index or struct field. Evaluate target operands
+  only on selection and keep generated bindings clear of Go import names.
+
 - Preserve Go's store timing for plain struct field assignments through
   pointers, promoted fields and indexed receivers. Evaluate the receiver
   operands and RHS before following the field path to write.
