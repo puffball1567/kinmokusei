@@ -1,6 +1,7 @@
 package codegen
 
 import (
+	"fmt"
 	goast "go/ast"
 	"go/token"
 
@@ -225,37 +226,41 @@ func __kinmokuseiEvalShiftCount[T interface{~int|~int8|~int16|~int32|~int64|~uin
 	return parseDeferSupport(source)
 }
 
-func generateOrderedAssignment(source *ast.AssignmentStmt, target, value goast.Expr) (goast.Stmt, error) {
-	if !evaluationMayHaveEffects(source.Value) {
+func generateOrderedAssignment(source *ast.AssignmentStmt, value goast.Expr) (goast.Stmt, error) {
+	plain := source.Operator == "" || source.Operator == "="
+	direct := !evaluationMayHaveEffects(source.Value)
+	if plain {
+		switch target := source.Target.(type) {
+		case *ast.IdentifierExpr:
+			direct = true
+		case *ast.IndexExpr:
+			// Generating an index as a read can take the base's address
+			// before evaluating its index. A store captures the operands.
+			direct = direct && !evaluationMayHaveEffects(target)
+		case *ast.MemberExpr:
+			if object, ok := target.Object.(*ast.IdentifierExpr); ok && (object.Name == "this" || target.Go && !target.GoField) {
+				direct = true
+			}
+		}
+	}
+	if direct {
+		target, err := generateExpression(source.Target)
+		if err != nil {
+			return nil, err
+		}
 		return &goast.AssignStmt{Lhs: []goast.Expr{target}, Tok: goAssignmentToken(source.Operator), Rhs: []goast.Expr{value}}, nil
 	}
-	if _, simple := source.Target.(*ast.IdentifierExpr); simple && (source.Operator == "" || source.Operator == "=") {
-		return &goast.AssignStmt{Lhs: []goast.Expr{target}, Tok: token.ASSIGN, Rhs: []goast.Expr{value}}, nil
-	}
-	if member, ok := source.Target.(*ast.MemberExpr); ok && (source.Operator == "" || source.Operator == "=") {
-		if object, ok := member.Object.(*ast.IdentifierExpr); ok && (object.Name == "this" || member.Go && !member.GoField) {
-			return &goast.AssignStmt{Lhs: []goast.Expr{target}, Tok: token.ASSIGN, Rhs: []goast.Expr{value}}, nil
-		}
-	}
 	body := &goast.BlockStmt{}
-	if indexed, ok := source.Target.(*ast.IndexExpr); ok && indexed.MapIndex {
-		index := target.(*goast.IndexExpr)
-		m, key := goast.NewIdent("__kinmokuseiAssignmentMap"), goast.NewIdent("__kinmokuseiAssignmentKey")
-		body.List = append(body.List, &goast.AssignStmt{Lhs: []goast.Expr{m}, Tok: token.DEFINE, Rhs: []goast.Expr{evaluatedValue(index.X)}},
-			&goast.AssignStmt{Lhs: []goast.Expr{key}, Tok: token.DEFINE, Rhs: []goast.Expr{&goast.CallExpr{Fun: goast.NewIdent("__kinmokuseiEvalMapKey"), Args: []goast.Expr{m, index.Index}}}})
-		target = &goast.IndexExpr{X: m, Index: key}
-	} else {
-		pointer := goast.NewIdent("__kinmokuseiAssignmentTarget")
-		var address goast.Expr = &goast.UnaryExpr{Op: token.AND, X: target}
-		if dereference, ok := target.(*goast.StarExpr); ok {
-			// Capture the pointer operand. Taking &*p here would trigger a
-			// nil dereference before a plain assignment evaluates its RHS.
-			address = dereference.X
-		}
-		body.List = append(body.List, &goast.AssignStmt{Lhs: []goast.Expr{pointer}, Tok: token.DEFINE, Rhs: []goast.Expr{address}})
-		target = &goast.StarExpr{X: pointer}
+	capture := func(kind string, expression goast.Expr) *goast.Ident {
+		name := goast.NewIdent(fmt.Sprintf("__kinmokuseiAssignment%s%d", kind, len(body.List)))
+		body.List = append(body.List, &goast.AssignStmt{Lhs: []goast.Expr{name}, Tok: token.DEFINE, Rhs: []goast.Expr{expression}})
+		return name
 	}
-	if source.Operator != "" && source.Operator != "=" {
+	target, err := captureAssignmentTarget(source.Target, false, plain, nil, capture)
+	if err != nil {
+		return nil, err
+	}
+	if !plain {
 		old := goast.NewIdent("__kinmokuseiAssignmentValue")
 		body.List = append(body.List, &goast.AssignStmt{Lhs: []goast.Expr{old}, Tok: token.DEFINE, Rhs: []goast.Expr{target}})
 		value = &goast.BinaryExpr{X: old, Op: goToken(source.Operator[:len(source.Operator)-1]), Y: value}

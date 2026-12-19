@@ -11,6 +11,10 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Delay bounds and nil checks performed by indexed stores until after the
+  right-hand side runs, including stores through nested slices and arrays.
+  Capture each base and index operand once and preserve typed index contexts.
+
 - Support dereferencing and updating a type parameter whose constraint
   alternatives are pointers to the same type. Preserve the source pointee
   contract and evaluate a plain assignment's right side before a nil-pointer

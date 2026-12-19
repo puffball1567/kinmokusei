@@ -196,15 +196,11 @@ func generateStatement(stmt kinmokuseiAST.Statement) (goast.Stmt, error) {
 		if stmt.DiscardArity > 0 {
 			return generateDiscard(stmt.Value, stmt.DiscardArity, kinmokuseiAST.TypeRef{})
 		}
-		target, err := generateExpression(stmt.Target)
-		if err != nil {
-			return nil, err
-		}
 		value, err := generateExpression(stmt.Value)
 		if err != nil {
 			return nil, err
 		}
-		return generateOrderedAssignment(stmt, target, value)
+		return generateOrderedAssignment(stmt, value)
 	case *kinmokuseiAST.IncDecStmt:
 		if member, ok := stmt.Target.(*kinmokuseiAST.MemberExpr); ok && member.Property {
 			return generatePropertyAssignment(member, stmt.Operator, nil)

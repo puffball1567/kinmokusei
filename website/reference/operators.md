@@ -161,6 +161,12 @@ and perform ordered read/modify/write calls, not atomic mutation. Generated
 compound assignment evaluates a selector/index/pointer target once.
 `++` and `--` never produce a value.
 
+In plain indexed assignment to slices, arrays, and array pointers, the base
+and index expressions run before the right-hand side. Bounds checks performed
+by the store and the nil check for an array pointer happen after the right-hand
+side runs. For nested indexes, the store follows the captured path through
+the original outer collection.
+
 Strings support only `+=`. Remainder and bitwise updates require integers. Map indexes are writable; string indexes, methods, constants, and non-addressable temporary fields/array indexes are not.
 
 ## Assertions and conversions
