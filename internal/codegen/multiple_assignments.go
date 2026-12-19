@@ -132,7 +132,7 @@ func generateMultiAssignment(stmt *ast.MultiAssignmentStmt) (goast.Stmt, error) 
 			value = saved
 		}
 		if stmt.ContextualStatus && i == len(values)-1 {
-			value = contextualStatusValue(value)
+			value = untypedBooleanValue(value)
 		}
 		if hasProperty {
 			if properties[i] != "" {

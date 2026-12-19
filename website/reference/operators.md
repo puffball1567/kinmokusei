@@ -90,6 +90,19 @@ The two equality spellings are semantic aliases: `==` and `===` both perform typ
 
 Ordering accepts two values of the same ordered type. Numeric widths and signedness are not mixed implicitly; strings use Go's byte-wise lexicographic order.
 
+An equality or ordering comparison produces an untyped boolean. A defined
+boolean type can receive it directly in an assignment, argument, or return
+value. Negation and logical operators preserve the untyped result when all
+their operands are untyped. An inferred runtime binding defaults to `boolean`.
+
+```ts
+type Ready = distinct boolean;
+
+function complete(done: int, total: int): Ready {
+  return done >= total;
+}
+```
+
 ## Numeric identity
 
 Typed binary operands normally require identical numeric types. An untyped

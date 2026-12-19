@@ -15,6 +15,12 @@ func evaluatedValue(value goast.Expr) goast.Expr {
 	return &goast.CallExpr{Fun: goast.NewIdent(evaluationValueName), Args: []goast.Expr{value}}
 }
 
+// A snapshot defaults an untyped boolean to bool. Restore its context
+// without naming the destination type, which may be private to a Go package.
+func untypedBooleanValue(value goast.Expr) goast.Expr {
+	return &goast.BinaryExpr{X: value, Op: token.EQL, Y: goast.NewIdent("true")}
+}
+
 // A generic Go function declaration is immutable. Leave it in the receiving
 // call when its instantiation needs that call's type context.
 func usesGoCallbackContext(expression ast.Expression) bool {
@@ -41,6 +47,16 @@ func snapshotOrderedValue(source ast.Expression, value goast.Expr) goast.Expr {
 	}
 	if usesGoCallbackContext(source) {
 		return value
+	}
+	switch expression := source.(type) {
+	case *ast.BinaryExpr:
+		if expression.UntypedBoolean {
+			return untypedBooleanValue(evaluatedValue(value))
+		}
+	case *ast.UnaryExpr:
+		if expression.UntypedBoolean {
+			return untypedBooleanValue(evaluatedValue(value))
+		}
 	}
 	if hasContextualShift(source) {
 		switch source := source.(type) {

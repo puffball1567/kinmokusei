@@ -11,6 +11,10 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Preserve Go's untyped boolean result for comparisons and logical expressions
+  on untyped booleans. Defined boolean destinations and generic calls keep
+  their type context when earlier expressions are captured for evaluation order.
+
 - Allow checked map lookups, channel receives and Go interface assertions to
   assign their success flag to an existing defined boolean type.
 

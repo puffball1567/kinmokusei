@@ -239,6 +239,11 @@ func (c *Checker) numericOperand(pkg *gotypes.Package, name string, expr ast.Exp
 		// Runtime bindings remain typed variables, even if immutable.
 		gt = gotypes.Default(gt)
 		pkg.Scope().Insert(gotypes.NewVar(0, pkg, name, gt))
+		if isUntypedBoolean(actual) {
+			// Go variables are typed. Recreate an untyped, nonconstant
+			// operand with a comparison against the synthetic variable.
+			return &goast.BinaryExpr{X: goast.NewIdent(name), Op: gotoken.EQL, Y: goast.NewIdent("true")}, true
+		}
 	}
 	return goast.NewIdent(name), true
 }

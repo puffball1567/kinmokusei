@@ -290,7 +290,7 @@ Object, call-target, receiver, index, assertion source, and arguments are evalua
 | Binding | `const name[: T] = expression;`, `let name[: T] = expression;` | `;` |
 | Multiple-result binding | `const [first, second] = call();` | `;`; function-local only |
 | Assignment | `target = expression;`, `target += expression;` | `;` |
-| Multiple-result assignment | `[first, second] = call();` | `;`; name targets only |
+| Multiple-result assignment | `[values[index], record.value] = call();` | `;`; ordinary writable targets |
 | Update | `target++;`, `target--;` | `;` |
 | Expression | `call();` | `;`; the value is discarded |
 | Channel send | `channel <- value;` | `;` |

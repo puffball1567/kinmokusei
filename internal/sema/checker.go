@@ -651,7 +651,7 @@ func (c *Checker) checkExpression(expr ast.Expression) (result Type) {
 		case ast.ByteStringLiteral:
 			return preserveUntypedScalar(builtins["bstring"], gotypes.Typ[gotypes.UntypedString])
 		case ast.BooleanLiteral:
-			return preserveUntypedScalar(builtins["boolean"], gotypes.Typ[gotypes.UntypedBool])
+			return untypedBoolean()
 		case ast.NilLiteral:
 			return Type{Kind: Nil, Name: "nil"}
 		case ast.NullLiteral:

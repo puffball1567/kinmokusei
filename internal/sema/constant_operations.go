@@ -12,6 +12,14 @@ import (
 // Evaluate from the children's resolved values in their original lexical
 // context, never by looking up initializer names again at a later use site.
 func (c *Checker) checkConstantOperation(expr ast.Expression, result Type) Type {
+	// Evaluation-order snapshots must preserve the context of a runtime
+	// comparison or a logical operation on untyped booleans.
+	switch node := expr.(type) {
+	case *ast.UnaryExpr:
+		node.UntypedBoolean = isUntypedBoolean(result)
+	case *ast.BinaryExpr:
+		node.UntypedBoolean = isUntypedBoolean(result)
+	}
 	if !isScalarConstantType(result) {
 		return result
 	}

@@ -79,7 +79,7 @@ func generateSelectReceiveAssignment(clause *ast.SelectCase, receive goast.Expr,
 			value = checked
 		}
 		if clause.ContextualStatus && i == len(clause.Targets)-1 {
-			value = contextualStatusValue(value)
+			value = untypedBooleanValue(value)
 		}
 		if property, ok := source.(*ast.MemberExpr); ok && property.Property {
 			receiver, err := generatePropertyReceiver(property)

@@ -26,10 +26,10 @@ func (c *Checker) genericNumericArguments(arguments []ast.Expression, actuals []
 					actuals[i] = Type{Kind: UntypedInt, Name: "integer literal"}
 				}
 			}
-		} else if (actuals[i].Kind == UntypedInt || isUntypedGoNumeric(actuals[i])) && c.hasDeferredShift(argument) {
-			// A runtime shift is not a constant, but its untyped kind still
-			// waits for explicit or typed-argument inference. Check the actual
-			// expression against the instantiated parameter afterwards.
+		} else if isUntypedBoolean(actuals[i]) ||
+			(actuals[i].Kind == UntypedInt || isUntypedGoNumeric(actuals[i])) && c.hasDeferredShift(argument) {
+			// Runtime comparisons and contextual shifts still wait for
+			// explicit or typed-argument inference before defaulting.
 			values[i].Type, _ = goTypeOf(actuals[i])
 		}
 	}
