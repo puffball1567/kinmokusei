@@ -75,6 +75,7 @@ func generateSelectReceiveAssignment(clause *ast.SelectCase, receive goast.Expr,
 		if i < len(clause.NonNullResults) && clause.NonNullResults[i] != nil {
 			boundary := clause.NonNullResults[i]
 			checked := goast.NewIdent(fmt.Sprintf("__kinmokuseiSelectChecked%d", i))
+			temporaries = append(temporaries, checked)
 			success := referenceSuccess(clause.NonNullCondition, bindings[len(bindings)-1])
 			validation := generateNonNullReferenceWhen(value, *boundary, boundary.Span, "non-null storage boundary", success)
 			validate = append(validate, &goast.AssignStmt{
@@ -89,6 +90,7 @@ func generateSelectReceiveAssignment(clause *ast.SelectCase, receive goast.Expr,
 			}
 			if receiver != nil {
 				stored := goast.NewIdent(fmt.Sprintf("__kinmokuseiSelectReceiver%d", i))
+				temporaries = append(temporaries, stored)
 				prepare = append(prepare, &goast.AssignStmt{Lhs: []goast.Expr{stored}, Tok: token.DEFINE, Rhs: []goast.Expr{receiver}})
 				receiver = stored
 			}
@@ -116,9 +118,7 @@ func generateSelectReceiveAssignment(clause *ast.SelectCase, receive goast.Expr,
 	}
 	comm := &goast.AssignStmt{Lhs: bindings, Tok: token.DEFINE, Rhs: []goast.Expr{receive}}
 	prefix := append(append(prepare, validate...), writes...)
-	if plainStore {
-		renameSelectStoreTemporaries(temporaries, comm, &goast.BlockStmt{List: prefix}, body)
-	}
+	renameSelectStoreTemporaries(temporaries, comm, &goast.BlockStmt{List: prefix}, body)
 	return comm, prefix, nil
 }
 

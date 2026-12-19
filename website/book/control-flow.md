@@ -468,6 +468,11 @@ case is selected.
 
 Receive cases may discard, declare one value, declare checked `[value, open]`, or assign to existing targets. Case bodies have independent lexical scopes and never fall through.
 
+In a two-result assignment such as `case [values[index()], record.open] = <-input`,
+the selected case evaluates the destinations and writes the value and status
+from left to right. If a later Go storage write panics, for example on an
+out-of-bounds index, earlier writes remain visible.
+
 ## Labeled branches
 
 Labels give `break` and `continue` an explicit enclosing target:

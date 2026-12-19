@@ -11,6 +11,10 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Match Go's write and panic timing for two-result select receives into nested
+  struct fields and fixed array fields. Keep receive temporaries clear of Go
+  import aliases in targets and case bodies.
+
 - Allow multiple assignment to fields, indexed elements, pointer targets and
   properties. Evaluate target operands and results once, then write the
   results in target order.

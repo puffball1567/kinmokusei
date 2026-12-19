@@ -392,26 +392,15 @@ func (p *Parser) selectAssignmentTargets(value ast.Expression) ([]ast.Expression
 			p.report(p.peek(), "checked select receive requires two targets")
 		}
 		for _, target := range array.Elements {
-			switch target := target.(type) {
-			case *ast.IdentifierExpr, *ast.MemberExpr, *ast.IndexExpr:
-				continue
-			case *ast.UnaryExpr:
-				if target.Operator == "*" {
-					continue
-				}
+			if !isAssignmentTarget(target) {
+				p.report(p.peek(), "invalid select receive assignment target")
+				return nil, false
 			}
-			p.report(p.peek(), "invalid select receive assignment target")
-			return nil, false
 		}
 		return array.Elements, true
 	}
-	switch target := value.(type) {
-	case *ast.IdentifierExpr, *ast.MemberExpr, *ast.IndexExpr:
+	if isAssignmentTarget(value) {
 		return []ast.Expression{value}, true
-	case *ast.UnaryExpr:
-		if target.Operator == "*" {
-			return []ast.Expression{value}, true
-		}
 	}
 	p.report(p.peek(), "invalid select receive assignment target")
 	return nil, false
