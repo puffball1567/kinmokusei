@@ -981,9 +981,10 @@ func (e *LiteralExpr) GetSpan() source.Span { return e.Span }
 const NonNullOperator = "postfix!"
 
 type UnaryExpr struct {
-	NonNullRead *TypeRef // Validate a source reference when this value is read.
-	Operator    string
-	Operand     Expression
+	NonNullRead    *TypeRef // Validate a source reference when this value is read.
+	UntypedBoolean bool
+	Operator       string
+	Operand        Expression
 	// AssertionType and AssertionSpan are populated for NonNullOperator only.
 	AssertionType TypeRef
 	AssertionSpan source.Span
@@ -999,6 +1000,7 @@ func (e *UnaryExpr) GetSpan() source.Span { return e.Span }
 type BinaryExpr struct {
 	NonNullRead       *TypeRef // Validate a source reference when this value is read.
 	Parenthesized     bool     // Preserve explicit grouping for ?? / logical mixing checks.
+	UntypedBoolean    bool
 	CoalesceType      *TypeRef
 	CoalesceLeftValue Expression // Checked non-null branch conversion, using a reserved temporary.
 	CoalesceHelper    string     // A static zero-argument fallback can retain private inferred Go types.

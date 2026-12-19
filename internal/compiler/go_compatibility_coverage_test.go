@@ -344,6 +344,7 @@ var differentialGoCompatibilityScenarios = map[string][]string{
 	"upstream-go-receivers.test":          {implementedGoCompatibilityContracts[19], implementedGoCompatibilityContracts[47], implementedGoCompatibilityContracts[104]},
 	"upstream-go-equality.test":           {implementedGoCompatibilityContracts[8], implementedGoCompatibilityContracts[24], implementedGoCompatibilityContracts[46]},
 	"comparison-requirements.test":        {implementedGoCompatibilityContracts[0], implementedGoCompatibilityContracts[24], implementedGoCompatibilityContracts[67], implementedGoCompatibilityContracts[70]},
+	"comparison-results.test":             {implementedGoCompatibilityContracts[0], implementedGoCompatibilityContracts[8], implementedGoCompatibilityContracts[12], implementedGoCompatibilityContracts[59]},
 	"arithmetic-requirements.test":        {implementedGoCompatibilityContracts[0], implementedGoCompatibilityContracts[12], implementedGoCompatibilityContracts[13], implementedGoCompatibilityContracts[67], implementedGoCompatibilityContracts[70]},
 	"upstream-go-control.test":            {implementedGoCompatibilityContracts[19], implementedGoCompatibilityContracts[21], implementedGoCompatibilityContracts[29]},
 	"select-receive-fields.test":          {implementedGoCompatibilityContracts[21], implementedGoCompatibilityContracts[46], implementedGoCompatibilityContracts[104]},

@@ -2,6 +2,14 @@ package sema
 
 import gotypes "go/types"
 
+func untypedBoolean() Type {
+	return preserveUntypedScalar(builtins["boolean"], gotypes.Typ[gotypes.UntypedBool])
+}
+
+func isUntypedBoolean(value Type) bool {
+	return value.GoType == gotypes.Typ[gotypes.UntypedBool]
+}
+
 func scalarBinaryOperation(operator string, left, right Type) bool {
 	if left.IsString() && right.IsString() {
 		switch operator {

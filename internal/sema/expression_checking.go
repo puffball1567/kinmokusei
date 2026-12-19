@@ -695,7 +695,7 @@ func (c *Checker) checkBinaryOperands(expr *ast.BinaryExpr, left, right Type) Ty
 		} else {
 			c.checkComparisonIntegerConstants(expr, left, right)
 		}
-		return builtins["boolean"]
+		return untypedBoolean()
 	case "==", "===", "!=", "!==":
 		if left.Kind == Nil && right.Kind == Nil {
 			c.report(expr.Span, "cannot compare nil with nil without a concrete nilable type")
@@ -708,7 +708,7 @@ func (c *Checker) checkBinaryOperands(expr *ast.BinaryExpr, left, right Type) Ty
 		} else {
 			c.checkComparisonIntegerConstants(expr, left, right)
 		}
-		return builtins["boolean"]
+		return untypedBoolean()
 	case "&&", "||":
 		if (!left.IsBoolean() || !right.IsBoolean()) && left.Kind != Invalid && right.Kind != Invalid {
 			c.report(expr.Span, fmt.Sprintf("operator %s requires boolean operands", expr.Operator))
