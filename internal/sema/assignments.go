@@ -55,61 +55,60 @@ func (c *Checker) checkMultiVariableDeclaration(stmt *ast.MultiVariableDecl) {
 }
 
 func (c *Checker) checkMultiAssignment(stmt *ast.MultiAssignmentStmt) {
+	bindings := make([]ast.Binding, len(stmt.Targets))
+	targets := make([]Type, len(stmt.Targets))
+	for i, target := range stmt.Targets {
+		bindings[i].Span = target.GetSpan()
+		if identifier, ok := target.(*ast.IdentifierExpr); ok {
+			bindings[i].Name = identifier.Name
+			if identifier.Name == "_" {
+				continue
+			}
+		}
+		targets[i] = c.checkAssignmentTarget(target)
+		if targets[i].Kind == Task {
+			c.report(target.GetSpan(), "Task bindings cannot be reassigned")
+		}
+		c.prepareFieldStoreReceivers(target)
+	}
 	value := c.checkMultipleValueExpression(stmt.Value)
-	results := c.multipleResults(value, len(stmt.Bindings), stmt.Value.GetSpan())
-	stmt.Upcasts = make([]*ast.ClassUpcastExpr, len(stmt.Bindings))
-	stmt.NonNullResults = make([]*ast.TypeRef, len(stmt.Bindings))
+	results := c.multipleResults(value, len(stmt.Targets), stmt.Value.GetSpan())
+	stmt.Upcasts = make([]*ast.ClassUpcastExpr, len(stmt.Targets))
+	stmt.NonNullResults = make([]*ast.TypeRef, len(stmt.Targets))
 	stmt.NonNullCondition = ast.NonNullAlways
 	if value.Kind == Result {
 		stmt.NonNullCondition = ast.NonNullIfNoError
 	} else if checkedPresenceProducer(stmt.Value) {
 		stmt.NonNullCondition = ast.NonNullIfPresent
 	}
-	for i := range stmt.Bindings {
-		binding := &stmt.Bindings[i]
-		if binding.Name == "_" {
+	for i, target := range stmt.Targets {
+		binding := bindings[i]
+		if binding.Name == "_" || i >= len(results) {
 			continue
 		}
-		if imported, exists := c.lookupNamedGoImport(binding.Name, binding.Span); exists {
-			identifier := &ast.IdentifierExpr{Name: binding.Name, Span: binding.Span}
-			c.checkNamedGoIdentifier(identifier, imported)
-			target := c.checkAssignmentTarget(identifier.GoMember)
-			binding.GoMember = identifier.GoMember
-			binding.ResolvedDeclaration = imported.span
-			if i < len(results) {
-				c.requireAssignable(target, results[i], binding.Span)
-			}
-			continue
+		declared := targets[i]
+		actual := results[i]
+		c.requireAssignable(declared, actual, binding.Span)
+		var slot ast.Expression = &ast.IdentifierExpr{Name: "_", Span: binding.Span}
+		c.applyClassUpcast(&slot, declared, actual)
+		stmt.Upcasts[i], _ = slot.(*ast.ClassUpcastExpr)
+		if c.needsStorageBoundary(declared, actual, nil) {
+			ref := c.boundaryTypeRef(declared, binding.Span)
+			stmt.NonNullResults[i] = &ref
 		}
-		symbol, exists := c.lookupAssignmentSymbol(binding.Name, binding.Span)
-		if !exists {
-			c.report(binding.Span, fmt.Sprintf("undefined name %q", binding.Name))
-			continue
-		}
-		if symbol.constant {
-			c.report(binding.Span, fmt.Sprintf("cannot assign to const %q", binding.Name))
-		}
-		binding.ResolvedDeclaration = symbol.declarationSpan
-		if i < len(results) {
-			declared := symbol.declaredType
-			if declared.Kind == Invalid {
-				declared = symbol.typeInfo
-			}
-			c.requireAssignable(declared, results[i], binding.Span)
-			var slot ast.Expression = &ast.IdentifierExpr{Name: "_", Span: binding.Span}
-			c.applyClassUpcast(&slot, declared, results[i])
-			stmt.Upcasts[i], _ = slot.(*ast.ClassUpcastExpr)
-			if c.needsStorageBoundary(declared, results[i], nil) {
-				ref := c.boundaryTypeRef(declared, binding.Span)
-				stmt.NonNullResults[i] = &ref
-			}
-			c.updateIdentifierFlow(binding.Name, binding.Span, results[i], nil)
+		if identifier, ok := target.(*ast.IdentifierExpr); ok && identifier.GoMember == nil {
+			c.updateAssignmentFlow(target, actual, nil)
 			if value.Kind == Result && i == len(results)-1 {
 				c.trackResultError(binding.Name, binding.Span)
 			}
+		} else {
+			// An earlier store can change the receiver by the time a
+			// captured target is written. Don't narrow the current path.
+			c.recordMemberWrite(binding.Span)
+			c.invalidateAllMemberFacts(binding.Span, "a possibly aliased multiple assignment")
 		}
 	}
-	c.bindPresencePair(stmt.Value, value, stmt.Bindings)
+	c.bindPresencePair(stmt.Value, value, bindings)
 }
 
 func (c *Checker) checkMultipleValueExpression(expression ast.Expression) Type {

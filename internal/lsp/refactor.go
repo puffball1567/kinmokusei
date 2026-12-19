@@ -613,8 +613,8 @@ func (s *Server) symbolOccurrencesWithText(program *ast.Program, textByPath map[
 		case *ast.IncDecStmt:
 			walkExpression(statement.Target)
 		case *ast.MultiAssignmentStmt:
-			for _, binding := range statement.Bindings {
-				add(binding.Span, binding.ResolvedDeclaration)
+			for _, target := range statement.Targets {
+				walkExpression(target)
 			}
 			walkExpression(statement.Value)
 		case *ast.WhileStmt:

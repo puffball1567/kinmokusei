@@ -651,7 +651,7 @@ function parse(value: string): int {
 		t.Fatalf("mutable multiple declaration = %#v", mutable)
 	}
 	assignment := function.Body.Statements[2].(*ast.MultiAssignmentStmt)
-	if len(assignment.Bindings) != 2 || assignment.Bindings[0].Name != "number" || assignment.Bindings[1].Name != "err" {
+	if len(assignment.Targets) != 2 || assignment.Targets[0].(*ast.IdentifierExpr).Name != "number" || assignment.Targets[1].(*ast.IdentifierExpr).Name != "err" {
 		t.Fatalf("multiple assignment = %#v", assignment)
 	}
 }
@@ -665,7 +665,7 @@ func TestMultipleBindingParserFailureMatrix(t *testing.T) {
 		{"empty binding", `function value(): void { const [] = call(); }`},
 		{"missing close", `function value(): void { const [value, err = call(); }`},
 		{"missing assignment", `function value(): void { const [value, err] call(); }`},
-		{"non-name target", `function value(): void { [value, item.field] = call(); }`},
+		{"non-assignable expression", `function value(): void { [value, item.field + 1] = call(); }`},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

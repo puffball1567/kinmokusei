@@ -139,7 +139,16 @@ Destructuring is limited to compiler-known multiple results:
 const [value, err] = operation();
 let [next, open] = receive();
 [next, open] = receive();
+[values[index], record.value] = readPair();
 ```
+
+An assignment target may be a mutable name, a writable field, an index, a
+pointer dereference, or a property with a setter. Use `_` to discard a result.
+Target operands and the producer are evaluated once before the writes, which
+run from left to right. A panic during a later write can leave earlier writes
+in place. For a checked map lookup, channel receive or `Result` with no safe
+zero payload, bind the payload and its status to locals and check the status
+before storing the payload.
 
 Multiple results are not tuple values and cannot be stored as one value. Source
 functions, methods, arrows, interfaces, and function types may declare a result

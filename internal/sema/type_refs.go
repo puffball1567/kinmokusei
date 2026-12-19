@@ -316,6 +316,9 @@ func (c *Checker) markResolvedTypeRefs(program *ast.Program) {
 		case *ast.IncDecStmt:
 			visitExpression(statement.Target)
 		case *ast.MultiAssignmentStmt:
+			for _, target := range statement.Targets {
+				visitExpression(target)
+			}
 			for _, boundary := range statement.NonNullResults {
 				visitType(boundary)
 			}

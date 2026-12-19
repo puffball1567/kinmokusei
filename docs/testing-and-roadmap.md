@@ -179,7 +179,7 @@ source line and the reason for the rejection in both implementations.
 | [const1.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/const1.go) | 22 | Typed Go constants compared with integer enum members, exact numeric expressions, explicit conversions, rounding and representability |
 | [shifts.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/shifts.go) | 21 | Constant operands, signed shift counts, contextual types, width overflow, and rejection of floating runtime shifts |
 | [expr3.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/expr3.go) | 246 | Computed keys, map literal typing and duplicate keys, named class and interface collections, named collection literals, fixed-array map keys, interface arguments, slice expansion, generic Task calls with fixed and variadic parameters, multiple results and explicit type arguments, array and pointer indexing, raw string byte offsets, array addressability, slice type identity, indexed writes and static bounds |
-| [stmt0.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/stmt0.go) | 255 | Type switch scopes and case identity, bound defaults, write-only headers, switch operands, duplicate constants, labeled fallthrough, array, pointer, slice and string range bindings, map-slot assignment, stores through map pointer payloads, direct and promoted field stores, addressability, typed keys and values, checked channel receives, direction checks, channel range, select cases and single receive stores, multiple assignment, return and argument forwarding, and `go`/`defer` call rules |
+| [stmt0.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/stmt0.go) | 279 | Type switch scopes and case identity, bound defaults, write-only headers, switch operands, duplicate constants, labeled fallthrough, array, pointer, slice and string range bindings, map-slot assignment, stores through map pointer payloads, direct and promoted field stores, addressability, typed keys and values, checked channel receives, direction checks, channel range, select cases and single receive stores, multiple assignment to names, fields, indices and pointers, return and argument forwarding, and `go`/`defer` call rules |
 | [stmt1.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/stmt1.go) | 64 | Final statements, conditional returns, loops, nested breaks, switch fallthrough, type switches and select |
 | [gotos.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/gotos.go) | 18 | Forward, backward and outward jumps, block-end targets, skipped declarations and illegal block entry |
 | [labels.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/labels.go) | 18 | Blank, missing and unused labels, stacked labels, enclosing targets for break and continue |
@@ -194,9 +194,19 @@ source line and the reason for the rejection in both implementations.
 | [issues1.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/issues1.go) | 17 | Pointer-constrained reads, writes and address-taking, dependent and exact bounds, and rejection of nonpointer or differing pointee alternatives |
 | [expr0.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/expr0.go) | 5 | Invalid concrete dereferences, address-taking and pointer writes |
 
-The matrices contain 1,373 pairs, with 758 accepted and 615 rejected.
+The matrices contain 1,397 pairs, with 772 accepted and 625 rejected.
 Each pair checks one type-checking decision. The runtime comparisons below
 count input combinations separately.
+
+### Go multiple assignment requirements
+
+The [type-check matrix](../internal/compiler/upstream_go_multiple_targets_test.go)
+covers writable fields, indices and dereferences, rejected destinations,
+result arity, and typed map keys. The
+[runtime comparison](../internal/compiler/upstream_go_multiple_targets_runtime_test.go)
+checks target and producer evaluation, overwritten indices and slice
+descriptors, left-to-right writes, bounds and nil panic timing, checked
+receives and lookups, and constructor and setter behavior.
 
 ### Go select receive assignment requirements
 
