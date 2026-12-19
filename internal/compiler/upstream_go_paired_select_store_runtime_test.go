@@ -94,6 +94,26 @@ export function Checked(input:GoReceiveChannel<Callback>):int {
     default { return 0; }
   }
 }
+
+interface Reader { function read():int; }
+class Derived implements Reader {
+  constructor(public n:int) {}
+  public function read():int { return this.n; }
+}
+export function Upcast(n:int,state:int):int {
+  const input=goChannel<Derived>(1);
+  if(state===1){input <- new Derived(n);}
+  if(state===2){closeGoChannel(input);}
+  let current:Reader|null=null;
+  let open=false;
+  select {
+    case [current,open] = <-input {
+      if(open) { return current.read()+len(__kinmokuseiSelectValue0.Itoa(n)); }
+      return -1;
+    }
+    default { return 0; }
+  }
+}
 `
 	if err := os.WriteFile(entry, []byte(source), 0o644); err != nil {
 		t.Fatal(err)
@@ -177,6 +197,21 @@ func Checked(input <-chan func()int)int{
  default:return 0
  }
 }
+type reader interface{read()int}
+type derived struct{n int}
+func(d *derived)read()int{return d.n}
+func Upcast(n,state int)int{
+ input:=make(chan *derived,1)
+ if state==1{input<-&derived{n}}
+ if state==2{close(input)}
+ select {
+ case value,open:=<-input:
+   if !open{return -1}
+   var current reader=value
+   return current.read()+len(strconv.Itoa(n))
+ default:return 0
+ }
+}
 `
 	const comparison = `package paired_test
 import (
@@ -221,6 +256,7 @@ func TestNamesInTargetsAndBodies(t *testing.T){
  for state:=0;state<3;state++{
   if got,want:=g.Aliases(makeInput(state)),r.Aliases(makeInput(state));got!=want{t.Errorf("aliases state %d: %d != %d",state,got,want)}
   if got,want:=g.Setter(makeInput(state)),r.Setter(makeInput(state));got!=want{t.Errorf("setter state %d: %d != %d",state,got,want)}
+  if got,want:=g.Upcast(47,state),r.Upcast(47,state);got!=want{t.Errorf("upcast state %d: %d != %d",state,got,want)}
  }
 }
 func TestValidationFlag(t *testing.T){

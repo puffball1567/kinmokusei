@@ -61,16 +61,11 @@ func generateSelectReceiveAssignment(clause *ast.SelectCase, receive goast.Expr,
 			continue
 		}
 		used = true
-		name := bindings[i].(*goast.Ident).Name
 		value := goast.Expr(bindings[i])
 		if i < len(clause.Upcasts) && clause.Upcasts[i] != nil {
-			conversion := *clause.Upcasts[i]
-			conversion.Value = &ast.IdentifierExpr{Name: name, Span: source.GetSpan()}
-			var err error
-			value, err = generateExpression(&conversion)
-			if err != nil {
-				return nil, nil, err
-			}
+			// Keep the captured Go identifier as the operand so renaming
+			// it also updates the conversion.
+			value = generateClassUpcast(clause.Upcasts[i], value)
 		}
 		if i < len(clause.NonNullResults) && clause.NonNullResults[i] != nil {
 			boundary := clause.NonNullResults[i]

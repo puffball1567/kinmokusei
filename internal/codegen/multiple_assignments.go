@@ -55,11 +55,7 @@ func generateMultiAssignment(stmt *ast.MultiAssignmentStmt) (goast.Stmt, error) 
 	// Reserve the names used by conversion helpers and their type arguments too.
 	for _, upcast := range stmt.Upcasts {
 		if upcast != nil {
-			generated, err := generateExpression(upcast)
-			if err != nil {
-				return nil, err
-			}
-			goast.Inspect(generated, reserve)
+			goast.Inspect(generateClassUpcast(upcast, goast.NewIdent("_")), reserve)
 		}
 	}
 	for _, boundary := range stmt.NonNullResults {
@@ -107,14 +103,7 @@ func generateMultiAssignment(stmt *ast.MultiAssignmentStmt) (goast.Stmt, error) 
 		bindings[i] = binding
 		values[i] = bindings[i]
 		if i < len(stmt.Upcasts) && stmt.Upcasts[i] != nil {
-			upcast := stmt.Upcasts[i]
-			copy := *upcast
-			copy.Value = &ast.IdentifierExpr{Name: binding.Name, Span: stmt.Span}
-			var err error
-			values[i], err = generateExpression(&copy)
-			if err != nil {
-				return nil, err
-			}
+			values[i] = generateClassUpcast(stmt.Upcasts[i], binding)
 		}
 	}
 	// Conditions use the captured producer flag, including when its destination
