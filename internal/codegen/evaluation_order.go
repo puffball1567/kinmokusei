@@ -238,6 +238,7 @@ func generateOrderedAssignment(source *ast.AssignmentStmt, value goast.Expr) (go
 			// before evaluating its index. A store captures the operands.
 			direct = direct && !evaluationMayHaveEffects(target)
 		case *ast.MemberExpr:
+			direct = direct && (target.StoreReceiver == ast.NoFieldStoreReceiver || !evaluationMayHaveEffects(target.Object))
 			if object, ok := target.Object.(*ast.IdentifierExpr); ok && (object.Name == "this" || target.Go && !target.GoField) {
 				direct = true
 			}

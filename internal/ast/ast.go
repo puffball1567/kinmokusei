@@ -1256,6 +1256,14 @@ type GoCompositeLiteralExpr struct {
 func (*GoCompositeLiteralExpr) expression()            {}
 func (e *GoCompositeLiteralExpr) GetSpan() source.Span { return e.Span }
 
+type FieldStoreReceiver uint8
+
+const (
+	NoFieldStoreReceiver FieldStoreReceiver = iota
+	FieldStoreReceiverValue
+	FieldStoreReceiverAddress
+)
+
 type MemberExpr struct {
 	UnitVariant            bool
 	EmbeddedPath           []string // Go field selectors to the declaring struct.
@@ -1275,6 +1283,7 @@ type MemberExpr struct {
 	Static                 bool
 	Constant               bool
 	Addressable            bool
+	StoreReceiver          FieldStoreReceiver
 	GoField                bool
 	GoFieldViaPointer      bool
 	Go                     bool
