@@ -11,7 +11,7 @@ import (
 // Selection receives first, then evaluates every LHS before performing writes.
 // Inferred temporaries retain private Go types. Only the selected case runs
 // these statements; property setters cannot change a later target's address.
-func generateSelectReceiveAssignment(clause *ast.SelectCase, receive goast.Expr) (goast.Stmt, []goast.Stmt, error) {
+func generateSelectReceiveAssignment(clause *ast.SelectCase, receive goast.Expr, body *goast.BlockStmt) (goast.Stmt, []goast.Stmt, error) {
 	// Plain variable targets need no conversion or operand snapshots. Retain
 	// Go's native communication assignment for this common case.
 	preflight := hasReferenceBoundaries(clause.NonNullResults)
@@ -20,7 +20,8 @@ func generateSelectReceiveAssignment(clause *ast.SelectCase, receive goast.Expr)
 		if member, ok := target.(*ast.MemberExpr); ok && member.Property {
 			preflight = true
 		}
-		if _, ok := target.(*ast.IdentifierExpr); !ok && (len(clause.Targets) != 1 || assignmentIndexArrayRow(target) != nil) {
+		if _, ok := target.(*ast.IdentifierExpr); !ok &&
+			(len(clause.Targets) != 1 || selectStoreNeedsOperandCapture(target)) {
 			plainTargets = false
 		}
 		if i < len(clause.Upcasts) && clause.Upcasts[i] != nil {
@@ -38,13 +39,17 @@ func generateSelectReceiveAssignment(clause *ast.SelectCase, receive goast.Expr)
 		}
 		return &goast.AssignStmt{Lhs: targets, Tok: token.ASSIGN, Rhs: []goast.Expr{receive}}, nil, nil
 	}
+	plainStore := len(clause.Targets) == 1 && !preflight
+	var temporaries []*goast.Ident
 	bindings := make([]goast.Expr, len(clause.Targets))
 	keepFlag := hasReferenceBoundaries(clause.NonNullResults) && clause.NonNullCondition != ast.NonNullAlways
 	for i, source := range clause.Targets {
 		if identifier, ok := source.(*ast.IdentifierExpr); ok && identifier.Name == "_" && !(keepFlag && i == len(clause.Targets)-1) {
 			bindings[i] = goast.NewIdent("_")
 		} else {
-			bindings[i] = goast.NewIdent(fmt.Sprintf("__kinmokuseiSelectValue%d", i))
+			name := goast.NewIdent(fmt.Sprintf("__kinmokuseiSelectValue%d", i))
+			bindings[i] = name
+			temporaries = append(temporaries, name)
 		}
 	}
 	// Only the chosen case captures target operands. Validate any source
@@ -96,10 +101,11 @@ func generateSelectReceiveAssignment(clause *ast.SelectCase, receive goast.Expr)
 		}
 		capture := func(kind string, expression goast.Expr) *goast.Ident {
 			name := goast.NewIdent(fmt.Sprintf("__kinmokuseiSelect%s%d_%d", kind, i, len(prepare)))
+			temporaries = append(temporaries, name)
 			prepare = append(prepare, &goast.AssignStmt{Lhs: []goast.Expr{name}, Tok: token.DEFINE, Rhs: []goast.Expr{expression}})
 			return name
 		}
-		target, err := captureAssignmentTarget(source, preflight, false, fieldPath, capture)
+		target, err := captureAssignmentTarget(source, preflight, plainStore, fieldPath, capture)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -108,5 +114,45 @@ func generateSelectReceiveAssignment(clause *ast.SelectCase, receive goast.Expr)
 	if !used {
 		return &goast.ExprStmt{X: receive}, nil, nil
 	}
-	return &goast.AssignStmt{Lhs: bindings, Tok: token.DEFINE, Rhs: []goast.Expr{receive}}, append(append(prepare, validate...), writes...), nil
+	comm := &goast.AssignStmt{Lhs: bindings, Tok: token.DEFINE, Rhs: []goast.Expr{receive}}
+	prefix := append(append(prepare, validate...), writes...)
+	if plainStore {
+		renameSelectStoreTemporaries(temporaries, comm, &goast.BlockStmt{List: prefix}, body)
+	}
+	return comm, prefix, nil
+}
+
+func selectStoreNeedsOperandCapture(target ast.Expression) bool {
+	switch target := target.(type) {
+	case *ast.IndexExpr:
+		return isStorePath(target.Object) || assignmentIndexArrayRow(target) != nil
+	case *ast.MemberExpr:
+		return isStorePath(target.Object)
+	default:
+		return false
+	}
+}
+
+// Source Go aliases can use the compiler prefix. Rename these generated
+// identifiers by node identity so any original references keep their names.
+func renameSelectStoreTemporaries(temporaries []*goast.Ident, nodes ...goast.Node) {
+	generated := make(map[*goast.Ident]bool, len(temporaries))
+	for _, name := range temporaries {
+		generated[name] = true
+	}
+	used := map[string]bool{}
+	for _, node := range nodes {
+		goast.Inspect(node, func(node goast.Node) bool {
+			if name, ok := node.(*goast.Ident); ok && !generated[name] {
+				used[name.Name] = true
+			}
+			return true
+		})
+	}
+	for _, name := range temporaries {
+		for used[name.Name] {
+			name.Name += "_"
+		}
+		used[name.Name] = true
+	}
 }

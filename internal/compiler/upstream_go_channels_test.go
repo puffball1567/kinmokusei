@@ -43,5 +43,52 @@ function writeEnd(queue: GoSendChannel<Item>): void {}
 				{"duplicate select defaults are rejected", `select { default: default: } // want-error`, `select { default {} default {} } // want-error`, "multiple defaults", "default"},
 			},
 		},
+		{
+			upstream: "check/stmt0.go",
+			topic:    "single select receive store targets",
+			goSetup: `
+type Code byte
+type Cell struct{ Value Code }
+type Link struct{ *Cell }
+type Row [2]Code
+var queue <-chan Code
+var raw <-chan byte
+func offset()int{return 0}
+func row()Row{return Row{1,2}}
+func pointer()*Row{v:=row();return &v}
+func cell()Cell{return Cell{1}}
+func link()Link{v:=cell();return Link{&v}}
+`,
+			kmSetup: `
+type Code = distinct byte;
+struct Cell { public Value:Code; }
+struct Link { *Cell; }
+type Row = distinct [2]Code;
+const queue:GoReceiveChannel<Code>=nil;
+const raw:GoReceiveChannel<byte>=nil;
+function offset():int{return 0;}
+function row():Row{return [1,2];}
+function pointer():*Row{let v=row();return &v;}
+function cell():Cell{return Cell{Value:1};}
+function link():Link{let v=cell();return Link{Cell:&v};}
+`,
+			cases: []upstreamGoTypeCase{
+				{"explicit array pointer dereference", `select{case (*pointer())[offset()]=<-queue: default:}`, `select{case (*pointer())[offset()]=<-queue{} default{}}`, "", ""},
+				{"promoted pointer field", `select{case link().Value=<-queue: default:}`, `select{case link().Value=<-queue{} default{}}`, "", ""},
+				{"explicit embedded field path", `select{case link().Cell.Value=<-queue: default:}`, `select{case link().Cell.Value=<-queue{} default{}}`, "", ""},
+				{"indexed value struct field", `v:=[]Cell{cell()};select{case v[offset()].Value=<-queue: default:}`, `const v=[cell()];select{case v[offset()].Value=<-queue{} default{}}`, "", ""},
+				{"nested slice element", `v:=[][]Code{{1}};select{case v[offset()][offset()]=<-queue: default:}`, `const v:Code[][]=[[1]];select{case v[offset()][offset()]=<-queue{} default{}}`, "", ""},
+				{"runtime shift index context", `select{case pointer()[1.0<<offset()]=<-queue: default:}`, `select{case pointer()[1.0<<offset()]=<-queue{} default{}}`, "", ""},
+				{"narrow map key context", `m:=map[byte]Code{};select{case m[255]=<-queue: default:}`, `const m:Map<byte,Code>={};select{case m[255]=<-queue{} default{}}`, "", ""},
+				{"nil map can be selected as target", `var m map[int]Code;select{case m[offset()]=<-queue: default:}`, `const m:Map<int,Code>=nil;select{case m[offset()]=<-queue{} default{}}`, "", ""},
+				{"returned array is not addressable", `select{case row()[offset()]=<-queue: default:} // want-error`, `select{case row()[offset()]=<-queue{} default{}} // want-error`, "cannot assign", "not assignable"},
+				{"returned record is not addressable", `select{case cell().Value=<-queue: default:} // want-error`, `select{case cell().Value=<-queue{} default{}} // want-error`, "cannot assign", "not assignable"},
+				{"constant index out of bounds", `select{case pointer()[2]=<-queue: default:} // want-error`, `select{case pointer()[2]=<-queue{} default{}} // want-error`, "out of bounds", "out of bounds"},
+				{"typed integer mismatch in field", `select{case link().Value=<-raw: default:} // want-error`, `select{case link().Value=<-raw{} default{}} // want-error`, "cannot use", "cannot use"},
+				{"map key width overflow", `m:=map[byte]Code{};select{case m[256]=<-queue: default:} // want-error`, `const m:Map<byte,Code>={};select{case m[256]=<-queue{} default{}} // want-error`, "overflows", "overflows"},
+				{"string index is read-only", `s:="hi";select{case s[offset()]=<-raw: default:} // want-error`, `const s=b"hi";select{case s[offset()]=<-raw{} default{}} // want-error`, "cannot assign", "not assignable"},
+				{"map struct field is a copy", `m:=map[int]Cell{};select{case m[offset()].Value=<-queue: default:} // want-error`, `const m:Map<int,Cell>={};select{case m[offset()].Value=<-queue{} default{}} // want-error`, "cannot assign", "not assignable"},
+			},
+		},
 	})
 }
