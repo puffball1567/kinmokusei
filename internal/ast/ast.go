@@ -1106,7 +1106,10 @@ type CallExpr struct {
 	// DeferSignature provides call-context types for runtime shifts captured by
 	// function-scoped defer lowering. It is metadata, never a source annotation.
 	DeferSignature *TypeRef
-	Arguments      []Expression
+	// DeferInterfaceInputs records the interface conversions needed to
+	// preserve the Go instantiation during generic defer registration.
+	DeferInterfaceInputs []TypeRef
+	Arguments            []Expression
 	// IntegerSizeArguments marks untyped numeric sizes that need an integer
 	// context when lowering introduces evaluation-order temporaries.
 	IntegerSizeArguments   []bool

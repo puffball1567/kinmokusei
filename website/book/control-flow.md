@@ -527,6 +527,9 @@ A defer inside `try`, `catch`, `finally` or a loop still belongs to that
 surrounding function. Nested functions and arrows have their own defer lifetime.
 An untyped comparison argument takes its boolean type from the deferred
 call's parameter. Its value is captured when the defer is registered.
+An imported generic Go call uses its inferred parameter types when registering
+a defer. A concrete argument passed to an interface retains its dynamic type,
+including a typed nil pointer.
 The [exception-block example](../examples/control-flow-boundaries#defer-inside-exception-blocks)
 shows the difference between leaving a block and returning from a function.
 
