@@ -42,6 +42,9 @@ defined boolean type from a Go package.
 A runtime shift such as `1.0 << count` also retains the Go parameter's
 integer type, including an unexported type. A negative shift count panics
 during argument evaluation before the task starts.
+An imported generic Go call also applies the original assignment rules to
+direct and forwarded arguments. A named slice can supply an unnamed slice
+parameter, and a bidirectional channel can supply a directional parameter.
 
 The compiler rejects copying, reassigning, capturing, storing, escaping, returning, or multiply consuming a task.
 

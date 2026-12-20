@@ -41,7 +41,7 @@ func (c *Checker) prepareGenericGoTask(call *ast.CallExpr, probe goGenericCallPr
 				shape.TupleLayout = strings.Repeat("i", len(probe.actuals))
 				return
 			}
-			if c.captureGoTaskInterfaces(call, probe, instance) {
+			if c.captureGoTaskAssignments(call, probe, instance) {
 				return
 			}
 			c.report(call.Span, "cannot preserve the inferred private Go type argument in this Task; use a non-generic wrapper")
@@ -59,15 +59,15 @@ func (c *Checker) prepareGenericGoTask(call *ast.CallExpr, probe goGenericCallPr
 	call.ResolvedTypeArguments = refs
 }
 
-func (c *Checker) captureGoTaskInterfaces(call *ast.CallExpr, probe goGenericCallProbe, instance gotypes.Instance) bool {
-	targets := probe.interfaceInputs(instance)
+func (c *Checker) captureGoTaskAssignments(call *ast.CallExpr, probe goGenericCallProbe, instance gotypes.Instance) bool {
+	targets := probe.assignmentInputs(instance)
 	if targets == nil {
 		return false
 	}
 
 	shape := c.taskLaunch.Inferred
 	shape.InferCallee = true
-	c.taskLaunch.InterfaceInputs = make([]ast.TypeRef, len(targets))
+	c.taskLaunch.InputTypes = make([]ast.TypeRef, len(targets))
 	var layout strings.Builder
 	for i, target := range targets {
 		if target.Kind == Invalid {
@@ -76,7 +76,7 @@ func (c *Checker) captureGoTaskInterfaces(call *ast.CallExpr, probe goGenericCal
 		}
 		layout.WriteByte('e')
 		c.prepareGoTypeForEmission(&target, call.Span)
-		c.taskLaunch.InterfaceInputs[i] = typeRefFromType(target, call.Span)
+		c.taskLaunch.InputTypes[i] = typeRefFromType(target, call.Span)
 	}
 	if probe.captureTuple {
 		shape.TupleLayout = layout.String()

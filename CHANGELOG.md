@@ -11,6 +11,11 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Preserve Go assignment conversions when generic calls are captured by a Task
+  or `defer`. Named slices, maps, arrays and function values keep Go's
+  assignment rules, and bidirectional channels can supply directional inputs.
+  The same conversions apply to results forwarded as Task arguments.
+
 ## [0.4.19] - 2026-12-20
 
 - Preserve interface arguments when registering deferred generic Go calls,

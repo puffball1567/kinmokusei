@@ -151,8 +151,8 @@ func (c *Checker) markResolvedTypeRefs(program *ast.Program) {
 			visitType(&expression.ResultType)
 		case *ast.TaskStartExpr:
 			visitExpression(expression.Call)
-			for i := range expression.InterfaceInputs {
-				visitType(&expression.InterfaceInputs[i])
+			for i := range expression.InputTypes {
+				visitType(&expression.InputTypes[i])
 			}
 			visitType(&expression.ValueType)
 		case *ast.AwaitExpr:
@@ -171,8 +171,8 @@ func (c *Checker) markResolvedTypeRefs(program *ast.Program) {
 			for i := range expression.CaptureArgumentTypes {
 				visitType(&expression.CaptureArgumentTypes[i])
 			}
-			for i := range expression.DeferInterfaceInputs {
-				visitType(&expression.DeferInterfaceInputs[i])
+			for i := range expression.DeferInputTypes {
+				visitType(&expression.DeferInputTypes[i])
 			}
 			if expression.DeferSignature != nil {
 				visitType(expression.DeferSignature)
