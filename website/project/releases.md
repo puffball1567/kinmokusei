@@ -36,6 +36,22 @@ with independent runtime comparisons and documented deliberate language
 differences. Statement coverage and package import counts are not measures of
 complete language compatibility. OOP improvements continue during v0.4.x.
 
+## v0.4.19 highlights
+
+- Initialize maps with [literal entries and computed keys](../reference/types#map-literals).
+  Fresh collection literals can infer their types from other arguments or the
+  destination.
+- Pass [generic callbacks](../guide/functions-and-generics) whose Go
+  signatures infer private types, and forward multiple Go results to a Task.
+- Assign multiple results to fields, indexed elements and pointers with Go's
+  evaluation and write order. Deferred generic Go calls preserve argument
+  types when registering the call.
+- Keika uses the installed toolchain selected by
+  [`GOTOOLCHAIN`](../reference/compatibility#toolchains-and-platforms).
+
+On supported Linux and macOS installations, run
+`keika update --version v0.4.19`. Install the matching VSIX separately.
+
 ## v0.4.18 highlights
 
 - Use [string enums and typed data variants](../book/types-and-values#string-enums).

@@ -17,7 +17,7 @@ description: Supported Go toolchains and platforms, direct Go type connectivity,
 
 Direct package import reads versioned Go export data. Support for a newer Go minor release may require a matching Kinmokusei release.
 
-**Unreleased.** Keika honors `GOTOOLCHAIN` from the environment or
+**Since v0.4.19.** Keika honors `GOTOOLCHAIN` from the environment or
 `go env -w`. For example, `GOTOOLCHAIN=go1.26.10 keika build` uses the
 installed Go 1.26.10 even if the `go` launcher bundles an older version.
 If the requested toolchain is unavailable locally, the command fails

@@ -311,7 +311,7 @@ and conflicting contracts are rejected.
 An imported Go function can accept a callback whose parameter type is
 private to its package. Since v0.4.16, a generic Go function or a top-level
 Kinmokusei function with fixed type contracts can use the receiving call to
-infer that private type. Development builds also let the callback retain
+infer that private type. Since v0.4.19, the callback can also retain
 its caller's type arguments. For example, `check<T>` can fix the first
 argument of `check<Marker, N>` and let the Go function supply `N`.
 
@@ -328,10 +328,10 @@ and pass it to another function from the Go package. A Task can carry one
 such result through `await`, even when the Go function is generic. For
 example, `const task = go lib.Wrap(42)` can infer the type argument from
 `42` and pass the private result back to Go with `lib.Read(await task)`.
-In development builds, a call such as `lib.Apply(value, lib.Twice)` can
+Since v0.4.19, a call such as `lib.Apply(value, lib.Twice)` can
 infer the same private type for both generic Go functions. Pass the
 callback directly so the type of `value` supplies its context.
-Development builds also accept `go lib.Add(lib.HiddenPair(n))` when both
+v0.4.19 also accepts `go lib.Add(lib.HiddenPair(n))` when both
 results determine the same private integer type. The caller evaluates
 `HiddenPair` once and the worker calls `Add` with both values.
 If a parameter expects a Go interface, the caller converts that argument

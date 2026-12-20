@@ -95,7 +95,7 @@ const values = [1, 2, 3]; // int[]
 
 Empty collections, `nil`, and `null` need an expected or explicit type when no element/value establishes one. Public fields, parameters, results, and interface members remain explicit. Expected types flow into literals, generic calls, and untyped constants but never perform an implicit numeric conversion.
 
-**Unreleased.** A fresh literal can take the type of a named slice or
+**Since v0.4.19.** A fresh literal can take the type of a named slice or
 fixed array from a binding, assignment, return, call argument or enclosing
 literal. For example, after `type Packet = distinct [2]byte` you can write
 `const p: Packet = [1, 255]` or `const packets: Packet[] = [[1, 255]]`.
@@ -361,7 +361,7 @@ Slices support two-index and full three-index slicing. The result aliases the or
 
 ### Map literals
 
-**Unreleased.** Write `Map<string, int>{ok: 200}` or use a named map
+**Since v0.4.19.** Write `Map<string, int>{ok: 200}` or use a named map
 such as `Codes{ok: 200}`. A known map type in a binding, assignment,
 argument, return or nested collection also allows just `{ok: 200}`.
 Without a map context, `const x = {ok: 200}` still creates a structural
@@ -435,7 +435,7 @@ A struct can satisfy a named Kinmokusei interface by
 The effective method set must preserve the source signatures, including their
 text, nullability, and Result contracts.
 
-**Unreleased.** A type parameter bounded by a named Kinmokusei interface
+**Since v0.4.19.** A type parameter bounded by a named Kinmokusei interface
 can be assigned to that interface or to a declared ancestor. For example,
 `T extends Store<int>` can be returned as `Reader<int>` when
 `Store<V> extends Reader<V>`. The destination's generic arguments must
@@ -533,7 +533,7 @@ reads, function calls or closures, provide the context before the literal,
 for example `pick<byte>([nextByte()], fallback)`. Arguments still run once
 in source order.
 
-**Unreleased.** A generic parameter such as `Map<K, V>` or `[2]T` supplies
+**Since v0.4.19.** A generic parameter such as `Map<K, V>` or `[2]T` supplies
 the collection shape. If typed arguments leave a key or element type open,
 a fresh literal can supply it. In the example below, `scores` has type
 `Map<string, int>`. The `active` entry gives both values in `groups` the
@@ -570,7 +570,7 @@ and cannot refer to class type parameters. Generic aliases expand transparently;
 distinct native-struct definitions preserve nominal identity without inheriting
 the underlying struct's methods.
 
-**Unreleased.** Named slices, fixed arrays and maps can contain native class
+**Since v0.4.19.** Named slices, fixed arrays and maps can contain native class
 and interface references. For example, `type Users = distinct User[]`
 stores references to `User` instances. With `type List<T> = distinct T[]`,
 a function that takes `List<T>` infers `User` from a `List<User>` argument.

@@ -147,7 +147,7 @@ Storing the callback separately needs a public function-type context or
 wrapper. Mutually dependent generic callbacks without a concrete context
 are rejected.
 
-**Unreleased.** A top-level callback can now use a type parameter from
+**Since v0.4.19.** A top-level callback can now use a type parameter from
 its caller. Suppose a Go package declares `Check(f func(hidden) bool, n int) bool`.
 Inside `run<T>`, you can write `native.Check(matches<T>, n)` for a callback
 `matches<Marker, N>(value: N): boolean`. The compiler takes `Marker` from
@@ -215,7 +215,7 @@ const other = go lib.Wrap<int>(7)
 const second = lib.Read(await other) // 7
 ```
 
-**Unreleased.** Suppose `lib.HiddenPair(n)` returns two values of the
+**Since v0.4.19.** Suppose `lib.HiddenPair(n)` returns two values of the
 same private Go integer type and `lib.Add[T ~int](a, b T) T` adds them.
 You can pass both results directly as the entire argument list.
 
@@ -246,7 +246,7 @@ interface itself is non-nil. If a conversion needs to name an unexported
 interface or Go would infer a different instantiation, use a non-generic
 Go wrapper.
 
-**Unreleased.** The receiving Go function and its callback can infer
+**Since v0.4.19.** The receiving Go function and its callback can infer
 the same private type. Suppose `lib.Secret(7)` returns an unexported
 integer type, `lib.Apply` has signature `Apply[T any](x T, f func(T) T) T`,
 and `lib.Twice[T ~int]` doubles its input. The first argument fixes
