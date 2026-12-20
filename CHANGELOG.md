@@ -11,6 +11,10 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Register deferred generic Go calls with unexported parameter types when
+  the function's type arguments can be emitted. Preserve callback inference,
+  variadic arguments, and the integer type of runtime shifts.
+
 - Preserve Go assignment conversions when generic calls are captured by a Task
   or `defer`. Named slices, maps, arrays and function values keep Go's
   assignment rules, and bidirectional channels can supply directional inputs.
