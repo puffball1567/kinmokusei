@@ -3,7 +3,6 @@ package sema
 import (
 	"fmt"
 	gotypes "go/types"
-	"slices"
 	"strings"
 
 	"github.com/puffball1567/kinmokusei/internal/ast"
@@ -60,40 +59,9 @@ func (c *Checker) prepareGenericGoTask(call *ast.CallExpr, probe goGenericCallPr
 	call.ResolvedTypeArguments = refs
 }
 
-// The plain launch helper infers each parameter from both fn and its input.
-// A concrete value assignable to an interface can make those two inferences
-// conflict. Apply only the interface conversions in the original checked call,
-// then require the helper to reproduce that call's complete instantiation.
 func (c *Checker) captureGoTaskInterfaces(call *ast.CallExpr, probe goGenericCallProbe, instance gotypes.Instance) bool {
-	sig := instance.Type.(*gotypes.Signature)
-	var targets []Type
-	for i, actual := range probe.actuals {
-		formal := goGenericCallParameter(sig, i, probe.expanded)
-		if _, ok := probe.callbacks[i]; ok || underlyingGoInterface(formal) == nil {
-			continue
-		}
-		if _, param := gotypes.Unalias(formal).(*gotypes.TypeParam); param {
-			continue
-		}
-		if typ, ok := goTypeOf(actual); ok && gotypes.Identical(typ, formal) {
-			continue
-		}
-		target, err := kinmokuseiTypeFromGo(formal)
-		if err != nil || !typeNameableForEmission(target) {
-			continue
-		}
-		if targets == nil {
-			targets = make([]Type, len(probe.actuals))
-			probe.actuals = slices.Clone(probe.actuals)
-			probe.numeric = slices.Clone(probe.numeric)
-		}
-		targets[i] = target
-		probe.actuals[i] = target
-		if i < len(probe.numeric) {
-			probe.numeric[i] = gotypes.TypeAndValue{}
-		}
-	}
-	if targets == nil || !probe.matches(instance, true) {
+	targets := probe.interfaceInputs(instance)
+	if targets == nil {
 		return false
 	}
 

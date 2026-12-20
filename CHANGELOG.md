@@ -11,6 +11,9 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Preserve interface arguments when registering deferred generic Go calls,
+  including calls that infer an unexported type and calls inside `try`.
+
 - Preserve runtime shift context when a Task calls a Go function with an
   unexported integer parameter. This also covers void calls, methods,
   variadic arguments, and contextual callbacks.

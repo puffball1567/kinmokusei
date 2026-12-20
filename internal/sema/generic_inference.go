@@ -603,11 +603,14 @@ func (c *Checker) checkImportedGenericCall(expr *ast.CallExpr, callableName stri
 		signature: signature, actuals: actualTypes, explicit: typeArguments,
 		expanded: expr.Expanded, numeric: numericArguments, callbacks: callbacks,
 	}
-	if len(callbacks) != 0 {
-		// Defer registration uses a helper that infers the callee alongside
-		// its arguments. Ordinary calls need only the original expression.
-		deferred := c.callControl != nil && c.callControl.Value == expr && c.callControl.Kind == ast.DeferCall
-		if !probe.matches(instance, deferred) {
+	deferred := c.callControl != nil && c.callControl.Value == expr && c.callControl.Kind == ast.DeferCall
+	if (deferred && !multiple || len(callbacks) != 0) && !probe.matches(instance, deferred) {
+		// Unlike the original Go call, the registration helper infers each
+		// parameter from the callee and the corresponding argument.
+		if deferred && !multiple {
+			c.recordDeferInterfaceInputs(expr, probe.interfaceInputs(instance))
+		}
+		if len(callbacks) != 0 && expr.DeferInterfaceInputs == nil {
 			c.report(expr.Span, "cannot preserve private callback inference in this generic Go call; use a non-generic Go wrapper")
 			return Type{Kind: Invalid, Name: "<invalid>"}
 		}
@@ -636,6 +639,20 @@ func (c *Checker) checkImportedGenericCall(expr *ast.CallExpr, callableName stri
 	}
 	c.checkGenericNumericArguments(expr, converted, actualTypes, multiple)
 	return *converted.Result
+}
+
+func (c *Checker) recordDeferInterfaceInputs(call *ast.CallExpr, targets []Type) {
+	if targets == nil {
+		return
+	}
+	call.DeferInterfaceInputs = make([]ast.TypeRef, len(targets))
+	for i, target := range targets {
+		if target.Kind != Invalid {
+			span := call.Arguments[i].GetSpan()
+			c.prepareGoTypeForEmission(&target, span)
+			call.DeferInterfaceInputs[i] = typeRefFromType(target, span)
+		}
+	}
 }
 
 func (c *Checker) checkGenericNumericArguments(expr *ast.CallExpr, callable Type, actualTypes []Type, multiple bool) {

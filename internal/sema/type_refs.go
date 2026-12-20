@@ -171,6 +171,9 @@ func (c *Checker) markResolvedTypeRefs(program *ast.Program) {
 			for i := range expression.CaptureArgumentTypes {
 				visitType(&expression.CaptureArgumentTypes[i])
 			}
+			for i := range expression.DeferInterfaceInputs {
+				visitType(&expression.DeferInterfaceInputs[i])
+			}
 			if expression.DeferSignature != nil {
 				visitType(expression.DeferSignature)
 			}
