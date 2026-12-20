@@ -672,19 +672,34 @@ func (c *Checker) prepareGenericGoDefer(call *ast.CallExpr, probe goGenericCallP
 	// Once the callee is explicitly instantiated, bind it separately and let
 	// the resulting function supply the parameter context, even for a private
 	// Go interface or numeric type. Verify contextual callbacks still match.
-	probe.explicit = make([]gotypes.Type, instance.TypeArgs.Len())
-	for i := range probe.explicit {
-		probe.explicit[i] = instance.TypeArgs.At(i)
+	specialized := probe
+	specialized.explicit = make([]gotypes.Type, instance.TypeArgs.Len())
+	for i := range specialized.explicit {
+		specialized.explicit[i] = instance.TypeArgs.At(i)
 	}
-	if !probe.matches(instance, false) {
+	if specialized.matches(instance, false) {
+		refs, err := c.explicitGoCaptureTypeArguments(call, instance.TypeArgs)
+		if err == nil && refs != nil {
+			call.ResolvedTypeArguments = refs
+			call.DeferContextFromCallee = true
+			return true
+		}
+	}
+
+	// A package function can remain in the deferred invocation. Capturing
+	// typed inputs and preserving untyped constants, comparisons, and bare
+	// callback declarations lets Go infer the original call when it runs.
+	if !call.StaticCallee || !probe.matches(instance, false) {
 		return false
 	}
-	refs, err := c.explicitGoCaptureTypeArguments(call, instance.TypeArgs)
-	if err != nil || refs == nil {
-		return false
+	for _, argument := range call.Arguments {
+		// A runtime shift may need the parameter's type before it can be
+		// evaluated into a temporary.
+		if c.hasDeferredShift(argument) {
+			return false
+		}
 	}
-	call.ResolvedTypeArguments = refs
-	call.DeferContextFromCallee = true
+	call.DeferCaptureArguments = true
 	return true
 }
 
