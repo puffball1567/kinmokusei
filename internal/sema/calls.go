@@ -362,7 +362,10 @@ func (c *Checker) recordCallSignature(expr *ast.CallExpr, callable Type) {
 	}
 	expr.GenericCall = expr.GenericCall || callable.Generic
 	controlled := c.callControl != nil && c.callControl.Value == expr
-	partial := false
+	inferTaskCapture := c.isTaskLaunch(expr) && c.taskLaunch.Inferred == nil && !expr.GenericCall &&
+		callable.Result.Kind != Result && callable.Result.Kind != MultiValue &&
+		c.needsPrivateTaskArgumentContext(expr, callable)
+	partial := inferTaskCapture
 	if !controlled && expr.CapturesCallbackCallee() {
 		result := *callable.Result
 		if !typeNameableForEmission(result) {
@@ -375,6 +378,12 @@ func (c *Checker) recordCallSignature(expr *ast.CallExpr, callable Type) {
 	}
 	if !callable.Generic {
 		c.registerCallbackBindings(expr, partial)
+	}
+	if inferTaskCapture {
+		// Infer the callable first so the launch arguments retain its
+		// private parameter types during eager evaluation.
+		shape := taskCallShape(expr, len(callable.Parameters), callable.Variadic, callable.Result.Kind == Void)
+		c.taskLaunch.Inferred = &shape
 	}
 	if controlled && c.callControl.Kind == ast.DeferCall && !callable.Generic {
 		ref := typeRefFromType(callable, expr.Span)

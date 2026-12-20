@@ -12,6 +12,28 @@ func (c *Checker) isTaskLaunch(call *ast.CallExpr) bool {
 	return c.taskLaunch != nil && c.taskLaunch.Call == call
 }
 
+func (c *Checker) needsPrivateTaskArgumentContext(call *ast.CallExpr, callable Type) bool {
+	for i, argument := range call.Arguments {
+		// An inferred local defaults an untyped shift to int or float64.
+		if c.hasDeferredShift(argument) && !typeNameableForEmission(genericArgumentParameter(callable, call, i)) {
+			return true
+		}
+	}
+	return false
+}
+
+func taskCallShape(call *ast.CallExpr, parameters int, variadic, void bool) ast.TaskCallShape {
+	for _, argument := range call.Arguments {
+		if index, ok := argument.(*ast.IndexExpr); ok && index.CallbackBinding != nil {
+			parameters -= index.CallbackBinding.Consumed
+		}
+	}
+	if variadic {
+		parameters = max(1, parameters)
+	}
+	return ast.TaskCallShape{Parameters: parameters, Variadic: variadic, Void: void}
+}
+
 func (c *Checker) checkTaskStart(expr *ast.TaskStartExpr) Type {
 	c.usesTasks = true
 	expr.Inferred = nil
@@ -49,15 +71,7 @@ func (c *Checker) checkTaskStart(expr *ast.TaskStartExpr) Type {
 			c.report(call.Span, "cannot infer Task storage for this private result; use a wrapper with a public result type")
 			return Type{Kind: Invalid, Name: "<invalid>"}
 		}
-		shape := ast.TaskCallShape{Parameters: len(call.Signature.ParameterTypes), Variadic: call.Signature.Variadic}
-		for _, argument := range call.Arguments {
-			if index, ok := argument.(*ast.IndexExpr); ok && index.CallbackBinding != nil {
-				shape.Parameters -= index.CallbackBinding.Consumed
-			}
-		}
-		if shape.Variadic {
-			shape.Parameters = max(1, shape.Parameters)
-		}
+		shape := taskCallShape(call, len(call.Signature.ParameterTypes), call.Signature.Variadic, false)
 		expr.Inferred = &shape
 		c.inferredTasks[shape] = true
 	} else {
