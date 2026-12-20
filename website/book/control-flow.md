@@ -532,6 +532,9 @@ a defer. A concrete argument passed to an interface retains its dynamic type,
 including a typed nil pointer. A named array passed to an unnamed array
 parameter is copied at registration, while an equivalent slice argument
 continues to share its backing storage.
+If the generic function can be instantiated with accessible type arguments,
+its signature can also supply an unexported interface or integer parameter
+type. Callback inference, spread and shift expressions use that context.
 The [exception-block example](../examples/control-flow-boundaries#defer-inside-exception-blocks)
 shows the difference between leaving a block and returning from a function.
 

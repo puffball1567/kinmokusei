@@ -18,9 +18,8 @@ func captureSourceDefer(block *goast.BlockStmt, contexts map[string]*goast.FuncD
 	call := block.List[1].(*goast.DeferStmt).Call
 	block.List = nil
 	if signature, ok := marker.Args[3].(*goast.FuncType); ok && !capture && tuple == 0 {
-		// Let Go infer a generic function value together with all arguments.
-		// This preserves private inferred types and contextual runtime shifts.
-		block.List = []goast.Stmt{appendDeferredThunk(genericDeferThunk(signature, call, contexts))}
+		bindCallee := marker.Args[4].(*goast.Ident).Name == "true"
+		block.List = []goast.Stmt{appendDeferredThunk(genericDeferThunk(signature, call, bindCallee, contexts))}
 		return
 	}
 	used := map[string]bool{}
@@ -73,7 +72,7 @@ func captureSourceDefer(block *goast.BlockStmt, contexts map[string]*goast.FuncD
 			if builtin, ok := call.Fun.(*goast.Ident); ok && builtin.Name == "delete" && i == 1 && mask[i] != 'c' {
 				argument = &goast.CallExpr{Fun: goast.NewIdent("__kinmokuseiDeferMapKey"), Args: []goast.Expr{call.Args[0], argument}}
 			}
-			context := marker.Args[4+i]
+			context := marker.Args[5+i]
 			if identifier, nilContext := context.(*goast.Ident); !nilContext || identifier.Name != "nil" {
 				if signature, ok := marker.Args[3].(*goast.FuncType); ok && capture {
 					argument = contextualDeferArgument(signature, len(call.Args), i, call.Ellipsis.IsValid(), call.Fun, argument, contexts)

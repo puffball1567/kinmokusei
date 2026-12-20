@@ -26,37 +26,24 @@ func (c *Checker) prepareGenericGoTask(call *ast.CallExpr, probe goGenericCallPr
 
 	// Prefer an explicit instantiation when possible. It preserves assignment
 	// conversions (e.g. int to any) and requires no tuple packing.
-	inferred := make([]Type, instance.TypeArgs.Len())
-	for i := len(probe.explicit); i < len(inferred); i++ {
-		value, err := kinmokuseiTypeFromGo(instance.TypeArgs.At(i))
-		if err != nil {
-			c.report(call.Span, fmt.Sprintf("cannot represent inferred Go type argument %d in this Task: %v", i+1, err))
-			return
-		}
-		value = c.restoreNativeRangeType(value)
-		if !typeNameableForEmission(value) {
-			probe.captureTuple = multiple
-			if multiple && probe.matches(instance, true) {
-				shape.InferCallee = true
-				shape.TupleLayout = strings.Repeat("i", len(probe.actuals))
-				return
-			}
-			if c.captureGoTaskAssignments(call, probe, instance) {
-				return
-			}
-			c.report(call.Span, "cannot preserve the inferred private Go type argument in this Task; use a non-generic wrapper")
-			return
-		}
-		inferred[i] = value
+	refs, err := c.explicitGoCaptureTypeArguments(call, instance.TypeArgs)
+	if err != nil {
+		c.report(call.Span, fmt.Sprintf("cannot prepare inferred Go type arguments in this Task: %v", err))
+		return
 	}
-	// Register imports only for type arguments that will appear in Go.
-	refs := make([]ast.TypeRef, len(inferred))
-	copy(refs, call.TypeArguments)
-	for i := len(probe.explicit); i < len(refs); i++ {
-		c.prepareGoTypeForEmission(&inferred[i], call.Span)
-		refs[i] = typeRefFromType(inferred[i], call.Span)
+	if refs != nil {
+		call.ResolvedTypeArguments = refs
+		return
 	}
-	call.ResolvedTypeArguments = refs
+	probe.captureTuple = multiple
+	if multiple && probe.matches(instance, true) {
+		shape.InferCallee = true
+		shape.TupleLayout = strings.Repeat("i", len(probe.actuals))
+		return
+	}
+	if !c.captureGoTaskAssignments(call, probe, instance) {
+		c.report(call.Span, "cannot preserve the inferred private Go type argument in this Task; use a non-generic wrapper")
+	}
 }
 
 func (c *Checker) captureGoTaskAssignments(call *ast.CallExpr, probe goGenericCallProbe, instance gotypes.Instance) bool {

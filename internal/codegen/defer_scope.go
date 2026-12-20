@@ -64,6 +64,7 @@ func markSourceDefer(source *ast.CallExpr, call *goast.CallExpr) goast.Stmt {
 		&goast.BasicLit{Kind: token.STRING, Value: strconv.Quote(string(mask))},
 		goast.NewIdent(strconv.FormatBool(capture)),
 		&goast.BasicLit{Kind: token.INT, Value: strconv.Itoa(tuple)}, context,
+		goast.NewIdent(strconv.FormatBool(source.DeferContextFromCallee)),
 	}
 	for i := range call.Args {
 		context := goast.Expr(goast.NewIdent("nil"))

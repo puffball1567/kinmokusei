@@ -1109,7 +1109,10 @@ type CallExpr struct {
 	// DeferInputTypes records the assignment conversions needed to
 	// preserve the Go instantiation during generic defer registration.
 	DeferInputTypes []TypeRef
-	Arguments       []Expression
+	// DeferContextFromCallee binds an instantiated Go function before supplying
+	// the arguments, so its private parameter types can be inferred.
+	DeferContextFromCallee bool
+	Arguments              []Expression
 	// IntegerSizeArguments marks untyped numeric sizes that need an integer
 	// context when lowering introduces evaluation-order temporaries.
 	IntegerSizeArguments   []bool

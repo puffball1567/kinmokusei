@@ -61,7 +61,7 @@ func contextualDeferArgument(signature *goast.FuncType, arguments, index int, ex
 	return &goast.CallExpr{Fun: goast.NewIdent(name), Args: []goast.Expr{callee, value}}
 }
 
-func genericDeferThunk(signature *goast.FuncType, call *goast.CallExpr, helpers map[string]*goast.FuncDecl) goast.Expr {
+func genericDeferThunk(signature *goast.FuncType, call *goast.CallExpr, bindCallee bool, helpers map[string]*goast.FuncDecl) goast.Expr {
 	parameters, results := len(signature.Params.List), 0
 	if signature.Results != nil {
 		results = len(signature.Results.List)
@@ -71,6 +71,9 @@ func genericDeferThunk(signature *goast.FuncType, call *goast.CallExpr, helpers 
 		_, variadic = signature.Params.List[parameters-1].Type.(*goast.Ellipsis)
 	}
 	name := fmt.Sprintf("__kinmokuseiDeferGeneric_%d_%d_%t", parameters, results, variadic)
+	if bindCallee {
+		name = fmt.Sprintf("__kinmokuseiDeferFor_%d_%d_%t", parameters, results, variadic)
+	}
 	if helpers[name] == nil {
 		var typeParameters, functionParameters, functionResults, helperParameters []*goast.Field
 		var arguments []goast.Expr
@@ -104,14 +107,34 @@ func genericDeferThunk(signature *goast.FuncType, call *goast.CallExpr, helpers 
 		thunk := &goast.FuncLit{Type: thunkSignature, Body: &goast.BlockStmt{List: []goast.Stmt{
 			&goast.DeferStmt{Call: invocation}, &goast.ExprStmt{X: &goast.CallExpr{Fun: next}},
 		}}}
+		parameters := []*goast.Field{{Names: []*goast.Ident{goast.NewIdent("fn")}, Type: fnType}}
+		var result goast.Expr = thunkType
+		var value goast.Expr = thunk
+		if bindCallee {
+			// Infer parameter and result types solely from the callee. The
+			// returned function then uses Go's ordinary assignment rules.
+			binder := &goast.FuncType{
+				Params: &goast.FieldList{List: helperParameters}, Results: &goast.FieldList{List: []*goast.Field{{Type: thunkType}}},
+			}
+			result = binder
+			value = &goast.FuncLit{Type: binder, Body: &goast.BlockStmt{List: []goast.Stmt{
+				&goast.ReturnStmt{Results: []goast.Expr{thunk}},
+			}}}
+		} else {
+			parameters = append(parameters, helperParameters...)
+		}
 		helpers[name] = &goast.FuncDecl{Name: goast.NewIdent(name), Type: &goast.FuncType{
 			TypeParams: &goast.FieldList{List: typeParameters},
-			Params:     &goast.FieldList{List: append([]*goast.Field{{Names: []*goast.Ident{goast.NewIdent("fn")}, Type: fnType}}, helperParameters...)},
-			Results:    &goast.FieldList{List: []*goast.Field{{Type: thunkType}}},
-		}, Body: &goast.BlockStmt{List: []goast.Stmt{&goast.ReturnStmt{Results: []goast.Expr{thunk}}}}}
+			Params:     &goast.FieldList{List: parameters},
+			Results:    &goast.FieldList{List: []*goast.Field{{Type: result}}},
+		}, Body: &goast.BlockStmt{List: []goast.Stmt{&goast.ReturnStmt{Results: []goast.Expr{value}}}}}
 		if len(typeParameters) == 0 {
 			helpers[name].Type.TypeParams = nil
 		}
+	}
+	if bindCallee {
+		bound := &goast.CallExpr{Fun: goast.NewIdent(name), Args: []goast.Expr{call.Fun}}
+		return &goast.CallExpr{Fun: bound, Args: call.Args, Ellipsis: call.Ellipsis}
 	}
 	return &goast.CallExpr{Fun: goast.NewIdent(name), Args: append([]goast.Expr{call.Fun}, call.Args...), Ellipsis: call.Ellipsis}
 }
