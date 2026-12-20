@@ -37,7 +37,7 @@ func taskCallShape(call *ast.CallExpr, parameters int, variadic, void bool) ast.
 func (c *Checker) checkTaskStart(expr *ast.TaskStartExpr) Type {
 	c.usesTasks = true
 	expr.Inferred = nil
-	expr.InterfaceInputs = nil
+	expr.InputTypes = nil
 	previous := c.taskLaunch
 	c.taskLaunch = expr
 	result := c.checkExpression(expr.Call)

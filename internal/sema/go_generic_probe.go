@@ -26,21 +26,28 @@ func (p goGenericCallProbe) matches(want gotypes.Instance, capture bool) bool {
 }
 
 // A generic capture helper infers each parameter from both fn and its input.
-// A concrete value assignable to an interface can make those two inferences
-// conflict. Apply only the interface conversions in the original checked call,
-// then require the helper to reproduce that call's complete instantiation.
-func (probe goGenericCallProbe) interfaceInputs(instance gotypes.Instance) []Type {
+// Ordinary assignment can admit different types, such as a named slice for
+// an unnamed parameter or a bidirectional channel for a send-only parameter.
+// Use the checked parameter type if the helper can then infer the same call.
+func (probe goGenericCallProbe) assignmentInputs(instance gotypes.Instance) []Type {
 	sig := instance.Type.(*gotypes.Signature)
 	var targets []Type
 	for i, actual := range probe.actuals {
 		formal := goGenericCallParameter(sig, i, probe.expanded)
-		if _, ok := probe.callbacks[i]; ok || underlyingGoInterface(formal) == nil {
+		if _, ok := probe.callbacks[i]; ok {
 			continue
 		}
 		if _, param := gotypes.Unalias(formal).(*gotypes.TypeParam); param {
 			continue
 		}
-		if typ, ok := goTypeOf(actual); ok && gotypes.Identical(typ, formal) {
+		typ, typed := goTypeOf(actual)
+		if typed && gotypes.Identical(typ, formal) {
+			continue
+		}
+		// Keep numeric literals and runtime shifts in the original context.
+		// The interface path also supports nil and native method projections
+		// whose expression types the Go probe cannot represent directly.
+		if underlyingGoInterface(formal) == nil && (!typed || !gotypes.AssignableTo(typ, formal) || isUntypedCaptureInput(typ)) {
 			continue
 		}
 		target, err := kinmokuseiTypeFromGo(formal)
@@ -62,6 +69,11 @@ func (probe goGenericCallProbe) interfaceInputs(instance gotypes.Instance) []Typ
 		return nil
 	}
 	return targets
+}
+
+func isUntypedCaptureInput(typ gotypes.Type) bool {
+	basic, _ := typ.(*gotypes.Basic)
+	return basic != nil && basic.Info()&gotypes.IsUntyped != 0
 }
 
 func sameGoInstantiation(a, b gotypes.Instance) bool {

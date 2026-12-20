@@ -1060,15 +1060,15 @@ type TaskCallShape struct {
 }
 
 type TaskStartExpr struct {
-	// InterfaceInputs describes conversions in a generic launch, indexed by
+	// InputTypes records assignment conversions in a generic launch, indexed by
 	// argument or by result for a sole multi-result argument.
-	InterfaceInputs []TypeRef
-	Inferred        *TaskCallShape
-	Call            *CallExpr
-	ValueType       TypeRef
-	ResultTask      bool
-	Void            bool
-	Span            source.Span
+	InputTypes []TypeRef
+	Inferred   *TaskCallShape
+	Call       *CallExpr
+	ValueType  TypeRef
+	ResultTask bool
+	Void       bool
+	Span       source.Span
 }
 
 func (*TaskStartExpr) expression()            {}
@@ -1106,10 +1106,10 @@ type CallExpr struct {
 	// DeferSignature provides call-context types for runtime shifts captured by
 	// function-scoped defer lowering. It is metadata, never a source annotation.
 	DeferSignature *TypeRef
-	// DeferInterfaceInputs records the interface conversions needed to
+	// DeferInputTypes records the assignment conversions needed to
 	// preserve the Go instantiation during generic defer registration.
-	DeferInterfaceInputs []TypeRef
-	Arguments            []Expression
+	DeferInputTypes []TypeRef
+	Arguments       []Expression
 	// IntegerSizeArguments marks untyped numeric sizes that need an integer
 	// context when lowering introduces evaluation-order temporaries.
 	IntegerSizeArguments   []bool
