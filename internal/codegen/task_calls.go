@@ -82,6 +82,9 @@ func captureTaskCall(source *ast.CallExpr) (*goast.BlockStmt, *goast.CallExpr, e
 				body.List = append(body.List, &goast.AssignStmt{Lhs: []goast.Expr{name}, Tok: token.DEFINE, Rhs: []goast.Expr{argument}})
 			}
 			call.Args[i] = name
+			if !typed && index >= 0 && hasUntypedBooleanResult(source.Arguments[index]) {
+				call.Args[i] = untypedBooleanValue(name)
+			}
 		}
 	}
 	return body, call, nil

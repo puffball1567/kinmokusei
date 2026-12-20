@@ -21,6 +21,16 @@ func untypedBooleanValue(value goast.Expr) goast.Expr {
 	return &goast.BinaryExpr{X: value, Op: token.EQL, Y: goast.NewIdent("true")}
 }
 
+func hasUntypedBooleanResult(expression ast.Expression) bool {
+	switch expr := expression.(type) {
+	case *ast.BinaryExpr:
+		return expr.UntypedBoolean
+	case *ast.UnaryExpr:
+		return expr.UntypedBoolean
+	}
+	return false
+}
+
 // A generic Go function declaration is immutable. Leave it in the receiving
 // call when its instantiation needs that call's type context.
 func usesGoCallbackContext(expression ast.Expression) bool {
@@ -48,15 +58,8 @@ func snapshotOrderedValue(source ast.Expression, value goast.Expr) goast.Expr {
 	if usesGoCallbackContext(source) {
 		return value
 	}
-	switch expression := source.(type) {
-	case *ast.BinaryExpr:
-		if expression.UntypedBoolean {
-			return untypedBooleanValue(evaluatedValue(value))
-		}
-	case *ast.UnaryExpr:
-		if expression.UntypedBoolean {
-			return untypedBooleanValue(evaluatedValue(value))
-		}
+	if hasUntypedBooleanResult(source) {
+		return untypedBooleanValue(evaluatedValue(value))
 	}
 	if hasContextualShift(source) {
 		switch source := source.(type) {

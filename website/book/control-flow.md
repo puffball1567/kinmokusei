@@ -525,6 +525,8 @@ defer resource.Close();
 
 A defer inside `try`, `catch`, `finally` or a loop still belongs to that
 surrounding function. Nested functions and arrows have their own defer lifetime.
+An untyped comparison argument takes its boolean type from the deferred
+call's parameter. Its value is captured when the defer is registered.
 The [exception-block example](../examples/control-flow-boundaries#defer-inside-exception-blocks)
 shows the difference between leaving a block and returning from a function.
 

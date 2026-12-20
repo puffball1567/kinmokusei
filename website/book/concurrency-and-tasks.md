@@ -36,6 +36,10 @@ binding. The start expression requires an ordinary callable, not a compiler
 builtin or type conversion. Ordinary multiple-result calls must first be
 wrapped in a source function returning one value or a checked Result effect.
 
+Arguments evaluate once before the task starts. An untyped comparison
+argument keeps the callable's boolean parameter context, including for a
+defined boolean type from a Go package.
+
 The compiler rejects copying, reassigning, capturing, storing, escaping, returning, or multiply consuming a task.
 
 Leaving a task unconsumed is a source error:

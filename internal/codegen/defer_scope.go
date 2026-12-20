@@ -30,6 +30,8 @@ func markSourceDefer(source *ast.CallExpr, call *goast.CallExpr) goast.Stmt {
 				mask[i] = 'i'
 			case isGoConstant(argument):
 				mask[i] = 'c'
+			case hasUntypedBooleanResult(argument):
+				mask[i] = 'b'
 			}
 		}
 	}

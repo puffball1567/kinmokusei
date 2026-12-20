@@ -187,6 +187,7 @@ var differentialGoCompatibilityScenarios = map[string][]string{
 	"field-assignment.test":               {implementedGoCompatibilityContracts[0], implementedGoCompatibilityContracts[13], implementedGoCompatibilityContracts[68]},
 	"multiple-store-targets.test":         {implementedGoCompatibilityContracts[0], implementedGoCompatibilityContracts[13], implementedGoCompatibilityContracts[21]},
 	"defer-private.test":                  {implementedGoCompatibilityContracts[19], implementedGoCompatibilityContracts[31]},
+	"contextual-captures.test":            {implementedGoCompatibilityContracts[19], implementedGoCompatibilityContracts[25], implementedGoCompatibilityContracts[31], implementedGoCompatibilityContracts[53]},
 	"defer-unwind.test":                   {implementedGoCompatibilityContracts[19], implementedGoCompatibilityContracts[56]},
 	"defer-exception-scope.test":          {implementedGoCompatibilityContracts[19], implementedGoCompatibilityContracts[56]},
 	"nested-loops.test":                   {implementedGoCompatibilityContracts[14]},
