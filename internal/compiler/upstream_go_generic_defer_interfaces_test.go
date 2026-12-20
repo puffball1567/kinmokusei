@@ -72,7 +72,7 @@ func TestUpstreamGo123GenericDeferInterfaceTypeChecks(t *testing.T) {
 		kmSetup:   "import go ops from \"example.com/defer-ops\";\nlet n=3;let shift=2;function note(n:int):void{}",
 		prepareKM: prepareGenericDeferInterfaceModule,
 		cases: []upstreamGoTypeCase{
-			{"plain defer", `defer Fixed(n,Seed(),1.0<<shift,n,note)`, `defer ops.Fixed(n,ops.Seed(),1.0<<shift,n,note);`, "", ""},
+			{"plain defer with a private callback type", `defer WithCallback(Seed(),n,Increment,note)`, `defer ops.WithCallback(ops.Seed(),n,ops.Increment,note);`, "", ""},
 			{"interfaces before and after a private shift", `defer Fixed(n,Seed(),1.0<<shift,n,note)`, `try{defer ops.Fixed(n,ops.Seed(),1.0<<shift,n,note);}finally{}`, "", ""},
 			{"typed nil and nil", `defer Fixed(Missing(),Seed(),1<<shift,nil,note)`, `try{defer ops.Fixed(ops.Missing(),ops.Seed(),1<<shift,nil,note);}finally{}`, "", ""},
 			{"named interface", `defer Named(Seed(),Read(n),note)`, `try{defer ops.Named(ops.Seed(),ops.Read(n),note);}finally{}`, "", ""},
