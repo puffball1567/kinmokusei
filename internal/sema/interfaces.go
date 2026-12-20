@@ -37,7 +37,7 @@ func (c *Checker) interfaceAncestors(value Type) []Type {
 		visiting[current.Name] = true
 		bindings := nativeInterfaceBindings(symbol, current)
 		for _, base := range symbol.bases {
-			visit(substituteNativeTypeParameters(base, bindings))
+			visit(c.substituteNativeTypeParameters(base, bindings))
 		}
 		delete(visiting, current.Name)
 	}

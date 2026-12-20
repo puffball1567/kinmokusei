@@ -1,0 +1,19 @@
+import { console } from "kinmokusei/console"
+
+type Scores = distinct Map<string, int>
+
+function total(scores: Scores): int {
+  return scores["alice"] + scores["bob"]
+}
+
+function main(): void {
+  const player = "alice"
+  const scores: Scores = {[player]: 10, bob: 20}
+  const bonus = Map<string, int>{"early-bird": 5}
+  const rounds: Map<int, Scores> = {
+    1: scores,
+    2: {alice: 12, bob: 24},
+  }
+
+  console.log(total(rounds[1]), total(rounds[2]), bonus["early-bird"])
+}

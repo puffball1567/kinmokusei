@@ -44,7 +44,9 @@ func captureTaskCall(source *ast.CallExpr) (*goast.BlockStmt, *goast.CallExpr, e
 	// Generic methods already lower to a capture factory followed by invocation.
 	// Capture that factory's result now; run only its invocation in the worker.
 	method := source.MultipleArgumentResult != nil
-	if !source.GenericCall || method {
+	if source.CapturesCallbackCallee() {
+		body.List = append(body.List, saveCallbackCallee(call))
+	} else if !source.GenericCall || method {
 		name := fresh()
 		body.List = append(body.List, &goast.AssignStmt{Lhs: []goast.Expr{name}, Tok: token.DEFINE, Rhs: []goast.Expr{call.Fun}})
 		call.Fun = name
@@ -60,11 +62,18 @@ func captureTaskCall(source *ast.CallExpr) (*goast.BlockStmt, *goast.CallExpr, e
 		receiverOffset := len(call.Args) - len(source.Arguments)
 		for i, argument := range call.Args {
 			index := i - receiverOffset
-			if index >= 0 && usesGoCallbackContext(source.Arguments[index]) {
-				continue
+			typed := index >= 0 && index < len(source.CaptureArgumentTypes) && source.CaptureArgumentTypes[index].IsSpecified()
+			if index >= 0 && !typed {
+				// Constants, nil and generic declarations need no runtime capture.
+				// Keep their parameter context when its type is private.
+				input := source.Arguments[index]
+				literal, ok := input.(*ast.LiteralExpr)
+				if usesGoCallbackContext(input) || isGoConstant(input) || ok && (literal.Kind == ast.NilLiteral || literal.Kind == ast.NullLiteral) {
+					continue
+				}
 			}
 			name := fresh()
-			if index >= 0 && index < len(source.CaptureArgumentTypes) {
+			if typed {
 				// Preserve the call's contextual type for nil and untyped constants.
 				body.List = append(body.List, &goast.DeclStmt{Decl: &goast.GenDecl{Tok: token.VAR, Specs: []goast.Spec{&goast.ValueSpec{
 					Names: []*goast.Ident{name.(*goast.Ident)}, Type: goType(source.CaptureArgumentTypes[index]), Values: []goast.Expr{argument},
@@ -73,6 +82,9 @@ func captureTaskCall(source *ast.CallExpr) (*goast.BlockStmt, *goast.CallExpr, e
 				body.List = append(body.List, &goast.AssignStmt{Lhs: []goast.Expr{name}, Tok: token.DEFINE, Rhs: []goast.Expr{argument}})
 			}
 			call.Args[i] = name
+			if !typed && index >= 0 && hasUntypedBooleanResult(source.Arguments[index]) {
+				call.Args[i] = untypedBooleanValue(name)
+			}
 		}
 	}
 	return body, call, nil

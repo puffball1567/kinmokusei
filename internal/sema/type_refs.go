@@ -151,6 +151,9 @@ func (c *Checker) markResolvedTypeRefs(program *ast.Program) {
 			visitType(&expression.ResultType)
 		case *ast.TaskStartExpr:
 			visitExpression(expression.Call)
+			for i := range expression.InterfaceInputs {
+				visitType(&expression.InterfaceInputs[i])
+			}
 			visitType(&expression.ValueType)
 		case *ast.AwaitExpr:
 			visitExpression(expression.Value)
@@ -168,10 +171,14 @@ func (c *Checker) markResolvedTypeRefs(program *ast.Program) {
 			for i := range expression.CaptureArgumentTypes {
 				visitType(&expression.CaptureArgumentTypes[i])
 			}
+			for i := range expression.DeferInterfaceInputs {
+				visitType(&expression.DeferInterfaceInputs[i])
+			}
 			if expression.DeferSignature != nil {
 				visitType(expression.DeferSignature)
 			}
 			visitType(expression.MultipleArgumentResult)
+			visitType(expression.CallbackResult)
 			for i := range expression.ResolvedTypeArguments {
 				visitType(&expression.ResolvedTypeArguments[i])
 			}
@@ -201,24 +208,29 @@ func (c *Checker) markResolvedTypeRefs(program *ast.Program) {
 				visitStatement(expression.BlockBody)
 			}
 		case *ast.ArrayLiteralExpr:
-			visitType(&expression.ResolvedElementType)
+			visitType(&expression.ResolvedType)
 			for _, element := range expression.Elements {
 				visitExpression(element)
 			}
 		case *ast.ObjectLiteralExpr:
+			visitType(expression.ResolvedMapType)
 			for i := range expression.ResolvedFieldTypes {
 				visitType(&expression.ResolvedFieldTypes[i])
 			}
 			for _, field := range expression.Fields {
+				visitExpression(field.Key)
 				visitExpression(field.Value)
 			}
 		case *ast.GoCompositeLiteralExpr:
+			visitType(expression.ResolvedMapType)
 			visitType(&expression.Type)
 			for _, field := range expression.Fields {
+				visitExpression(field.Key)
 				visitExpression(field.Value)
 			}
 		case *ast.MemberExpr:
 			visitType(expression.MethodExpressionReceiver)
+			visitType(expression.MethodExpressionTarget)
 			visitType(expression.MethodExpressionSignature)
 			visitFunctionBoundary(expression.MethodExpressionBoundary)
 			for i := range expression.GenericReceiverTypeArguments {
@@ -307,6 +319,9 @@ func (c *Checker) markResolvedTypeRefs(program *ast.Program) {
 		case *ast.IncDecStmt:
 			visitExpression(statement.Target)
 		case *ast.MultiAssignmentStmt:
+			for _, target := range statement.Targets {
+				visitExpression(target)
+			}
 			for _, boundary := range statement.NonNullResults {
 				visitType(boundary)
 			}

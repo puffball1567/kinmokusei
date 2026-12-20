@@ -46,6 +46,17 @@ export function Maps():int[]{const values=Table(makeMap<bstring,int>());values["
 export function Keys():int[]{const values=makeMap<Key|null,int>();const key=new Key(7);values[key]=1;values[null]=2;removeNull(values);return [len(values),values[key]];}
 function inside<T extends Lookup>(value:T,trace:*int):void{const first=():T=>{*trace=*trace*10+4;return value;};const second=():bstring=>{*trace=*trace*10+5;return "x";};delete(first(),second());clear(first());}
 export function Order():int[]{let trace=0;const values=makeMap<bstring,int>();values["x"]=1;const map=():Map<bstring,int>=>{trace=trace*10+1;return values;};const key=():bstring=>{trace=trace*10+2;return "x";};remove(map(),key());const resettable=():Map<bstring,int>=>{trace=trace*10+3;return values;};reset(resettable());inside(values,&trace);return [trace,len(values)];}
+function dropPair<M extends KeyMaps<[2]byte>>(m:M,x:byte):void{delete(m,[x,255]);}
+export function Pairs(x:byte):int[]{
+  const nums=makeMap<[2]byte,int>();
+  const text=makeMap<[2]byte,bstring>();
+  nums[[x,255]]=1;
+  text[[x,255]]=b"x";
+  text[[x,0]]=b"keep";
+  dropPair(nums,x);
+  dropPair(text,x);
+  return [len(nums),len(text),len(text[[x,0]])];
+}
 function removeByte<M extends KeyMaps<byte>>(value:M,n:int):void{const key=min(255,256);delete(value,key);delete(value,2.0);delete(value,1<<n);}
 export function Constants(n:int):int{const values=makeMap<byte,int>();values[2]=1;values[4]=2;values[255]=3;removeByte(values,n);return len(values);}
 export function Strings():bstring[]{const values:bstring[]=["a","b"];reset(values);return values;}
@@ -79,6 +90,14 @@ func removeNull[T interface{~map[*key]int|~map[*key]string}](value T){delete(val
 func Keys()[]int{values:=map[*key]int{};k:=&key{7};values[k]=1;values[nil]=2;removeNull(values);return []int{len(values),values[k]}}
 func inside[T lookup](value T,trace *int){first:=func()T{*trace=*trace*10+4;return value};second:=func()string{*trace=*trace*10+5;return "x"};delete(first(),second());clear(first())}
 func Order()[]int{trace:=0;values:=map[string]int{"x":1};m:=func()map[string]int{trace=trace*10+1;return values};key:=func()string{trace=trace*10+2;return "x"};remove(m(),key());resettable:=func()map[string]int{trace=trace*10+3;return values};reset(resettable());inside(values,&trace);return []int{trace,len(values)}}
+func dropPair[M maps[[2]byte]](m M, x byte) { delete(m,[2]byte{x,255}) }
+func Pairs(x byte) []int {
+	nums:=map[[2]byte]int{{x,255}:1}
+	text:=map[[2]byte]string{{x,255}:"x",{x,0}:"keep"}
+	dropPair(nums,x)
+	dropPair(text,x)
+	return []int{len(nums),len(text),len(text[[2]byte{x,0}])}
+}
 func removeByte[M maps[byte]](value M,n int){const key=min(255,256);delete(value,key);delete(value,2.0);delete(value,1<<n)}
 func Constants(n int)int{values:=map[byte]int{2:1,4:2,255:3};removeByte(values,n);return len(values)}
 func Strings()[]string{values:=[]string{"a","b"};reset(values);return values}
@@ -88,6 +107,13 @@ func Shadow()int{calls:=0;clear:=func(value int){calls+=value};delete:=func(valu
 	comparison := `package genericmutation_test
 import("testing";"reflect";g "generic-collection-mutation.test";r "generic-collection-mutation.test/reference")
 func panics(f func())(yes bool){defer func(){yes=recover()!=nil}();f();return}
+func TestArrayKeys(t *testing.T) {
+	for i:=0; i<256; i++ {
+		if got,want:=g.Pairs(byte(i)),r.Pairs(byte(i)); !reflect.DeepEqual(got,want) {
+			t.Fatalf("key %d: %v want %v",i,got,want)
+		}
+	}
+}
 func TestMutation(t *testing.T){for _,pair:=range [][2][]int{{g.Slice(),r.Slice()},{g.Maps(),r.Maps()},{g.Keys(),r.Keys()},{g.Order(),r.Order()}}{if !reflect.DeepEqual(pair[0],pair[1]){t.Fatalf("got %v want %v",pair[0],pair[1])}};if !reflect.DeepEqual(g.Strings(),r.Strings())||g.Shadow()!=r.Shadow(){t.Fatal("strings/shadow")};for _,n:=range []int{0,1,2,8,99}{if g.Constants(n)!=r.Constants(n){t.Fatal("keys")}};if !panics(g.Panic)||!panics(r.Panic)||!panics(func(){g.Constants(-1)})||!panics(func(){r.Constants(-1)}){t.Fatal("panic")}}
 `
 	// Go 1.26/1.27's printf analyzer calls satisfy.Finder.builtin, which

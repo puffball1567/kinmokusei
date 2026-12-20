@@ -489,30 +489,63 @@ func (p *Parser) parseArrayLiteral() ast.Expression {
 	return &ast.ArrayLiteralExpr{Elements: elements, Span: start.Span.Merge(end.Span)}
 }
 
+// A brace literal can be an object, struct or map. A bare name is a
+// string key in a map. Brackets opt into evaluating a key expression.
+func (p *Parser) parseLiteralFields(kind string) ([]ast.ObjectField, bool) {
+	var fields []ast.ObjectField
+	for !p.at(token.RightBrace) && !p.at(token.EOF) {
+		start := p.peek()
+		field := ast.ObjectField{Name: start.Lexeme, NameSpan: start.Span}
+		switch start.Kind {
+		case token.Identifier:
+			p.advance()
+		case token.LeftBracket:
+			p.advance()
+			field.Key = p.parseExpression()
+			if field.Key == nil {
+				return nil, false
+			}
+			end, ok := p.expect(token.RightBracket, "expected ']' after computed map key")
+			if !ok {
+				return nil, false
+			}
+			field.NameSpan = start.Span.Merge(end.Span)
+		case token.String, token.ByteString, token.Integer, token.Float, token.Imaginary, token.True, token.False:
+			field.Key = p.parsePrimary()
+		case token.Minus, token.Plus:
+			p.advance()
+			if !p.at(token.Integer) && !p.at(token.Float) && !p.at(token.Imaginary) {
+				p.report(p.peek(), "expected number after sign in map key")
+				return nil, false
+			}
+			number := p.parsePrimary()
+			field.NameSpan = start.Span.Merge(number.GetSpan())
+			field.Key = &ast.UnaryExpr{Operator: start.Lexeme, Operand: number, Span: field.NameSpan}
+		default:
+			p.report(start, "expected "+kind+" field name or literal map key")
+			return nil, false
+		}
+		if _, ok := p.expect(token.Colon, "expected ':' after "+kind+" field name"); !ok {
+			return nil, false
+		}
+		field.Value = p.parseExpression()
+		if field.Value == nil {
+			return nil, false
+		}
+		field.Span = start.Span.Merge(field.Value.GetSpan())
+		fields = append(fields, field)
+		if !p.match(token.Comma) {
+			break
+		}
+	}
+	return fields, true
+}
+
 func (p *Parser) parseObjectLiteral() ast.Expression {
 	start := p.advance()
-	var fields []ast.ObjectField
-	if !p.at(token.RightBrace) {
-		for {
-			name, ok := p.expect(token.Identifier, "expected object field name")
-			if !ok {
-				return nil
-			}
-			if _, ok = p.expect(token.Colon, "expected ':' after object field name"); !ok {
-				return nil
-			}
-			value := p.parseExpression()
-			if value == nil {
-				return nil
-			}
-			fields = append(fields, ast.ObjectField{Name: name.Lexeme, NameSpan: name.Span, Value: value, Span: name.Span.Merge(value.GetSpan())})
-			if !p.match(token.Comma) {
-				break
-			}
-			if p.at(token.RightBrace) {
-				break
-			}
-		}
+	fields, ok := p.parseLiteralFields("object")
+	if !ok {
+		return nil
 	}
 	end, ok := p.expect(token.RightBrace, "expected '}' after object literal")
 	if !ok {
@@ -544,28 +577,10 @@ func (p *Parser) parseGoCompositeLiteral(typeRef ast.TypeRef) ast.Expression {
 	if !ok {
 		return nil
 	}
-	var fields []ast.ObjectField
-	for !p.at(token.RightBrace) && !p.at(token.EOF) {
-		name, valid := p.expect(token.Identifier, "expected Go struct field name")
-		if !valid {
-			p.synchronizeStatement()
-			return nil
-		}
-		if _, valid = p.expect(token.Colon, "expected ':' after Go struct field name"); !valid {
-			p.synchronizeStatement()
-			return nil
-		}
-		value := p.parseExpression()
-		if value == nil {
-			return nil
-		}
-		fields = append(fields, ast.ObjectField{Name: name.Lexeme, NameSpan: name.Span, Value: value, Span: name.Span.Merge(value.GetSpan())})
-		if !p.match(token.Comma) {
-			break
-		}
-		if p.at(token.RightBrace) {
-			break
-		}
+	fields, ok := p.parseLiteralFields("Go struct")
+	if !ok {
+		p.synchronizeStatement()
+		return nil
 	}
 	end, ok := p.expect(token.RightBrace, "expected '}' after Go struct literal")
 	if !ok {

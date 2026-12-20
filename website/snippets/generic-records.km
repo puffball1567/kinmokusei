@@ -1,0 +1,20 @@
+import { console } from "kinmokusei/console"
+
+function pick<T>(options: {items: T[], fallback: T}): T {
+  if (len(options.items) == 0) {
+    return options.fallback
+  }
+  return options.items[0]
+}
+
+function scores<T>(input: {rows: Map<string, T>}): Map<string, T> {
+  return input.rows
+}
+
+function main(): void {
+  const user = pick({items: [], fallback: {id: 7}})
+  const points = scores({rows: {alice: 12, bob: 8}})
+
+  console.log(user.id)
+  console.log(points["alice"])
+}

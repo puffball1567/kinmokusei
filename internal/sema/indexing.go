@@ -51,7 +51,12 @@ func (c *Checker) checkIndexAccess(expr *ast.IndexExpr, checked, storage bool) T
 		c.report(expr.Span, fmt.Sprintf("type %s cannot be indexed: map indexing requires identical key/value types and nullability in every constraint alternative", object.String()))
 		return Type{Kind: Invalid, Name: "<invalid>"}
 	}
-	object = c.collectionOperandShape(object)
+	object = c.collectionOperandShape(object, false)
+	if key, element, ok := c.mapCollectionTypes(object, expr.Span); ok {
+		expr.Assignable = true
+		c.checkMapKey(&expr.Index, key)
+		return finish(element, true)
+	}
 	index := c.singleValue(c.checkExpression(expr.Index), expr.Index.GetSpan())
 	expr.IndexNeedsIntContext = (index.Kind == UntypedInt || isUntypedGoNumeric(index)) && c.hasDeferredShift(expr.Index)
 	if object.Kind == Invalid {
@@ -67,14 +72,6 @@ func (c *Checker) checkIndexAccess(expr *ast.IndexExpr, checked, storage bool) T
 		expr.Assignable = true
 		if object.Element != nil {
 			return finish(*object.Element, false)
-		}
-	case Map:
-		expr.Assignable = true
-		if object.Key != nil {
-			c.checkMapIndex(expr, *object.Key, index)
-		}
-		if object.Element != nil {
-			return finish(*object.Element, true)
 		}
 	case String, BString:
 		c.checkSequenceIndex(expr.Index, index, c.constantStringLength(expr.Object), "string")
@@ -112,17 +109,6 @@ func (c *Checker) checkIndexAccess(expr *ast.IndexExpr, checked, storage bool) T
 			return finish(*object.Element, false)
 		}
 		return finish(c.collectionElementType(collection.Elem(), object, expr.Span), false)
-	case *gotypes.Map:
-		expr.Assignable = true
-		key := c.collectionElementType(collection.Key(), object, expr.Span)
-		if object.Key != nil {
-			key = *object.Key
-		}
-		c.checkMapIndex(expr, key, index)
-		if object.Element != nil {
-			return finish(*object.Element, true)
-		}
-		return finish(c.collectionElementType(collection.Elem(), object, expr.Span), true)
 	case *gotypes.Basic:
 		if collection.Info()&gotypes.IsString != 0 {
 			c.checkSequenceIndex(expr.Index, index, c.constantStringLength(expr.Object), "string")
@@ -145,7 +131,7 @@ func (c *Checker) checkedIndexResult(expr *ast.IndexExpr, element Type, checked,
 		c.report(expr.Span, "checked index binding requires a map operand")
 		return Type{Kind: Invalid, Name: "<invalid>"}
 	}
-	return Type{Kind: MultiValue, Name: "checked map lookup", Results: []Type{element, builtins["boolean"]}}
+	return checkedPresenceResult("checked map lookup", element)
 }
 
 // Common Go storage can erase source nullability. Only index a constrained

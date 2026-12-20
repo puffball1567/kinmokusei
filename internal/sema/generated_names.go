@@ -256,6 +256,18 @@ func isGeneratedGoPredeclaredName(name string) bool {
 	}
 }
 
+// Structural fields are exported in Go. Detect collisions before constructing
+// a go/types.Struct, which panics on duplicate field names.
+func (c *Checker) recordObjectFieldName(seen map[string]string, name string, span source.Span) bool {
+	exported := memberGoName(name, ast.Public)
+	if previous, ok := seen[exported]; ok && previous != name {
+		c.report(span, fmt.Sprintf("object fields %q and %q both generate Go field %q", previous, name, exported))
+		return false
+	}
+	seen[exported] = name
+	return true
+}
+
 func memberGoName(name string, visibility ast.Visibility) string {
 	if visibility != ast.Public {
 		return name

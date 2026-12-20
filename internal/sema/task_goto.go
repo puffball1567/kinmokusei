@@ -14,8 +14,13 @@ type taskLabelFlow struct {
 }
 
 func (c *Checker) checkLabeledStatement(label *ast.LabeledStmt, fallsThrough bool) {
-	c.enterTaskLabel(label, fallsThrough)
-	c.invalidateControlTransferFlow(label.Span)
+	if label.Label != "_" {
+		c.enterTaskLabel(label, fallsThrough)
+		c.invalidateControlTransferFlow(label.Span)
+	} else if nested, ok := label.Statement.(*ast.LabeledStmt); ok {
+		c.checkLabeledStatement(nested, fallsThrough)
+		return
+	}
 	c.checkStatement(label.Statement)
 }
 

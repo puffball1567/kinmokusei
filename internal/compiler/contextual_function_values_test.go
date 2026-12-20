@@ -148,14 +148,33 @@ func TestValues(t *testing.T){
 	runGeneratedGoDifferentialTest(t, root, "contextual-functions.test", generated, reference, comparison)
 }
 
-func TestContextualFunctionValueRejectsPrivateGoArgument(t *testing.T) {
+func TestContextualFunctionValuePrivateMethodDiagnostics(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	files := map[string]string{
-		"go.mod":           "module contextual-private.test\n\ngo 1.23\nrequire example.com/native v0.0.0\nreplace example.com/native => ./native\n",
-		"native/go.mod":    "module example.com/native\n\ngo 1.23\n",
-		"native/native.go": "package native\ntype hidden int\nfunc Accept(f func(hidden)hidden)int{return int(f(7))}\n",
-		"entry.km":         `import go native from "example.com/native";class Keeper{public function id<T>(v:T):T{return v;}}const k=new Keeper();const value=native.Accept(k.id);`,
+		"go.mod":        "module contextual-private.test\n\ngo 1.23\nrequire example.com/native v0.0.0\nreplace example.com/native => ./native\n",
+		"native/go.mod": "module example.com/native\n\ngo 1.23\n",
+		"native/native.go": `package native
+type hidden int
+func Accept(f func(hidden)hidden)int{return int(f(7))}
+func Factory()func(func(hidden)hidden)int{return Accept}
+func Generic[T ~int](v T)hidden{return 7}
+func HiddenPair()(hidden,hidden){return 1,2}
+func Combine[T ~int](x,y T)hidden{return hidden(x+y)}
+type privateView interface{ Value() int }
+type View interface{ Value() int }
+func (v hidden) Value()int{return int(v)}
+func WithPrivate[T ~int](x T,y privateView)hidden{return hidden(x)}
+func WithView[T ~int](x T,y View)hidden{return hidden(x)}
+func WithMany[T ~int](x T,ys ...View)hidden{return hidden(x)}
+func MixedPair()(hidden,int){return 1,2}
+func TextPair[T ~string](x,y T)T{return x+y}
+func Identity[T any](v T)T{return v}
+func TextOnly[T ~string](v T)T{return v}
+func LogPrivate[T any](x T,f func(T)T,extra privateView){}
+func Apply[T any](v T,f func(T)T)hidden{return 7}
+func Private()func(func(hidden)hidden)hidden{return func(f func(hidden)hidden)hidden{return f(1)}}
+`,
 	}
 	for name, input := range files {
 		path := filepath.Join(root, filepath.FromSlash(name))
@@ -166,16 +185,48 @@ func TestContextualFunctionValueRejectsPrivateGoArgument(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	_, ds, err := EmitGo([]string{filepath.Join(root, "entry.km")}, "contextual")
-	if err != nil {
-		t.Fatal(err)
+	const prefix = `import go native from "example.com/native";
+constraint Text = ~string;
+class Keeper{
+ public function id<T>(v:T):T{return v;}
+ public function text<T extends Text>(v:T):T{return v;}
+}
+const k=new Keeper();
+const value=`
+	for _, test := range []struct{ name, call, want string }{
+		{"private result constraint", "native.Private()(k.text)", "constraint"},
+		{"generic Task constraint", "():void=>{const task=go native.Generic(true);detach task;}", "cannot infer Go type arguments"},
+		{"untyped nil", "():void=>{const task=go native.Generic(nil);detach task;}", "cannot infer Go type arguments"},
+		{"deferred callback with an unnameable interface target", "():void=>{const v=native.Generic(1);try{defer native.LogPrivate(v,native.Identity,v);}finally{}}", "cannot preserve private callback inference"},
+		{"private generic callback constraint", "():void=>{const task=go native.Apply(native.Generic(1),native.TextOnly);detach task;}", "inferred generic function type argument contains a private Go type"},
+		{"private tuple arity", "():void=>{const task=go native.Generic(native.HiddenPair());detach task;}", "too many arguments"},
+		{"private tuple conflict", "():void=>{const task=go native.Combine(native.MixedPair());detach task;}", "cannot infer Go type arguments"},
+		{"private tuple constraint", "():void=>{const task=go native.TextPair(native.HiddenPair());detach task;}", "does not satisfy"},
+		{"unnameable interface target", "():void=>{const task=go native.WithPrivate(native.HiddenPair());detach task;}", "cannot preserve the inferred private Go type argument"},
+		{"tuple missing interface method", "():void=>{const task=go native.WithView(native.MixedPair());detach task;}", "does not implement"},
+		{"direct missing interface method", "():void=>{const task=go native.WithView(native.Generic(1),2);detach task;}", "does not implement"},
+		{"variadic missing interface method", "():void=>{const task=go native.WithMany(native.Generic(1),native.Generic(2),3);detach task;}", "does not implement"},
+		{"private Task constraint", "():void=>{const task=go native.Private()(k.text);const n=await task;}", "constraint"},
+		{"dynamic constraint", "native.Factory()(k.text)", "constraint"},
+		{"constraint", "native.Accept(k.text)", "constraint"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			entry := filepath.Join(root, "entry.km")
+			if err := os.WriteFile(entry, []byte(prefix+test.call+";"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			_, ds, err := EmitGo([]string{entry}, "contextual")
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, diagnostic := range ds {
+				if strings.Contains(diagnostic.Message, test.want) {
+					return
+				}
+			}
+			t.Fatalf("missing source diagnostic %q: %v", test.want, ds)
+		})
 	}
-	for _, diagnostic := range ds {
-		if strings.Contains(diagnostic.Message, "inferred generic function type argument contains a private Go type") {
-			return
-		}
-	}
-	t.Fatalf("missing source diagnostic: %v", ds)
 }
 
 func TestContextualGoCallbackInfersPrivateType(t *testing.T) {
@@ -193,6 +244,9 @@ func Compare(c Comparator,n int)int{return c(hidden(n),4)}
 import "example.com/native/internal/detail"
 type hidden int
 type comparator func(hidden,hidden)int
+func Accept(f func(hidden)hidden)int{return int(f(7))}
+func Save(out []int,c comparator,n int){out[0]=c(hidden(n),4)}
+func Offset(delta int)comparator{return func(a,b hidden)int{return int(a-b)+delta}}
 func CompareUsing(c comparator,left,right int)int{return c(hidden(left),hidden(right))}
 func Factory()func(comparator,int,int)int{return CompareUsing}
 func Writer(out []int,index int)func(comparator,int,int){
@@ -224,6 +278,52 @@ import go cmp from "cmp";
 import go {Compare as compare} from "cmp";
 import go native from "example.com/native";
 import go {CompareUsing as use} from "example.com/native";
+constraint Integer=~int;
+class Keeper {
+ constructor(public delta:int){}
+ public function id<T>(value:T):T{return value;}
+ public static function same<T>(value:T):T{return value;}
+ public function compare<T extends Integer>(a:T,b:T):int{return int(a-b)+this.delta;}
+ public function pair<A,B extends Integer>(a:A,b:B):(A,B){return a,b+1;}
+}
+struct Counter<V>{
+ public value:V;
+ public function read<T>(a:T,b:T):V{return this.value;}
+ public calls:int;
+ public pointer function count<T>(a:T,b:T):int{this.calls++;return this.calls;}
+}
+function viaPointer<V>(counter:*Counter<V>,n:int):int{
+ return native.Variadic(n,counter.count,counter.count);
+}
+const initial=native.Accept(new Keeper(1).id);
+export function Methods(n:int):int[]{
+ let order=0;
+ const next=(digit:int):Keeper=>{order=10*order+digit;return new Keeper(digit);};
+ const direct=use(next(1).compare,n,4);
+ const multiple=native.PairUsing(next(2).pair<int>,n);
+ const variable=native.Variadic(n,next(3).compare,next(4).compare);
+ const out=[0];
+ let atDefer=0;
+ const schedule=():void=>{
+  defer native.Save(out,next(5).compare,n);
+  atDefer=order;
+ };
+ schedule();
+ const task=go native.CompareUsing(next(6).compare,n,4);
+ const atLaunch=order;
+ const result=await task;
+ let counter=Counter<int>{value:n,calls:0};
+ const capture=():void=>{
+  defer native.Save(out,counter.read,n);
+  counter.value=99;
+ };
+ const saved=out[0];
+ capture();
+ const count=viaPointer(&counter,n);
+ const same=native.Accept(Keeper.same);
+ const foreign=native.Foreign(new Keeper(7).compare,n);
+ return [initial,direct,multiple,variable,saved,atDefer,atLaunch,result,out[0],order,count,counter.calls,same,foreign];
+}
 export function Apply(n:int):int[]{
  let order=0;
  const next=(digit:int,value:int):int=>{order=10*order+digit;return value;};
@@ -282,7 +382,9 @@ export function SourceCallbacks(n:int):(int,boolean,boolean,boolean){
 	if err != nil || len(diagnostics) != 0 {
 		t.Fatalf("emit: %v %v", err, diagnostics)
 	}
-	if strings.Contains(string(generated), "native.hidden") || strings.Contains(string(generated), "native.comparator") || strings.Contains(string(generated), "example.com/native/internal/detail") {
+	// A source contract can include the package path in a nominal type tag.
+	// The Go source must never import that package or select a private name.
+	if strings.Contains(string(generated), ".hidden") || strings.Contains(string(generated), ".comparator") || strings.Contains(string(generated), "\"example.com/native/internal/detail\"") {
 		t.Fatalf("generated code named private storage:\n%s", generated)
 	}
 	mapped, diagnostics, err := EmitGoWithSourceMap([]string{filepath.Join(root, "entry.km")}, "contextual")
@@ -291,6 +393,34 @@ export function SourceCallbacks(n:int):(int,boolean,boolean,boolean){
 	}
 	reference := `package reference
 import("cmp";"example.com/native")
+func identity[T any](v T)T{return v}
+func Methods(n int)[]int{
+ order:=0
+ next:=func(digit int)int{order=10*order+digit;return digit}
+ direct:=native.CompareUsing(native.Offset(next(1)),n,4)
+ next(2)
+ multiple:=native.PairUsing(pairSource[int],n)
+ variable:=native.Variadic(n,native.Offset(next(3)),native.Offset(next(4)))
+ out:=[]int{0}
+ atDefer:=0
+ func(){
+  defer native.Save(out,native.Offset(next(5)),n)
+  atDefer=order
+ }()
+ callback:=native.Offset(next(6))
+ result:=make(chan int,1)
+ go func(){result<-native.CompareUsing(callback,n,4)}()
+ atLaunch:=order
+ saved:=out[0]
+ counter:=n
+ func(){defer func(value int){out[0]=value}(counter);counter=99}()
+ calls:=0
+ count:=func()int{calls++;return calls}
+ total:=n
+ total+=count()
+ total+=count()
+ return []int{native.Accept(identity),direct,multiple,variable,saved,atDefer,atLaunch,<-result,out[0],order,total,calls,native.Accept(identity),n-4+7}
+}
 func Apply(n int)[]int{
  order:=0
  next:=func(digit,value int)int{order=10*order+digit;return value}
@@ -343,6 +473,7 @@ func SourceCallbacks(n int)(int,bool,bool,bool){
 import("reflect";"testing";g "contextual-go-private.test";r "contextual-go-private.test/reference")
 func TestCallbacks(t *testing.T){
  for _,n:=range []int{-3,4,9}{
+  if got,want:=g.Methods(n),r.Methods(n);!reflect.DeepEqual(got,want){t.Fatalf("methods %d: got %v want %v",n,got,want)}
   if got,want:=g.Apply(n),r.Apply(n);!reflect.DeepEqual(got,want){t.Fatalf("%d: got %v want %v",n,got,want)}
   if got,want:=g.Capture(n),r.Capture(n);!reflect.DeepEqual(got,want){t.Fatalf("capture %d: got %v want %v",n,got,want)}
   a,b,c,d:=g.SourceCallbacks(n)

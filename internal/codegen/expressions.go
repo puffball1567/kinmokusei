@@ -10,8 +10,34 @@ import (
 	kinmokuseiAST "github.com/puffball1567/kinmokusei/internal/ast"
 )
 
+func generateMapLiteral(target kinmokuseiAST.TypeRef, fields []kinmokuseiAST.ObjectField) (goast.Expr, error) {
+	elements := make([]goast.Expr, len(fields))
+	for i, field := range fields {
+		key, err := generateExpression(field.MapKey())
+		if err != nil {
+			return nil, err
+		}
+		value, err := generateExpression(field.Value)
+		if err != nil {
+			return nil, err
+		}
+		elements[i] = &goast.KeyValueExpr{Key: key, Value: value}
+	}
+	orderFieldValues(fields, elements)
+	literal := &goast.CompositeLit{Type: goType(target), Elts: elements}
+	// Named literals in Go control-flow headers need parentheses.
+	return &goast.ParenExpr{X: literal}, nil
+}
+
 func generateExpression(expr kinmokuseiAST.Expression) (goast.Expr, error) {
-	value, err := generateUncheckedExpression(expr)
+	return generateExpressionWithStorePath(expr, false)
+}
+
+// A native Go assignment evaluates a storage path in two phases. In that
+// path, a value snapshot can move an index read or a nil check ahead of a
+// later target operand or the producer.
+func generateExpressionWithStorePath(expr kinmokuseiAST.Expression, storePath bool) (goast.Expr, error) {
+	value, err := generateUncheckedExpression(expr, storePath)
 	if err != nil {
 		return nil, err
 	}
@@ -21,7 +47,7 @@ func generateExpression(expr kinmokuseiAST.Expression) (goast.Expr, error) {
 	return value, nil
 }
 
-func generateUncheckedExpression(expr kinmokuseiAST.Expression) (goast.Expr, error) {
+func generateUncheckedExpression(expr kinmokuseiAST.Expression, storePath bool) (goast.Expr, error) {
 	switch expr := expr.(type) {
 	case *kinmokuseiAST.RegexExpr:
 		return goast.NewIdent(regexLiteralName(expr.Index)), nil
@@ -57,7 +83,7 @@ func generateUncheckedExpression(expr kinmokuseiAST.Expression) (goast.Expr, err
 		if expr.Operator == kinmokuseiAST.NonNullOperator {
 			return generateNonNullAssertion(expr)
 		}
-		value, err := generateExpression(expr.Operand)
+		value, err := generateExpressionWithStorePath(expr.Operand, storePath && expr.Operator == "*")
 		if err != nil {
 			return nil, err
 		}
@@ -332,21 +358,45 @@ func generateUncheckedExpression(expr kinmokuseiAST.Expression) (goast.Expr, err
 			}
 			args = append(args, genericReceiver)
 		}
-		for _, arg := range expr.Arguments {
-			generated, err := generateExpression(arg)
+		remaining := expr.Arguments
+		for i, arg := range expr.Arguments {
+			var generated goast.Expr
+			var err error
+			if index, ok := arg.(*kinmokuseiAST.IndexExpr); ok && index.CallbackBinding != nil {
+				if index.CallbackBinding.Consumed > 0 {
+					// The next binder takes the saved callee, earlier arguments
+					// and this callback's captures, in source order.
+					for j := range args {
+						args[j] = snapshotOrderedValue(remaining[j], args[j])
+					}
+					callee, err = generateInstantiatedValue(index, evaluatedValue(callee), args...)
+					if err != nil {
+						return nil, err
+					}
+					args, remaining = nil, expr.Arguments[i+1:]
+					continue
+				}
+				witness := callee
+				if !expr.StaticCallee {
+					witness = goast.NewIdent(callbackCalleeName)
+				}
+				generated, err = generateInstantiatedValue(index, witness)
+			} else {
+				generated, err = generateExpression(arg)
+			}
 			if err != nil {
 				return nil, err
 			}
 			args = append(args, generated)
 		}
-		orderExpressionList(expr.Arguments, args[len(args)-len(expr.Arguments):])
-		if expressionListMayHaveEffects(expr.Arguments) {
-			for i := 0; i < len(args)-len(expr.Arguments); i++ {
+		orderExpressionList(remaining, args[len(args)-len(remaining):])
+		if expressionListMayHaveEffects(remaining) {
+			for i := 0; i < len(args)-len(remaining); i++ {
 				args[i] = evaluatedValue(args[i])
 			}
-		}
-		if !expr.StaticCallee && !expr.GenericCall && !expr.Conversion && expr.Builtin == kinmokuseiAST.NotBuiltinCall && expressionListMayHaveEffects(expr.Arguments) {
-			callee = evaluatedValue(callee)
+			if !expr.StaticCallee && !expr.GenericCall && !expr.Conversion && expr.Builtin == kinmokuseiAST.NotBuiltinCall && !expr.CapturesCallbackCallee() {
+				callee = evaluatedValue(callee)
+			}
 		}
 		call := &goast.CallExpr{Fun: callee, Args: args}
 		if expr.NonNullConversion {
@@ -360,6 +410,9 @@ func generateUncheckedExpression(expr kinmokuseiAST.Expression) (goast.Expr, err
 		}
 		if expr.Expanded {
 			call.Ellipsis = token.Pos(1)
+		}
+		if expr.CallbackResult != nil {
+			return scopedCallbackCall(call, *expr.CallbackResult), nil
 		}
 		return call, nil
 	case *kinmokuseiAST.ArrowExpr:
@@ -410,13 +463,18 @@ func generateUncheckedExpression(expr kinmokuseiAST.Expression) (goast.Expr, err
 			}
 			elements = append(elements, generated)
 		}
-		arrayType := &goast.ArrayType{Elt: goType(expr.ResolvedElementType)}
-		if expr.Fixed {
-			arrayType.Len = &goast.BasicLit{Kind: token.INT, Value: strconv.FormatInt(expr.ResolvedLength, 10)}
-		}
 		orderExpressionList(expr.Elements, elements)
-		return &goast.CompositeLit{Type: arrayType, Elts: elements}, nil
+		literal := &goast.CompositeLit{Type: goType(expr.ResolvedType), Elts: elements}
+		if !expr.ResolvedType.IsArray() {
+			// Go can parse the opening brace of a named literal in an if,
+			// for or switch header as the start of the statement body.
+			return &goast.ParenExpr{X: literal}, nil
+		}
+		return literal, nil
 	case *kinmokuseiAST.ObjectLiteralExpr:
+		if expr.ResolvedMapType != nil {
+			return generateMapLiteral(*expr.ResolvedMapType, expr.Fields)
+		}
 		fields := make([]*goast.Field, 0, len(expr.Fields))
 		values := make([]goast.Expr, 0, len(expr.Fields))
 		indices := make([]int, len(expr.Fields))
@@ -451,6 +509,9 @@ func generateUncheckedExpression(expr kinmokuseiAST.Expression) (goast.Expr, err
 		orderFieldValues(expr.Fields, values)
 		return &goast.CompositeLit{Type: &goast.StructType{Fields: &goast.FieldList{List: fields}}, Elts: values}, nil
 	case *kinmokuseiAST.GoCompositeLiteralExpr:
+		if expr.ResolvedMapType != nil {
+			return generateMapLiteral(*expr.ResolvedMapType, expr.Fields)
+		}
 		fields := make([]goast.Expr, 0, len(expr.Fields))
 		for index, field := range expr.Fields {
 			value, err := generateExpression(field.Value)
@@ -489,7 +550,7 @@ func generateUncheckedExpression(expr kinmokuseiAST.Expression) (goast.Expr, err
 			}
 			return goast.NewIdent(goName(expr.ResolvedName)), nil
 		}
-		object, err := generateExpression(expr.Object)
+		object, err := generateExpressionWithStorePath(expr.Object, storePath)
 		if err != nil {
 			return nil, err
 		}
@@ -510,9 +571,9 @@ func generateUncheckedExpression(expr kinmokuseiAST.Expression) (goast.Expr, err
 		return &goast.SelectorExpr{X: object, Sel: goast.NewIdent(goName(name))}, nil
 	case *kinmokuseiAST.IndexExpr:
 		if expr.Instantiated {
-			return generateInstantiatedValue(expr)
+			return generateInstantiatedValue(expr, nil)
 		}
-		object, err := generateExpression(expr.Object)
+		object, err := generateExpressionWithStorePath(expr.Object, storePath)
 		if err != nil {
 			return nil, err
 		}
@@ -520,7 +581,7 @@ func generateUncheckedExpression(expr kinmokuseiAST.Expression) (goast.Expr, err
 		if err != nil {
 			return nil, err
 		}
-		if evaluationMayHaveEffects(expr.Index) {
+		if !storePath && evaluationMayHaveEffects(expr.Index) {
 			if expr.FixedArrayStorage {
 				object = &goast.StarExpr{X: evaluatedValue(&goast.UnaryExpr{Op: token.AND, X: object})}
 			} else {
@@ -598,11 +659,15 @@ func generateUncheckedExpression(expr kinmokuseiAST.Expression) (goast.Expr, err
 		if err != nil {
 			return nil, err
 		}
-		if expr.NullableInterface {
-			return generateNullableInterfaceUpcast(expr, value), nil
-		}
-		return &goast.CallExpr{Fun: indexedGoType(goast.NewIdent(upcastName(expr.SourceClass, expr.TargetClass)), expr.SourceType.GenericArguments), Args: []goast.Expr{value}}, nil
+		return generateClassUpcast(expr, value), nil
 	default:
 		return nil, fmt.Errorf("unsupported expression %T", expr)
 	}
+}
+
+func generateClassUpcast(expr *kinmokuseiAST.ClassUpcastExpr, value goast.Expr) goast.Expr {
+	if expr.NullableInterface {
+		return generateNullableInterfaceUpcast(expr, value)
+	}
+	return &goast.CallExpr{Fun: indexedGoType(goast.NewIdent(upcastName(expr.SourceClass, expr.TargetClass)), expr.SourceType.GenericArguments), Args: []goast.Expr{value}}
 }

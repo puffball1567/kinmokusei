@@ -95,6 +95,19 @@ const values = [1, 2, 3]; // int[]
 
 Empty collections, `nil`, and `null` need an expected or explicit type when no element/value establishes one. Public fields, parameters, results, and interface members remain explicit. Expected types flow into literals, generic calls, and untyped constants but never perform an implicit numeric conversion.
 
+**Since v0.4.19.** A fresh literal can take the type of a named slice or
+fixed array from a binding, assignment, return, call argument or enclosing
+literal. For example, after `type Packet = distinct [2]byte` you can write
+`const p: Packet = [1, 255]` or `const packets: Packet[] = [[1, 255]]`.
+A fixed array still requires exactly its declared number of elements.
+An empty slice literal creates a non-nil slice.
+
+This also works for instantiated generic collections, imported types such
+as `net.IP` and type parameters with a common array or slice shape and
+consistent element contracts. A previously bound `const xs = [1, 255]`
+keeps its inferred `int[]` type. See the
+[named collection example](../examples/collections#initialize-named-arrays-and-slices).
+
 ## Assignability
 
 - Identical types are assignable.
@@ -215,6 +228,18 @@ Slice assignment copies a header and aliases backing storage. Map/channel assign
 
 Address acquisition with `&` requires a named binding, an addressable field/index, or dereferenced pointer. Call results, conversion results, map indexes, string indexes, and other temporary values are not addressable. Pointer receiver methods likewise require a pointer or an addressable value from which the compiler can take one.
 
+A pointer type parameter supports `*value`, `*value = replacement`, and
+`&*value` when every constraint alternative points to the same type. With
+`constraint Pointer<T> = ~*T` and a type parameter declared as
+`P extends Pointer<T>`, dereferencing a value of type `P` produces a `T`.
+Pointee types must agree on their source nullability, text and callback
+contracts.
+
+Raw nil pointers follow Go's runtime behavior. A plain assignment through a
+pointer evaluates the pointer operand and the right-hand side before the store
+can fail. A pointer declared as `P | null` requires a null check before
+dereferencing.
+
 ## Zero values and absence
 
 Generated code preserves the corresponding Go zero value: numeric zero, `false`, empty string, zeroed array/struct/object, and nil for nil-backed reference shapes. Source-level construction rules may require explicit initialization even when Go has a zero value—for example, every non-null class field must be initialized on every completing constructor path.
@@ -316,7 +341,12 @@ assignment preserves null rather than boxing it into a non-null interface.
 
 ## Comparability
 
-Scalars, pointers, channels, class references, interfaces, and enums are comparable where the corresponding Go value is comparable. Arrays and structs are comparable only when every contained field/element is comparable. Slices, maps, and functions are not comparable except for permitted nil/null checks at their boundary.
+Scalars, pointers, channels, class references, interfaces, and enums are comparable where the corresponding Go value is comparable. Arrays, structs, and structural objects support equality when every element or field is comparable. Slices, maps, and functions are not comparable except for permitted nil/null checks at their boundary.
+
+An untyped integer constant in a comparison must fit the other operand's
+type. For example, comparing a `byte` with `256` is a compile-time error.
+When the other operand is a type parameter, the constant must fit every
+type in its bound.
 
 Map keys and `T extends comparable` use the same constraint.
 
@@ -324,9 +354,35 @@ Map keys and `T extends comparable` use the same constraint.
 
 Fixed array length is part of identity. No implicit array/slice conversion exists. Slice bounds use Go byte/index rules and aliasing; static invalid bounds are rejected and dynamic invalid bounds panic.
 
-Map lookup with one value returns the zero value for a missing key. Two-name binding or reassignment yields `[value, present]`, evaluating map and key once.
+For a missing key, a single lookup follows the [absence rules](#zero-values-and-absence).
+A two-name binding or reassignment yields `[value, present]` and evaluates the map and key once.
 
 Slices support two-index and full three-index slicing. The result aliases the original backing array. `append` may reuse or replace that array exactly as Go does; use the returned slice. Map iteration order is unspecified. Channel operations retain blocking, close, nil-channel, and panic behavior.
+
+### Map literals
+
+**Since v0.4.19.** Write `Map<string, int>{ok: 200}` or use a named map
+such as `Codes{ok: 200}`. A known map type in a binding, assignment,
+argument, return or nested collection also allows just `{ok: 200}`.
+Without a map context, `const x = {ok: 200}` still creates a structural
+object. An empty map literal `{}` allocates a writable map.
+
+- Bare identifiers are case-sensitive string keys. Use quotes for reserved
+  words, punctuation and empty strings.
+- Quoted strings, `b"..."` byte strings, booleans and numeric literals
+  must be assignable to the map key type. Numbers may have a leading sign.
+- Use `[expression]` for a computed key. In `{[player]: 10, player: 20}`,
+  the first key uses the value of `player` and the second is `"player"`.
+  The expression follows the same key type rules as `m[expression]`.
+- Duplicate constant keys are a compile-time error. For example, `ok` and
+  `["o" + "k"]` denote the same key. Numeric keys use the precision of
+  the destination. If runtime keys coincide, the later entry wins.
+- Each key is evaluated before its value, in source order. Values use the
+  map's element type, including nullability, fixed-array length and callback
+  signature. Map iteration order remains unspecified.
+
+For updates after construction use `m[key] = value`. See the
+[example with nested maps](../examples/collections#initialize-a-map-with-entries).
 
 ## Native named types
 
@@ -340,6 +396,13 @@ Slices support two-index and full three-index slicing. The result aliases the or
 - `alias Name = T` or `alias Name<T> = U` creates a transparent alias; generic aliases are expanded in generated Go.
 
 Finite recursive struct/defined shapes require slice, map, pointer, function, or channel indirection. Direct and fixed-array-only cycles are rejected.
+
+An alias can appear before the distinct type that closes the recursion. For
+example, `alias Link = *Node` followed by `type Node = distinct [1]Link` defines
+an array of pointers to `Node`. The same declaration order works with
+`alias Link<T> = *Node<T>` and `type Node<T> = distinct [1]Link<T>`. A recursive
+alias must reach a distinct type, struct, or another declaration with its own
+type identity.
 
 Structural objects differ from native structs: their field-name/type set determines identity and declaration order is irrelevant. They are useful at Go data-transfer boundaries but cannot declare methods. Native structs and classes are nominal even when their fields match.
 
@@ -371,6 +434,13 @@ A struct can satisfy a named Kinmokusei interface by
 [embedding the interface or a derived interface](../book/types-and-values#embedding-a-kinmokusei-interface).
 The effective method set must preserve the source signatures, including their
 text, nullability, and Result contracts.
+
+**Since v0.4.19.** A type parameter bounded by a named Kinmokusei interface
+can be assigned to that interface or to a declared ancestor. For example,
+`T extends Store<int>` can be returned as `Reader<int>` when
+`Store<V> extends Reader<V>`. The destination's generic arguments must
+match, and publication to a non-null interface checks for a nil interface
+value. The same rules apply to forwarded results.
 
 Source and imported Go callables may have multiple results. A matching result
 list can be destructured, forwarded by `return call();`, or expanded as the sole
@@ -435,25 +505,85 @@ intersections are checked rather than approximated.
 
 Generic named types require explicit full instantiation. Function and generic
 method calls can infer arguments or accept a partial/full explicit prefix.
-Known type arguments and preceding typed arguments contextualize fresh array
-and object literals, including nested literals and variadic arguments:
+Explicit type arguments and earlier typed arguments supply the expected type
+for fresh array and object literals, including nested and variadic arguments.
 
 ```km
 function accept<T>(values: T[]): void {}
 accept<bstring>(["a", "b"]);
 ```
 
-This constructs new raw-text storage; it does not reinterpret an existing
-`string[]` as `bstring[]`. Existing arrays retain their element contracts, even
-when nested inside a fresh literal. Untyped scalar constants still defer to
-typed arguments during inference, and argument evaluation stays in source order.
+The call constructs fresh `bstring[]` storage. Existing arrays keep their
+element type, even inside another literal. Passing a stored `string[]` to
+`accept<bstring>` is an error.
+
+For literals made entirely of other literals and constant expressions, a
+later argument can also supply the type. Here `fallback` fixes `T` to `byte`,
+so both `[]` and `[255]` become `byte[]`. The same rule applies to imported
+Go functions such as `slices.Equal`.
+
+<<< ../snippets/generic-literal-context.km{ts}
+
+<<< ../snippets/generic-literal-context.stdout{text}
+
+The compiler checks the elements against the inferred type, so
+`pick([256], fallback)` fails. If no argument determines the element type
+of `[]`, supply an explicit type argument. For literals containing variable
+reads, function calls or closures, provide the context before the literal,
+for example `pick<byte>([nextByte()], fallback)`. Arguments still run once
+in source order.
+
+**Since v0.4.19.** A generic parameter such as `Map<K, V>` or `[2]T` supplies
+the collection shape. If typed arguments leave a key or element type open,
+a fresh literal can supply it. In the example below, `scores` has type
+`Map<string, int>`. The `active` entry gives both values in `groups` the
+type `int[]`, even though the first slice is empty.
+
+<<< ../snippets/generic-collection-shapes.km{ts}
+
+<<< ../snippets/generic-collection-shapes.stdout{text}
+
+A bare map key is verified text in a native call. Go calls such as
+`maps.Clone` use `bstring` for Go string storage. The checker validates all
+entries, including duplicate keys and numeric ranges, against the inferred
+types. Fixed arrays must have the declared length. For an empty map without
+another source of type information, write `dict<string, int>({})`.
+An object literal outside a map context keeps its record semantics.
+
+The compiler also matches object fields by name. In `pick` below, the
+`fallback` field supplies `T` as `{id: int}`, so `items` can be empty.
+In `scores`, the declared type of `rows` makes the inner braces a map.
+The values `12` and `8` give it the type `Map<string, int>`.
+
+<<< ../snippets/generic-records.km{ts}
+
+<<< ../snippets/generic-records.stdout{text}
+
+The same inference works through nested records, slices and fixed arrays.
+All required fields must be present exactly once. When a field contains a
+variable read or a call, give the compiler the type up front if needed,
+as in `pick<int>({items: [], fallback: nextId()})`.
 
 Generic classes support inherited state, virtual dispatch, abstract contracts,
 and static methods. Static fields/accessors remain shared across instantiations
 and cannot refer to class type parameters. Generic aliases expand transparently;
 distinct native-struct definitions preserve nominal identity without inheriting
-the underlying struct's methods. Native class/interface underlyings remain
-unsupported for `distinct`.
+the underlying struct's methods.
+
+**Since v0.4.19.** Named slices, fixed arrays and maps can contain native class
+and interface references. For example, `type Users = distinct User[]`
+stores references to `User` instances. With `type List<T> = distinct T[]`,
+a function that takes `List<T>` infers `User` from a `List<User>` argument.
+Class keys in maps compare by instance identity.
+See [the counter example](../examples/collections#store-classes-and-interfaces-in-named-collections).
+
+A fresh `List<User>` literal can contain subclasses of `User`. An existing
+`List<Admin>` cannot be assigned to `List<User>`, since writing a different
+`User` would break the original list's element type. The same protection
+applies to nullable elements. Use `alias MaybeUser = User | null` and
+`List<MaybeUser>` when slots can be empty. Creating a distinct type directly
+from a class or interface, such as `type Other = distinct User`, remains
+unsupported.
 
 ## Nullability
 

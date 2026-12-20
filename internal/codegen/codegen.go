@@ -118,10 +118,10 @@ func generateWithTarget(program *kinmokuseiAST.Program, packageName string, goIm
 	if program.UsesJSONSnapshot {
 		snapshotAlias = runtimeImport("encoding/json", "__kinmokuseiJSON")
 	}
-	// Constant length expressions no longer occur in the generated types.
+	// Folded array lengths and enum values no longer refer to the source imports.
 	// Retain their packages' initialization without an unused namespace alias.
 	for _, imported := range program.Imports {
-		if !imported.Go || !imported.UsedByArrayLength || seenImports[imported.Path] {
+		if !imported.Go || !imported.UsedByFoldedExpression || seenImports[imported.Path] {
 			continue
 		}
 		seenImports[imported.Path] = true
@@ -152,7 +152,7 @@ func generateWithTarget(program *kinmokuseiAST.Program, packageName string, goIm
 		file.Decls = append(file.Decls, declarations...)
 	}
 	if program.UsesTasks {
-		runtimeDeclarations, err := taskRuntimeDeclarations()
+		runtimeDeclarations, err := taskRuntimeDeclarations(program.InferredTasks)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -211,6 +211,9 @@ func generateWithTarget(program *kinmokuseiAST.Program, packageName string, goIm
 			}
 		}
 		file.Decls = append(file.Decls, generated...)
+	}
+	if err := addCallbackBinders(file, program.CallbackBindings); err != nil {
+		return nil, nil, err
 	}
 	decoratorInit, err := generateDecoratorInit(program)
 	if err != nil {

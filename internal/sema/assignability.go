@@ -115,7 +115,7 @@ func (c *Checker) isAssignable(target, value Type) bool {
 		}
 		bindings := nativeClassBindings(class, value)
 		for _, implemented := range class.implementedTypes {
-			if c.interfaceExtends(substituteNativeTypeParameters(implemented, bindings), target) {
+			if c.interfaceExtends(c.substituteNativeTypeParameters(implemented, bindings), target) {
 				return true
 			}
 		}
@@ -123,6 +123,9 @@ func (c *Checker) isAssignable(target, value Type) bool {
 	}
 	if target.Kind == Interface && value.Kind == Interface {
 		return c.interfaceExtends(value, target)
+	}
+	if target.Kind == Interface && value.Kind == TypeParameter {
+		return c.typeParameterExtendsInterface(value, target)
 	}
 	if value.Kind == Interface && (target.Kind == GoNamed || target.Kind == GoInterface) && underlyingGoInterface(target.GoType) != nil {
 		if underlyingGoInterface(target.GoType).NumMethods() == 0 {
@@ -162,7 +165,7 @@ func (c *Checker) isAssignable(target, value Type) bool {
 		}
 		bindings := nativeClassBindings(class, value)
 		for _, implemented := range class.implementedTypes {
-			if c.interfaceHasGoAncestor(substituteNativeTypeParameters(implemented, bindings), target.GoType) {
+			if c.interfaceHasGoAncestor(c.substituteNativeTypeParameters(implemented, bindings), target.GoType) {
 				return true
 			}
 		}
@@ -178,12 +181,11 @@ func (c *Checker) isAssignable(target, value Type) bool {
 		valueStorage, valueOK := c.goTypeForNativeStorage(value)
 		return targetOK && valueOK && gotypes.AssignableTo(valueStorage, targetStorage) && c.sourceStorageContractsMatch(target, value)
 	}
-	if target.GoType == nil && (target.Kind == Array || target.Kind == FixedArray || target.Kind == Map) {
-		// Struct fields are resolved before native Go named types are finalized.
-		// Their captured element descriptors can therefore lack cached GoType,
-		// unlike a local of the exact same source type checked later. Rebuild
-		// storage from canonical symbols without changing source invariants or
-		// erasing verified-text/nullability and generic contracts.
+	if target.GoType == nil && unnamedStorageCollection(target) ||
+		value.GoType == nil && unnamedStorageCollection(value) && c.nativeDefinedSymbol(target) != nil {
+		// Source references and early struct fields can lack cached Go
+		// descriptors on either side of a named collection assignment.
+		// Rebuild storage without erasing source contracts.
 		targetStorage, targetOK := c.goTypeForNativeStorage(target)
 		valueStorage, valueOK := c.goTypeForNativeStorage(value)
 		if targetOK && valueOK {
@@ -195,9 +197,21 @@ func (c *Checker) isAssignable(target, value Type) bool {
 
 func exactType(left, right Type) bool { return assignable(left, right) && assignable(right, left) }
 
+func (c *Checker) typeParameterExtendsInterface(value, target Type) bool {
+	parameter, ok := value.GoType.(*gotypes.TypeParam)
+	if value.Kind != TypeParameter || target.Kind != Interface || !ok {
+		return false
+	}
+	// Preserve declared source-interface ancestry and generic arguments.
+	// The Go method set alone erases source text and nullability contracts.
+	bound := c.nativeInterfaceBounds[parameter]
+	return bound.Kind == Interface && c.interfaceExtends(bound, target)
+}
+
 // Go can forward directly assignable results without inserting per-slot
 // adapters such as a source class upcast.
 func (c *Checker) isDirectlyAssignable(target, value Type) bool {
 	return c.isAssignable(target, value) && (assignable(target, value) ||
+		c.typeParameterExtendsInterface(value, target) ||
 		c.nativeStructSatisfiesGoInterface(target, value) || c.nativeStructSatisfiesSourceInterface(target, value))
 }

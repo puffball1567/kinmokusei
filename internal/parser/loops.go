@@ -6,7 +6,14 @@ import (
 )
 
 func (p *Parser) parseFor(start token.Token) ast.Statement {
-	if _, ok := p.expect(token.LeftParen, "expected '(' after 'for'"); !ok {
+	if p.at(token.LeftBrace) {
+		body := p.parseBlock()
+		if body == nil {
+			return nil
+		}
+		return &ast.ForStmt{Body: body, Span: start.Span.Merge(body.Span)}
+	}
+	if _, ok := p.expect(token.LeftParen, "expected '(' or '{' after 'for'"); !ok {
 		return nil
 	}
 	if p.at(token.Const) || p.at(token.Let) {

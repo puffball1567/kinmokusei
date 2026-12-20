@@ -130,6 +130,17 @@ const copied = copy(destination, source);
 
 `copy` requires a destination slice and a source slice with the same element type. A string is also a valid source for a `byte[]` destination. It returns the number of elements copied; overlap behavior matches Go. Fixed arrays are values rather than slice arguments, so slice them explicitly when shared storage is intended.
 
+**Since v0.4.19.** In `append(dst, [...]...)` and `copy(dst, [...])`, the
+destination supplies the element type of a fresh literal, including `[]`.
+For a `byte[]` destination, `[0, 255]` works and `[256]` is a compile error.
+An existing `int[]` keeps its type and cannot serve as a `byte[]` source.
+
+`append(dst, nil...)` adds zero elements and preserves the destination's
+length, capacity and backing storage. A nil destination stays nil.
+`append(dst, nil)` supplies one element, which must accept `nil`.
+For an empty copy, use `copy(dst, [])` or a typed nil slice.
+`copy(dst, nil)` is invalid.
+
 **Since v0.4.15.** For a byte-slice destination, `copy(dst, src)` and
 `append(dst, src...)` also accept a generic source with a bound such as
 `~bstring | ~byte[]`. Either alternative supplies bytes. The append result
@@ -144,6 +155,13 @@ const [value, present] = lookup[key];
 ```
 
 `delete` removes a key; a missing key or nil map is a no-op. `clear` removes every entry. Checked lookup evaluates the map and key exactly once and distinguishes a stored zero value from a missing key.
+
+**Since v0.4.19.** If the map key is a fixed array, indexing and `delete`
+use its length and element type for a fresh literal. For a
+`Map<[2]byte, int>`, both `m[[0, 255]]` and `delete(m, [0, 255])` work.
+Supply exactly two elements in the byte range. A previously bound `byte[]`
+remains a slice and cannot serve as the key. See the
+[coordinate example](../examples/collections#use-a-coordinate-as-a-map-key).
 
 ## Clear, minimum, and maximum
 

@@ -245,25 +245,25 @@ func (c *Checker) lookupSymbol(name string, span source.Span) (valueSymbol, bool
 			c.checkPresenceRead(name, symbol, span)
 			symbol = resolveLocalArrowType(symbol)
 			c.recordLocalArrowReference(symbol, name, span)
-			if !c.inArrayLength && symbol.declaration != nil {
+			if !c.inFoldedExpression && symbol.declaration != nil {
 				symbol.declaration.Used = true
 			}
-			if !c.inArrayLength && symbol.multiDeclaration != nil {
+			if !c.inFoldedExpression && symbol.multiDeclaration != nil {
 				symbol.multiDeclaration.Bindings[symbol.multiIndex].Used = true
 			}
-			if !c.inArrayLength && symbol.rangeBinding != nil {
+			if !c.inFoldedExpression && symbol.rangeBinding != nil {
 				symbol.rangeBinding.Used = true
 			}
-			if !c.inArrayLength && symbol.selectCase != nil {
+			if !c.inFoldedExpression && symbol.selectCase != nil {
 				symbol.selectCase.Bindings[symbol.selectIndex].Used = true
 			}
-			if !c.inArrayLength && symbol.typeSwitchCase != nil {
+			if !c.inFoldedExpression && symbol.typeSwitchCase != nil {
 				symbol.typeSwitchCase.Used = true
 			}
-			if !c.inArrayLength && symbol.catchClause != nil {
+			if !c.inFoldedExpression && symbol.catchClause != nil {
 				symbol.catchClause.Used = true
 			}
-			if !c.inArrayLength && symbol.matchBinding != nil {
+			if !c.inFoldedExpression && symbol.matchBinding != nil {
 				symbol.matchBinding.Used = true
 			}
 			return symbol, true
@@ -282,7 +282,7 @@ func (c *Checker) lookupSymbol(name string, span source.Span) (valueSymbol, bool
 				symbol = c.globals[name]
 			}
 		}
-		if c.inArrayLength && symbol.constant && isScalarConstantType(symbol.typeInfo) && symbol.declaration != nil {
+		if c.inFoldedExpression && symbol.constant && isScalarConstantType(symbol.typeInfo) && symbol.declaration != nil {
 			c.ensureGlobalBindingChecked(symbol.declaration)
 			symbol = c.globals[name]
 		}
@@ -298,8 +298,20 @@ func (c *Checker) lookupAssignmentSymbol(name string, span source.Span) (valueSy
 		if symbol, ok := c.scopes[i][name]; ok {
 			symbol = resolveLocalArrowType(symbol)
 			c.recordLocalArrowReference(symbol, name, span)
-			if symbol.rangeBinding != nil {
+			// Header and case bindings may be elided only if they are
+			// neither read nor written. A write must not count as a read
+			// for Result error checks or Go's unused variable rule.
+			switch {
+			case symbol.declaration != nil:
+				symbol.declaration.Assigned = true
+			case symbol.multiDeclaration != nil:
+				symbol.multiDeclaration.Bindings[symbol.multiIndex].Assigned = true
+			case symbol.rangeBinding != nil:
 				symbol.rangeBinding.Assigned = true
+			case symbol.selectCase != nil:
+				symbol.selectCase.Bindings[symbol.selectIndex].Assigned = true
+			case symbol.typeSwitchCase != nil:
+				symbol.typeSwitchCase.Assigned = true
 			}
 			return symbol, true
 		}

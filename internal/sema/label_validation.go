@@ -76,7 +76,10 @@ func (c *Checker) validateLabels(body *ast.BlockStmt) {
 		case *ast.VariableDecl, *ast.MultiVariableDecl:
 			c.report(labeled.LabelSpan, fmt.Sprintf("label %q cannot be attached to a variable declaration", labeled.Label))
 		}
-		labels[labeled.Label] = labeled
+		// A blank label declares no name and cannot be a branch target.
+		if labeled.Label != "_" {
+			labels[labeled.Label] = labeled
+		}
 	})
 	claimedLabels := map[string]bool{}
 	for name := range labels {

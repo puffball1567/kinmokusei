@@ -56,6 +56,15 @@ export let First:Callback=()=>1;
 export let Second:Callback=()=>2;
 export let Number:int=3;
 export function Assign(a:boolean,b:boolean):void{[First,Second,Number]=native.Pair(a,b);}
+export class Store {
+ constructor(public value:Callback) {}
+ public set next(value:Callback) { this.value=value;native.Hit(); }
+ public function current():int { return this.value(); }
+}
+export function AssignTargets(a:boolean,b:boolean,store:Store,targets:Callback[]):void {
+ const index=():int=>{native.Hit();return 0;};
+ [store.next,targets[index()],Number]=native.Pair(a,b);
+}
 export function Duplicate(a:boolean,b:boolean):void{[First,First,Number]=native.Pair(a,b);}
 export function Post(a:boolean,b:boolean):void{for(let i=0;i<1;[First,Second,Number]=native.Pair(a,b)){i++;}}
 export function IgnoreFirst(a:boolean,b:boolean):int{let value:Callback=()=>1;let n=3;[_,value,n]=native.Pair(a,b);return value()+n;}
@@ -108,6 +117,16 @@ func Pair(a,b bool)(func()int,func()int,int){calls++;var x,y func()int;if a{x=fu
 func Finally(a,b bool)(func()int,func()int,int){defer func(){hits++}();return Pair(a,b)}
 func Plain(p bool)(func()int,int){calls++;var f func()int;if p{f=func()int{return 7}};if f==nil{panic("nil result")};return f,9}
 func Assign(a,b bool){First,Second,Number=Pair(a,b)}
+type Store struct{ Value func()int }
+func NewStore(value func()int)*Store{return &Store{value}}
+func(s *Store)Current()int{return s.Value()}
+func AssignTargets(a,b bool,s *Store,targets []func()int){
+ hits++
+ first,second,n:=Pair(a,b)
+ s.Value=first
+ hits++
+ targets[0],Number=second,n
+}
 func Duplicate(a,b bool){First,First,Number=Pair(a,b)}
 func Post(a,b bool){for i:=0;i<1;First,Second,Number=Pair(a,b){i++}}
 func IgnoreFirst(a,b bool)int{_,value,n:=Raw(a,b);if value==nil{panic("nil storage")};return value()+n}
@@ -129,6 +148,19 @@ func AssignGeneric(p bool,fallback func()int)func()int{value:=fallback;value,_=P
 	comparison := `package multiplestorage_test
 import("errors";"fmt";"reflect";"strings";"testing";"time";g "multiple-storage.test";r "multiple-storage.test/reference")
 func capture(f func())(failure any){defer func(){failure=recover()}();f();return nil}
+func TestValidationBeforeSettersAndIndexedWrites(t *testing.T){
+ for _,a:=range []bool{false,true}{for _,b:=range []bool{false,true}{
+  g.Reset();r.Reset()
+  get:=func()int{return 41}
+  gs,rs:=g.NewStore(get),r.NewStore(get)
+  gi,ri:=[]func()int{get},[]func()int{get}
+  gp:=capture(func(){g.AssignTargets(a,b,gs,gi)})
+  rp:=capture(func(){r.AssignTargets(a,b,rs,ri)})
+  if (gp==nil)!=(rp==nil)||gs.Current()!=rs.Current()||gi[0]()!=ri[0]()||g.Number!=r.Number||!reflect.DeepEqual(g.Counts(),r.Counts()){
+   t.Fatalf("producer values %t %t, panic %v %v, state %d %d %d %d, trace %v %v",a,b,gp,rp,gs.Current(),rs.Current(),gi[0](),ri[0](),g.Counts(),r.Counts())
+  }
+ }}
+}
 func TestForward(t *testing.T){host:=g.NewHost();for _,a:=range []bool{false,true}{for _,b:=range []bool{false,true}{for name,pair:=range map[string][2]func(bool,bool)(func()int,func()int,int){"function":{g.Forward,r.Pair},"arrow":{g.Arrow,r.Pair},"block arrow":{g.BlockArrow,r.Pair},"method":{host.Pair,r.Pair},"finally":{g.Finally,r.Finally}}{t.Run(fmt.Sprint(name,a,b),func(t *testing.T){g.Reset();r.Reset();var gx,gy,rx,ry func()int;var gn,rn int;gp:=capture(func(){gx,gy,gn=pair[0](a,b)});rp:=capture(func(){rx,ry,rn=pair[1](a,b)});if(gp==nil)!=(rp==nil)||!reflect.DeepEqual(g.Counts(),r.Counts()){t.Fatal(gp,rp,g.Counts(),r.Counts())};if gp==nil{if gx()!=rx()||gy()!=ry()||gn!=rn{t.Fatal("values changed")}}else{slot:=1;if a{slot=2};if !strings.Contains(fmt.Sprint(gp),fmt.Sprintf("non-null result %d failed at entry.km:",slot)){t.Fatal(gp)}}})}}}}
 func TestAssignments(t *testing.T){for _,a:=range []bool{false,true}{for _,b:=range []bool{false,true}{for name,pair:=range map[string][2]func(bool,bool){"global":{g.Assign,r.Assign},"duplicate":{g.Duplicate,r.Duplicate},"for post":{g.Post,r.Post}}{t.Run(fmt.Sprint(name,a,b),func(t *testing.T){g.Reset();r.Reset();gp:=capture(func(){pair[0](a,b)});rp:=capture(func(){pair[1](a,b)});if(gp==nil)!=(rp==nil)||g.First()!=r.First()||g.Second()!=r.Second()||g.Number!=r.Number||!reflect.DeepEqual(g.Counts(),r.Counts()){t.Fatal(gp,rp,g.First(),r.First(),g.Second(),r.Second(),g.Number,r.Number,g.Counts(),r.Counts())}})};g.Reset();r.Reset();var got,want []int;gp:=capture(func(){g.Local(a,b,func(x,y,n int){got=[]int{x,y,n}})});rp:=capture(func(){r.Local(a,b,func(x,y,n int){want=[]int{x,y,n}})});if(gp==nil)!=(rp==nil)||!reflect.DeepEqual(got,want)||!reflect.DeepEqual(g.Counts(),r.Counts()){t.Fatal(gp,rp,got,want,g.Counts(),r.Counts())}}}}
 func TestOtherSlots(t *testing.T){for _,p:=range []bool{false,true}{g.Reset();r.Reset();var gf,rf func()int;var gn,rn int;gp:=capture(func(){gf,gn=g.Generic[func()int](p)});rp:=capture(func(){rf,rn=r.Plain(p)});if(gp==nil)!=(rp==nil)||gn!=rn||!reflect.DeepEqual(g.Counts(),r.Counts()){t.Fatal(gp,rp,gn,rn)};if gp==nil&&gf()!=rf(){t.Fatal("generic result")};var gt,rt func(time.Duration)int;g.Reset();r.Reset();gp=capture(func(){gt,gn=g.Qualified(p)});rp=capture(func(){rt,rn=r.Timed(p)});if(gp==nil)!=(rp==nil)||gn!=rn||!reflect.DeepEqual(g.Counts(),r.Counts()){t.Fatal(gp,rp,gn,rn)};if gp==nil&&gt(4)!=rt(4){t.Fatal("qualified result")};gp=capture(func(){g.Flag(p)});rp=capture(func(){r.Flag(p)});if(gp==nil)!=(rp==nil){t.Fatal("ordinary false flag does not permit nil",gp,rp)}}}

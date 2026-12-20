@@ -9,6 +9,7 @@ import (
 
 func (c *Checker) checkCall(expr *ast.CallExpr) Type {
 	expr.StaticCallee = false
+	expr.CallbackResult = nil
 	expr.NonNullConversion = false
 	// Re-resolve direct callee identity on each flow-analysis pass. Contracts
 	// are not callable types and never follow mutable/unknown function values.
@@ -103,7 +104,7 @@ func (c *Checker) checkCall(expr *ast.CallExpr) Type {
 					expanded := instantiateGenericAliasTypeRef(targetRef, named.declaration)
 					expr.ConversionType = &expanded
 				}
-				return c.checkNativeTypeConversion(expr, c.resolveNativeDefinedType(targetRef, named))
+				return c.checkNativeTypeConversion(expr, c.resolveNativeDefinedType(targetRef, named, false))
 			}
 			if structure, exists := c.structs[name.Name]; exists && c.isTopLevelAllowed(name.Span, name.Name) {
 				name.ResolvedDeclaration = structure.declarationSpan
@@ -220,25 +221,29 @@ func (c *Checker) checkCall(expr *ast.CallExpr) Type {
 	}
 	if callable.Generic {
 		c.recordCallSignature(expr, callable)
-	}
-	if callable.Generic && len(callable.TypeParameters) != 0 {
-		return c.checkNativeGenericCall(expr, callableName, callable)
+		if len(callable.TypeParameters) != 0 {
+			return c.checkNativeGenericCall(expr, callableName, callable)
+		}
+		return c.checkImportedGenericCall(expr, callableName, callable)
 	}
 	if len(expr.TypeArguments) != 0 {
-		if !callable.Generic {
-			c.report(expr.Callee.GetSpan(), fmt.Sprintf("%s is not a generic Go function and cannot receive explicit type arguments", callableName))
-			for _, argument := range expr.Arguments {
-				c.checkExpression(argument)
-			}
-			return Type{Kind: Invalid, Name: "<invalid>"}
+		c.report(expr.Callee.GetSpan(), fmt.Sprintf("%s is not a generic Go function and cannot receive explicit type arguments", callableName))
+		for _, argument := range expr.Arguments {
+			c.checkExpression(argument)
 		}
-		return c.checkExplicitGenericCall(expr, callableName, callable)
-	} else if callable.Generic {
-		return c.checkInferredGenericCall(expr, callableName, callable)
+		return Type{Kind: Invalid, Name: "<invalid>"}
 	}
 	// Capture metadata depends on which callback arguments keep the call's
 	// type context. Record it after the non-generic call's arguments check.
 	defer c.recordCallSignature(expr, callable)
+	var signature *gotypes.Signature
+	if callable.GoType != nil {
+		signature, _ = callable.GoType.Underlying().(*gotypes.Signature)
+	}
+	checkArgument := func(i int, expected Type) Type {
+		context := goCallbackContext{index: i, signature: signature}
+		return c.checkExpectedSlot(&expr.Arguments[i], expected, &context)
+	}
 	// Go permits a multi-result call as the sole, unspread argument. Check
 	// that expression once, then reuse its type on the ordinary scalar path.
 	var checkedArgument *Type
@@ -269,17 +274,17 @@ func (c *Checker) checkCall(expr *ast.CallExpr) Type {
 			if i == len(expr.Arguments)-1 {
 				element := callable.Parameters[len(callable.Parameters)-1]
 				expected := Type{Kind: Array, Name: "array", Element: &element}
-				actual := c.checkExpectedSlot(&expr.Arguments[i], expected, true)
+				actual := checkArgument(i, expected)
 				c.requireAssignable(expected, actual, argument.GetSpan())
 				continue
 			}
 			if i < fixedArguments {
 				expected := callable.Parameters[i]
-				actual := c.checkExpectedSlot(&expr.Arguments[i], expected, true)
+				actual := checkArgument(i, expected)
 				c.requireAssignable(expected, actual, argument.GetSpan())
 			} else {
 				expected := callable.Parameters[len(callable.Parameters)-1]
-				actual := c.checkExpectedSlot(&expr.Arguments[i], expected, true)
+				actual := checkArgument(i, expected)
 				c.requireAssignable(expected, actual, argument.GetSpan())
 			}
 		}
@@ -314,7 +319,7 @@ func (c *Checker) checkCall(expr *ast.CallExpr) Type {
 				c.checkNumericMaterialization(arg, expected)
 				c.applyClassUpcast(&expr.Arguments[i], expected, actual)
 			} else {
-				actual = c.checkExpectedSlot(&expr.Arguments[i], expected, true)
+				actual = checkArgument(i, expected)
 			}
 			if !c.borrowedCallArgumentAssignable(expr, i, expected, actual) {
 				c.requireAssignable(expected, actual, arg.GetSpan())
@@ -342,7 +347,7 @@ func (c *Checker) checkSuperConstructorCall(expr *ast.CallExpr) Type {
 	bindings := nativeClassBindings(base, class.baseType)
 	parameters := make([]Type, len(base.constructor))
 	for index, parameter := range base.constructor {
-		parameters[index] = substituteNativeTypeParameters(parameter, bindings)
+		parameters[index] = c.substituteNativeTypeParameters(parameter, bindings)
 	}
 	c.checkConstructorArguments(expr.Arguments, expr.Expanded, parameters, base.constructorVariadic, fmt.Sprintf("base constructor %q", class.base), expr.Span)
 	expr.SuperConstructor = true
@@ -356,7 +361,31 @@ func (c *Checker) recordCallSignature(expr *ast.CallExpr, callable Type) {
 		return
 	}
 	expr.GenericCall = expr.GenericCall || callable.Generic
-	if c.deferCaptureCall == expr && !callable.Generic {
+	controlled := c.callControl != nil && c.callControl.Value == expr
+	inferTaskCapture := c.isTaskLaunch(expr) && c.taskLaunch.Inferred == nil && !expr.GenericCall &&
+		callable.Result.Kind != Result && callable.Result.Kind != MultiValue &&
+		c.needsPrivateTaskArgumentContext(expr, callable)
+	partial := inferTaskCapture
+	if !controlled && expr.CapturesCallbackCallee() {
+		result := *callable.Result
+		if !typeNameableForEmission(result) {
+			partial = true
+		} else if !c.isTaskLaunch(expr) {
+			c.prepareGoTypeForEmission(&result, expr.Span)
+			ref := typeRefFromType(result, expr.Span)
+			expr.CallbackResult = &ref
+		}
+	}
+	if !callable.Generic {
+		c.registerCallbackBindings(expr, partial)
+	}
+	if inferTaskCapture {
+		// Infer the callable first so the launch arguments retain its
+		// private parameter types during eager evaluation.
+		shape := taskCallShape(expr, len(callable.Parameters), callable.Variadic, callable.Result.Kind == Void)
+		c.taskLaunch.Inferred = &shape
+	}
+	if controlled && c.callControl.Kind == ast.DeferCall && !callable.Generic {
 		ref := typeRefFromType(callable, expr.Span)
 		expr.DeferSignature = &ref
 		for i, argument := range expr.Arguments {
@@ -370,14 +399,16 @@ func (c *Checker) recordCallSignature(expr *ast.CallExpr, callable Type) {
 			expr.CaptureArgumentTypes[i] = typeRefFromType(parameter, expr.Span)
 		}
 	}
-	if c.taskLaunchCall == expr && !callable.Generic {
+	if c.isTaskLaunch(expr) && !callable.Generic && c.taskLaunch.Inferred == nil {
 		expr.CaptureArgumentTypes = make([]ast.TypeRef, len(expr.Arguments))
 		for i, argument := range expr.Arguments {
 			if index, ok := argument.(*ast.IndexExpr); ok && index.InferGoTypeArguments {
 				continue
 			}
 			parameter := genericArgumentParameter(callable, expr, i)
-			if parameter.Kind != Invalid {
+			// Preserve a private argument through an inferred local. A typed
+			// capture would have to spell a name outside its Go package.
+			if parameter.Kind != Invalid && typeNameableForEmission(parameter) {
 				c.prepareGoTypeForEmission(&parameter, expr.Span)
 				expr.CaptureArgumentTypes[i] = typeRefFromType(parameter, expr.Span)
 			}

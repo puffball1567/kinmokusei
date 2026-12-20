@@ -20,6 +20,11 @@ func sourceCallableMarker() goast.Stmt {
 }
 
 func markSourceDefer(source *ast.CallExpr, call *goast.CallExpr) goast.Stmt {
+	for i, target := range source.DeferInterfaceInputs {
+		if target.IsSpecified() {
+			call.Args[i] = &goast.CallExpr{Fun: goType(target), Args: []goast.Expr{call.Args[i]}}
+		}
+	}
 	mask := make([]byte, len(call.Args))
 	offset := len(call.Args) - len(source.Arguments)
 	for i := range mask {
@@ -30,6 +35,8 @@ func markSourceDefer(source *ast.CallExpr, call *goast.CallExpr) goast.Stmt {
 				mask[i] = 'i'
 			case isGoConstant(argument):
 				mask[i] = 'c'
+			case hasUntypedBooleanResult(argument):
+				mask[i] = 'b'
 			}
 		}
 	}

@@ -90,15 +90,36 @@ The two equality spellings are semantic aliases: `==` and `===` both perform typ
 
 Ordering accepts two values of the same ordered type. Numeric widths and signedness are not mixed implicitly; strings use Go's byte-wise lexicographic order.
 
+An equality or ordering comparison produces an untyped boolean. A defined
+boolean type can receive it directly in an assignment, argument, or return
+value. Negation and logical operators preserve the untyped result when all
+their operands are untyped. An inferred runtime binding defaults to `boolean`.
+
+```ts
+type Ready = distinct boolean;
+
+function complete(done: int, total: int): Ready {
+  return done >= total;
+}
+```
+
 ## Numeric identity
 
-Typed binary operands normally require identical numeric types. A representable untyped constant can combine with a typed operand. Operations preserve defined-type identity where Go does. No implicit signed/unsigned or width conversion occurs.
+Typed binary operands normally require identical numeric types. An untyped
+constant on either side must fit the typed operand. For a type parameter, the
+constant must fit every type permitted by its constraint. Operations preserve
+defined-type identity where Go does. No implicit signed/unsigned or width
+conversion occurs.
 
 <<< ../snippets-invalid/mixed-width-operator.km{ts}
 
 Dynamic fixed-width arithmetic preserves Go overflow behavior. Statically known out-of-range constants are source diagnostics.
 
 Unary `+` and `-` require numeric values. Binary `+`, `-`, `*`, and `/` require compatible numeric operands; `%` is integer-only. `+` also concatenates two compatible strings. Constant integer division or remainder by zero is rejected, while a data-dependent zero divisor retains Go's runtime panic behavior.
+
+Bindings declared in a three-clause `for` initializer have runtime storage,
+including bindings declared with `const`. Integer division and shifts using
+those values follow the runtime rules.
 
 <<< ../snippets-invalid/constant-division-zero.km{ts}
 
@@ -152,6 +173,17 @@ pointer dereferences. Property updates require an accessible getter and setter
 and perform ordered read/modify/write calls, not atomic mutation. Generated
 compound assignment evaluates a selector/index/pointer target once.
 `++` and `--` never produce a value.
+
+In plain indexed assignment to slices, arrays, and array pointers, the base
+and index expressions run before the right-hand side. Bounds checks performed
+by the store and the nil check for an array pointer happen after the right-hand
+side runs. For nested indexes, the store follows the captured path through
+the original outer collection.
+
+Plain struct field assignments also retain the original receiver and follow
+the field path at the store. This applies to promoted fields and fields of
+indexed struct values. A nil pointer reached while following that path
+panics after the right-hand side has run.
 
 Strings support only `+=`. Remainder and bitwise updates require integers. Map indexes are writable; string indexes, methods, constants, and non-addressable temporary fields/array indexes are not.
 

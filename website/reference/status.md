@@ -20,9 +20,9 @@ Since v0.4.1, [external Kinmokusei packages](/guide/external-packages) support t
 
 ## Release availability
 
-The current compiler and editor release is v0.4.18. It adds string and
-generic data enums, target branches, browser frame waits, Wasm exports and
-host buffers. See the [release overview](../project/releases#v0418-highlights)
+The current compiler and editor release is v0.4.19. It expands collection
+literal inference, generic Go interoperability and Go-compatible assignment
+behavior. See the [release overview](../project/releases#v0419-highlights)
 for upgrade notes.
 
 Compiler self-update and the scalar-union, object-order and generated-name

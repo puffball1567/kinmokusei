@@ -1,0 +1,17 @@
+import { console } from "kinmokusei/console"
+import go slices from "slices"
+
+function pick<T>(values: T[], fallback: T): T {
+  if (len(values) == 0) {
+    return fallback
+  }
+  return values[0]
+}
+
+function main(): void {
+  const fallback: byte = 7
+  const data: byte[] = [0, 255]
+  console.log(pick([], fallback))
+  console.log(pick([255], fallback))
+  console.log(slices.Equal([0, 255], data))
+}

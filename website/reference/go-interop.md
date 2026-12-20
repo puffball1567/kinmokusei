@@ -218,6 +218,26 @@ arguments and let the receiving call infer the remaining types. In
 `defer` and `go` Task expressions, the callback remains in that call's type
 context while the callee and ordinary arguments are captured.
 
+**Since v0.4.19.** A generic Go function can also supply this context if its
+other arguments or explicit type arguments determine the callback type.
+The compiler checks that Go infers the same type arguments for the function
+and each callback, including when a helper captures them for `defer` or a
+Task. See [generic callbacks](../guide/functions-and-generics.md) for examples.
+
+**Since v0.4.19.** A generic Go Task can receive all the results of a
+single call, including values of private types. In
+`go lib.Add(lib.HiddenPair(n))`, the caller evaluates `HiddenPair` once
+before launching `Add`. The compiler checks that capture preserves the
+Go function signature and every inferred type argument. Fixed and variadic
+parameters are supported. A Task still carries at most one raw Go result.
+
+The caller can pass a concrete value to an interface parameter even when
+a different argument fixes a private type. This includes `any`, `error`
+and accessible named and anonymous interfaces. The argument must satisfy
+the original interface. Variadic arguments are converted individually.
+Expanding a slice still requires an assignable slice type. For example,
+`[]int` cannot expand into `...any`.
+
 When a public Go bound uses `comparable` to filter array or struct types,
 declare the element type parameters before the bound that depends on them.
 For example, with `Pair<E>` combining `~[2]E` and `comparable`, write

@@ -21,7 +21,7 @@ func (c *Checker) recordTypeParameterMethods(program *ast.Program) {
 				properties := map[string]bool{}
 				for _, name := range sortedNativeConstraintMethodNames(methods) {
 					method := methods[name]
-					callable := substituteNativeTypeParameters(method.typeInfo, bindings)
+					callable := c.substituteNativeTypeParameters(method.typeInfo, bindings)
 					if strings.HasPrefix(name, "get ") || strings.HasPrefix(name, "set ") {
 						property := name[4:]
 						if properties[property] {

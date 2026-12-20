@@ -112,7 +112,7 @@ func arrayLengthOperandUnevaluated(expression ast.Expression) bool {
 
 func arrayLengthFieldsUnevaluated(fields []ast.ObjectField) bool {
 	for _, field := range fields {
-		if !arrayLengthOperandUnevaluated(field.Value) {
+		if !arrayLengthOperandUnevaluated(field.Key) || !arrayLengthOperandUnevaluated(field.Value) {
 			return false
 		}
 	}

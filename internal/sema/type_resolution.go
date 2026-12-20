@@ -12,10 +12,14 @@ import (
 func (c *Checker) resolveTypeThroughNativeIndirection(ref ast.TypeRef) Type {
 	c.nativeTypeIndirectionDepth++
 	defer func() { c.nativeTypeIndirectionDepth-- }()
-	return c.resolveType(ref)
+	return c.resolveTypeRef(ref, true)
 }
 
 func (c *Checker) resolveType(ref ast.TypeRef) Type {
+	return c.resolveTypeRef(ref, false)
+}
+
+func (c *Checker) resolveTypeRef(ref ast.TypeRef, indirect bool) Type {
 	if ref.GoInterface && !ref.Nullable {
 		return c.resolveAnonymousInterface(ref)
 	}
@@ -76,7 +80,7 @@ func (c *Checker) resolveType(ref ast.TypeRef) Type {
 		if ref.IsSlice() {
 			element = c.resolveTypeThroughNativeIndirection(*ref.Element)
 		} else {
-			element = c.resolveType(*ref.Element)
+			element = c.resolveTypeRef(*ref.Element, indirect)
 		}
 		if containsTaskType(element) {
 			c.report(ref.Element.Span, "Task cannot be nested inside an array type")
@@ -145,9 +149,13 @@ func (c *Checker) resolveType(ref ast.TypeRef) Type {
 		return Type{Kind: Function, Name: "function", Parameters: parameters, Variadic: ref.Variadic, Result: &result}
 	}
 	if ref.IsObject() {
+		goNames := map[string]string{}
 		fields := map[string]Type{}
 		fieldNames := map[string]string{}
 		for _, field := range ref.ObjectFields {
+			if !c.recordObjectFieldName(goNames, field.Name, field.Span) {
+				continue
+			}
 			if _, duplicate := fields[field.Name]; duplicate {
 				c.report(field.Span, fmt.Sprintf("duplicate object type field %q", field.Name))
 				continue
@@ -184,7 +192,7 @@ func (c *Checker) resolveType(ref ast.TypeRef) Type {
 			return c.resolveType(ref)
 		}
 		if named, ok := c.nativeTypes[ref.Name]; ok && c.isTopLevelAllowed(ref.Span, ref.Name) {
-			return c.resolveNativeDefinedType(ref, named)
+			return c.resolveNativeDefinedType(ref, named, indirect)
 		}
 	}
 	if ref.Name == "Result" {
@@ -450,7 +458,7 @@ func (c *Checker) resolveNativeStructType(ref ast.TypeRef, symbol *structSymbol)
 	for index, parameter := range symbol.typeParameters {
 		bindings[parameter.GoType] = arguments[index]
 	}
-	result := substituteNativeTypeParameters(symbol.typeInfo, bindings)
+	result := c.substituteNativeTypeParameters(symbol.typeInfo, bindings)
 	result.TypeParameters = nil
 	result.TypeArguments = arguments
 	result.Generic = false
@@ -494,7 +502,7 @@ func (c *Checker) nativeDefinedUnderlyingSeen(symbol *nativeTypeSymbol, instanti
 	}
 	visiting[symbol.declaration.Name] = true
 	defer delete(visiting, symbol.declaration.Name)
-	underlying := substituteNativeTypeParameters(symbol.underlying, nativeDefinedTypeBindings(symbol, instantiated))
+	underlying := c.substituteNativeTypeParameters(symbol.underlying, nativeDefinedTypeBindings(symbol, instantiated))
 	dependency := c.nativeDefinedSymbol(underlying)
 	if dependency == nil {
 		return underlying
@@ -549,7 +557,7 @@ func (c *Checker) resolveNativeInterfaceType(ref ast.TypeRef, symbol *interfaceS
 
 func (c *Checker) validateInterfaceTextArguments(symbol *interfaceSymbol, bindings nativeTypeBindings, at source.Span) bool {
 	for _, method := range symbol.methods {
-		if method.goInterfaceMethod && !c.validateInheritedGoText(substituteNativeTypeParameters(method.typeInfo, bindings), at) {
+		if method.goInterfaceMethod && !c.validateInheritedGoText(c.substituteNativeTypeParameters(method.typeInfo, bindings), at) {
 			return false
 		}
 	}

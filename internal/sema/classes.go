@@ -129,7 +129,7 @@ func (c *Checker) declareClass(decl *ast.ClassDecl) {
 			symbol.ancestors = append([]string{decl.Base.Name}, base.ancestors...)
 			symbol.ancestorTypes = append(symbol.ancestorTypes, baseType)
 			for _, ancestorType := range base.ancestorTypes {
-				symbol.ancestorTypes = append(symbol.ancestorTypes, substituteNativeTypeParameters(ancestorType, baseBindings))
+				symbol.ancestorTypes = append(symbol.ancestorTypes, c.substituteNativeTypeParameters(ancestorType, baseBindings))
 			}
 			decl.Ancestors = append(decl.Ancestors, symbol.ancestors...)
 			for _, ancestorType := range symbol.ancestorTypes {
@@ -138,7 +138,7 @@ func (c *Checker) declareClass(decl *ast.ClassDecl) {
 			decl.Base.ResolvedDeclaration = base.declarationSpan
 			for name, field := range base.fields {
 				if !field.static {
-					field.typeInfo = substituteNativeTypeParameters(field.typeInfo, baseBindings)
+					field.typeInfo = c.substituteNativeTypeParameters(field.typeInfo, baseBindings)
 				}
 				symbol.fields[name] = field
 			}
@@ -152,7 +152,7 @@ func (c *Checker) declareClass(decl *ast.ClassDecl) {
 				symbol.implements[name] = true
 			}
 			for _, implemented := range base.implementedTypes {
-				symbol.implementedTypes = append(symbol.implementedTypes, substituteNativeTypeParameters(implemented, baseBindings))
+				symbol.implementedTypes = append(symbol.implementedTypes, c.substituteNativeTypeParameters(implemented, baseBindings))
 			}
 			symbol.goImplements = append(symbol.goImplements, base.goImplements...)
 		}
@@ -345,7 +345,7 @@ func (c *Checker) declareClass(decl *ast.ClassDecl) {
 		symbol.implementedTypes = append(symbol.implementedTypes, contractType)
 		bindings := nativeInterfaceBindings(contract, contractType)
 		for name, required := range contract.methods {
-			requiredType := substituteNativeTypeParameters(required.typeInfo, bindings)
+			requiredType := c.substituteNativeTypeParameters(required.typeInfo, bindings)
 			actual, exists := symbol.methods[name]
 			if required.goInterfaceMethod {
 				actual, exists = classMethodByGoName(symbol, required.goName)
@@ -445,7 +445,7 @@ func (c *Checker) checkClass(decl *ast.ClassDecl) {
 		c.result = c.resolveType(method.ReturnType)
 		c.declareNamedResults(&method.ReturnType)
 		c.checkBlock(method.Body, false)
-		if !method.Abstract && c.result.Kind != Void && !definitelyReturns(method.Body) {
+		if !method.Abstract && c.result.Kind != Void && !blockTerminates(method.Body) {
 			c.report(method.Span, fmt.Sprintf("method %q may complete without returning %s", method.Name, c.result.String()))
 		}
 		c.callableControlState = previousControl
@@ -535,7 +535,7 @@ func (c *Checker) classAncestorType(value Type, baseName string) (Type, bool) {
 	bindings := nativeClassBindings(class, value)
 	for index, ancestor := range class.ancestors {
 		if ancestor == baseName && index < len(class.ancestorTypes) {
-			return substituteNativeTypeParameters(class.ancestorTypes[index], bindings), true
+			return c.substituteNativeTypeParameters(class.ancestorTypes[index], bindings), true
 		}
 	}
 	return Type{}, false

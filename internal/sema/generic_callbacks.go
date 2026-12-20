@@ -23,14 +23,13 @@ func genericArgumentParameter(callable Type, call *ast.CallExpr, index int) Type
 	return expected
 }
 
-// Direct arrow construction and generic declaration references do not execute
-// user code. Delay their checking until other arguments provide their contexts;
-// never reorder emitted arguments
-// or evaluate a source expression twice. The ordinary call checker remains the
-// authority for argument compatibility, arity, constants, and constraints.
-func (c *Checker) checkGenericCallbackArguments(call *ast.CallExpr, callable Type, bindings nativeTypeBindings) []Type {
+// Delay callbacks and pure literals until other arguments supply their context.
+// Check each expression once and keep the emitted arguments in source order.
+// The ordinary call checker still verifies compatibility, arity and constraints.
+func (c *Checker) checkGenericCallbackArguments(call *ast.CallExpr, callable Type, bindings nativeTypeBindings, callbacks *goCallbackProbes) []Type {
 	actuals := make([]Type, len(call.Arguments))
 	pending := make(map[int]*ast.ArrowExpr)
+	var literals []int
 	// Keep contextual construction separate from authoritative inference below.
 	// Explicit arguments and preceding typed values can fix a fresh literal's
 	// storage, but must not default an earlier constant or recheck an expression.
@@ -49,9 +48,12 @@ func (c *Checker) checkGenericCallbackArguments(call *ast.CallExpr, callable Typ
 			switch argument.(type) {
 			case *ast.ArrayLiteralExpr, *ast.ObjectLiteralExpr:
 				c.inferNativeConstraintArguments(callable.TypeParameters, contexts)
-				context := substituteNativeTypeParameters(formal, contexts)
+				context := c.substituteNativeTypeParameters(formal, contexts)
 				if !containsUnboundCallbackType(context, contexts) {
 					actual = c.checkExpressionExpectedSlot(&call.Arguments[i], context)
+				} else if canDeferGenericLiteral(argument) {
+					literals = append(literals, i)
+					continue
 				} else {
 					actual = c.checkExpression(argument)
 				}
@@ -77,7 +79,11 @@ func (c *Checker) checkGenericCallbackArguments(call *ast.CallExpr, callable Typ
 		}
 	}
 	if len(pending) == 0 {
-		return actuals
+		if len(literals) == 0 {
+			return actuals
+		}
+		// Without callbacks these provisional bindings are local to construction.
+		bindings = contexts
 	}
 	numeric := c.genericNumericArguments(call.Arguments, actuals)
 	defaults := map[gotypes.Type]int{}
@@ -111,13 +117,16 @@ func (c *Checker) checkGenericCallbackArguments(call *ast.CallExpr, callable Typ
 				continue
 			}
 		}
-		c.inferGenericArgumentContext(expected, actual, bindings)
+		if len(pending) != 0 && actual.Kind != Invalid {
+			c.inferGenericArgumentContext(expected, actual, bindings)
+		}
 	}
-	c.inferNativeConstraintArguments(callable.TypeParameters, bindings)
 	defaultsApplied := false
-	for len(pending) != 0 {
+	for len(pending) != 0 || len(literals) != 0 {
 		c.inferNativeConstraintArguments(callable.TypeParameters, bindings)
-		progress := false
+		remaining := c.checkReadyGenericLiterals(call, callable, bindings, actuals, literals)
+		progress := len(remaining) < len(literals)
+		literals = remaining
 		// Source order makes independent callbacks and diagnostics deterministic.
 		for i := range call.Arguments {
 			arrow, ok := pending[i]
@@ -130,7 +139,11 @@ func (c *Checker) checkGenericCallbackArguments(call *ast.CallExpr, callable Typ
 				if containsUnboundCallbackType(context, bindings) {
 					continue
 				}
-				actuals[i] = c.checkExpressionExpectedSlot(&call.Arguments[i], context)
+				var receiver *goCallbackContext
+				if callbacks != nil {
+					receiver = &goCallbackContext{index: i, probes: callbacks}
+				}
+				actuals[i] = c.checkExpectedSlot(&call.Arguments[i], context, receiver)
 				_ = c.inferNativeTypeArguments(c.arrowContext(formal), actuals[i], bindings)
 				delete(pending, i)
 				progress = true
@@ -149,6 +162,10 @@ func (c *Checker) checkGenericCallbackArguments(call *ast.CallExpr, callable Typ
 			progress = true
 		}
 		if !progress {
+			if rest, inferred := c.inferStandaloneLiteral(call, callable, literals, bindings, actuals, callbacks != nil); inferred {
+				literals = rest
+				continue
+			}
 			if !defaultsApplied {
 				// A callback with known inputs can supply a typed result before
 				// constants default. Otherwise defaults may unlock its inputs.
@@ -159,6 +176,17 @@ func (c *Checker) checkGenericCallbackArguments(call *ast.CallExpr, callable Typ
 				}
 				defaultsApplied = true
 				continue
+			}
+			// A declared shape such as Map<K, V> or [2]T still needs a
+			// concrete key or element before the literal can be constructed.
+			if c.inferLiteralShapes(call, callable, literals, bindings, callbacks != nil) {
+				continue
+			}
+			// No more sources of context. Check the remaining literals in
+			// source order for ordinary missing-type diagnostics.
+			for _, i := range literals {
+				arg := call.Arguments[i]
+				actuals[i] = c.singleValue(c.checkExpression(arg), arg.GetSpan())
 			}
 			// Report missing annotations rather than inventing a type for a cycle.
 			for i := range call.Arguments {
@@ -190,10 +218,10 @@ func (c *Checker) inferGenericArgumentContext(formal, actual Type, bindings nati
 // A common signature provides context for constructing the argument. Keep the
 // formal parameter itself for inference and the final type-set membership check.
 func (c *Checker) genericCallbackContext(formal Type, bindings nativeTypeBindings) Type {
-	context := c.arrowContext(substituteNativeTypeParameters(formal, bindings))
+	context := c.arrowContext(c.substituteNativeTypeParameters(formal, bindings))
 	if context.Kind == TypeParameter {
 		if signature, ok := c.constrainedCallableType(context); ok {
-			return substituteNativeTypeParameters(signature, bindings)
+			return c.substituteNativeTypeParameters(signature, bindings)
 		}
 	}
 	return context
@@ -244,7 +272,7 @@ func containsUnboundCallbackType(value Type, bindings nativeTypeBindings) bool {
 	return false
 }
 
-func (c *Checker) checkGoGenericCallbackArguments(call *ast.CallExpr, signature *gotypes.Signature, explicit []gotypes.Type) []Type {
+func (c *Checker) checkGoGenericCallbackArguments(call *ast.CallExpr, signature *gotypes.Signature, explicit []gotypes.Type) ([]Type, goCallbackProbes) {
 	// Strip only the signature's parameter declarations to expose its generic
 	// input shapes. Keep the original TypeParam identities for substitutions.
 	shape := gotypes.NewSignatureType(nil, nil, nil, signature.Params(), signature.Results(), signature.Variadic())
@@ -261,5 +289,7 @@ func (c *Checker) checkGoGenericCallbackArguments(call *ast.CallExpr, signature 
 			bindings[parameter], _ = kinmokuseiTypeFromGo(explicit[i])
 		}
 	}
-	return c.checkGenericCallbackArguments(call, callable, bindings)
+	var callbacks goCallbackProbes
+	actuals := c.checkGenericCallbackArguments(call, callable, bindings, &callbacks)
+	return actuals, callbacks
 }

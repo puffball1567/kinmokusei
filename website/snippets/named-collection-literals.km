@@ -1,0 +1,22 @@
+import { console } from "kinmokusei/console"
+
+type Packet = distinct [2]byte
+type Buffer = distinct byte[]
+
+function header(): Packet {
+  return [0, 255]
+}
+
+function main(): void {
+  const original = header()
+  let copied = original
+  copied[0] = 42
+
+  const bytes: Buffer = [1, 2]
+  const shared = bytes
+  shared[0] = 7
+
+  const packets: Packet[] = []
+  const batch = append(packets, [3, 4])
+  console.log(original[0], copied[0], bytes[0], batch[0][1])
+}

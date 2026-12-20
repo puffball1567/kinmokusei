@@ -45,27 +45,44 @@ func upcastGenericMethodReceiver(member *ast.MemberExpr, receiver goast.Expr) go
 	return receiver
 }
 
-func generateInstantiatedValue(expr *ast.IndexExpr) (goast.Expr, error) {
+func generateInstantiatedValue(expr *ast.IndexExpr, callee goast.Expr, prefix ...goast.Expr) (goast.Expr, error) {
 	typeArguments := expr.TypeArguments
 	if len(expr.ResolvedTypeArguments) != 0 {
 		typeArguments = expr.ResolvedTypeArguments
 	}
 	var value goast.Expr
 	proofs := nativeContractExpressions(expr.NativeContractArguments)
-	if member := expr.InstantiatedGenericMethod(); member != nil {
-		if member.MethodExpressionReceiver != nil {
+	if member := expr.InstantiatedGenericMethod(); member != nil || expr.CallbackBinding != nil {
+		if member != nil && member.MethodExpressionReceiver != nil && expr.CallbackBinding == nil {
 			value := genericMethodExpression(member, expr.ResolvedType, typeArguments, proofs)
 			return generateFunctionValueBoundary(expr.ResolvedType, expr.FunctionBoundary, expr.Span, value)
 		}
-		receiver, err := generateGenericMethodReceiver(member)
-		if err != nil {
-			return nil, err
+		args := proofs
+		var binder string
+		if context := expr.CallbackBinding; context != nil {
+			if callee == nil {
+				return nil, fmt.Errorf("contextual callback binding requires a receiving Go function")
+			}
+			binder = callbackBinderName(*context)
+			args = append(append([]goast.Expr{callee}, prefix...), args...)
+		} else {
+			binder = nativeBindingName(goName(member.ResolvedName))
 		}
-		proofs = append(proofs, nativeContractExpressions(member.ReceiverContractArguments)...)
-		binder := goast.NewIdent(nativeBindingName(goName(member.ResolvedName)))
-		// The binder receives the value or pointer now. Its returned function
-		// uses that receiver on every invocation.
-		value = &goast.CallExpr{Fun: indexedGoType(binder, typeArguments), Args: append(proofs, receiver)}
+		// Functions and static methods need only type contracts. Bound methods
+		// capture the receiver here, before any subsequent argument runs.
+		if member != nil {
+			args = append(args, nativeContractExpressions(member.ReceiverContractArguments)...)
+			if member.MethodExpressionReceiver == nil {
+				receiver, err := generateGenericMethodReceiver(member)
+				if err != nil {
+					return nil, err
+				}
+				args = append(args, receiver)
+			} else if expr.CallbackBinding.Receiver == ast.CallbackProjectedReceiver {
+				args = append(args, callbackReceiverProjection(member))
+			}
+		}
+		value = &goast.CallExpr{Fun: indexedGoType(goast.NewIdent(binder), typeArguments), Args: args}
 	} else {
 		object, err := generateExpression(expr.Object)
 		if err != nil {
@@ -87,6 +104,21 @@ func generateInstantiatedValue(expr *ast.IndexExpr) (goast.Expr, error) {
 		}
 	}
 	return generateFunctionValueBoundary(expr.ResolvedType, expr.FunctionBoundary, expr.Span, value)
+}
+
+// Project on invocation so pointer dereferences and value copies observe
+// the receiver passed by Go, even if the callback is stored for later.
+func callbackReceiverProjection(member *ast.MemberExpr) *goast.FuncLit {
+	receiver := goast.NewIdent("__kinmokuseiReceiver")
+	return &goast.FuncLit{
+		Type: &goast.FuncType{
+			Params:  &goast.FieldList{List: []*goast.Field{{Names: []*goast.Ident{receiver}, Type: goType(*member.MethodExpressionReceiver)}}},
+			Results: &goast.FieldList{List: []*goast.Field{{Type: goType(*member.MethodExpressionTarget)}}},
+		},
+		Body: &goast.BlockStmt{List: []goast.Stmt{
+			&goast.ReturnStmt{Results: []goast.Expr{projectGenericMethodReceiver(member, receiver)}},
+		}},
+	}
 }
 
 func genericMethodExpression(member *ast.MemberExpr, signature ast.TypeRef, typeArguments []ast.TypeRef, proofs []goast.Expr) goast.Expr {

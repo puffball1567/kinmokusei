@@ -126,12 +126,36 @@ race-enabled.
 ### Go upstream regression cases
 
 The [generics](../internal/compiler/upstream_go_generics_test.go),
+[callback inference](../internal/compiler/upstream_go_callbacks_test.go),
+[generic Task inputs](../internal/compiler/upstream_go_task_tuple_test.go),
+[Task interface arguments](../internal/compiler/upstream_go_task_interface_test.go),
 [built-ins](../internal/compiler/upstream_go_builtins_test.go),
+[slice inputs](../internal/compiler/upstream_go_collection_inputs_test.go),
+[map keys](../internal/compiler/upstream_go_map_keys_test.go),
+[generic object fields](../internal/compiler/upstream_go_generic_records_test.go),
+[generic collection shapes](../internal/compiler/upstream_go_generic_collection_shapes_test.go),
+[generic literal inference](../internal/compiler/upstream_go_generic_literal_context_test.go),
+[computed map keys](../internal/compiler/upstream_go_computed_map_keys_test.go),
+[map literals](../internal/compiler/upstream_go_map_literals_test.go),
+[named reference collections](../internal/compiler/upstream_go_reference_collections_test.go),
+[named collection literals](../internal/compiler/upstream_go_named_literals_test.go),
+[complex numbers](../internal/compiler/upstream_go_complex_test.go),
+[conversions to type parameters](../internal/compiler/upstream_go_parameter_conversions_test.go),
+[nonconstant conversions](../internal/compiler/upstream_go_conversion_requirements_test.go),
+[tagged and unsafe Go conversions](../internal/compiler/upstream_go_conversion_imports_test.go),
+[assignability requirements](../internal/compiler/upstream_go_assignability_requirements_test.go),
+[integer enum constants](../internal/compiler/upstream_go_enum_constants_test.go),
 [shifts](../internal/compiler/upstream_go_shifts_test.go),
 [collections](../internal/compiler/upstream_go_collections_test.go),
 [channels](../internal/compiler/upstream_go_channels_test.go),
 [method sets](../internal/compiler/upstream_go_methodsets_test.go),
-[equality](../internal/compiler/upstream_go_equality_test.go), and
+[equality](../internal/compiler/upstream_go_equality_test.go),
+[comparison requirements](../internal/compiler/upstream_go_comparison_requirements_test.go),
+[range](../internal/compiler/upstream_go_range_test.go),
+[switches](../internal/compiler/upstream_go_switch_test.go),
+[terminating statements](../internal/compiler/upstream_go_termination_test.go),
+[labels and jumps](../internal/compiler/upstream_go_labels_test.go),
+[type switches and scoped writes](../internal/compiler/upstream_go_type_switch_test.go), and
 [assignments and calls](../internal/compiler/upstream_go_assignments_test.go) matrices exercise
 selected Go 1.23.12 regressions in independently written Go and Kinmokusei
 programs. Each pair must agree on acceptance or rejection. Accepted Kinmokusei
@@ -140,19 +164,328 @@ source line and the reason for the rejection in both implementations.
 
 | Go upstream file | Cases | Kinmokusei behavior exercised |
 |---|---:|---|
+| [functions.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/examples/functions.go) | 34 | Channel direction in direct arguments and nested callback signatures, nil slices, defined slices, variadic inference and constant overflow |
+| [issue59958.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/fixedbugs/issue59958.go) | 13 | Partial callback instantiation, type arguments inferred from results, unused type parameters, deferred and concurrent calls |
+| [issue60747.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/fixedbugs/issue60747.go) | 6 | Consistent input and result types for assigned and returned generic function values, including defined types |
 | [issue59956.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/fixedbugs/issue59956.go) | 7 | Independent callback instantiation, typed variadic arguments before and after generic callbacks, explicit empty calls, missing or conflicting type information |
 | [issue50426.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/fixedbugs/issue50426.go) | 6 | Constraint inference before untyped constant defaulting, named slice identity, exact dependent result types, incompatible element types |
 | [issue60562.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/fixedbugs/issue60562.go) | 2 | Transparent aliases and distinct types in inferred callback signatures |
-| [typeinference.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/typeinference.go) | 3 | Explicit generic defined-type arity and dependent constraint validation |
-| [comparable.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/spec/comparable.go) | 4 | Defined scalars, pointers to slices, slices, and arrays with slice elements |
-| [builtins0.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/builtins0.go) | 50 | Built-in arity, named types, spread, multiple-result forwarding, constant and runtime lengths, collection mutation, capacity, and ordered operands |
-| [shifts.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/shifts.go) | 21 | Constant operands, signed shift counts, contextual types, width overflow, and rejection of floating runtime shifts |
-| [expr3.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/expr3.go) | 31 | Array and pointer indexing, raw string byte offsets, array addressability, slice type identity, and static bounds |
-| [stmt0.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/stmt0.go) | 83 | Map-slot assignment and addressability, typed keys and values, checked channel receives, direction checks, channel range, select cases, multiple assignment, return and argument forwarding, and `go`/`defer` call rules |
+| [typeinference.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/typeinference.go) | 90 | Explicit generic defined-type arity, dependent constraints and literal inference from arguments, collection entries and object fields |
+| [comparable.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/spec/comparable.go) | 15 | Defined scalars, pointers to slices, noncomparable collections, explicit and inferred type arguments, and interface type arguments |
+| [comparisons.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/spec/comparisons.go) | 75 | Equality and order, mixed type sets, typed and untyped operands, target range checks, nil comparison, nested structural fields, and untyped results in boolean destinations |
+| [assignability.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/spec/assignability.go) | 68 | Named and unnamed types, bounded source and target types, channel direction and element identity, interface method bounds, nil eligibility, and constant representability |
+| [conversions.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/spec/conversions.go) | 78 | Constant representability, named records and pointers, numeric type sets, text and slices, slice-to-array conversion, and opt-in unsafe pointer conversions |
+| [builtins0.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/builtins0.go) | 147 | Contextual delete keys, nil spread, contextual slice literals, complex construction and projection, typed and untyped components, built-in arity, named types, spread, multiple-result forwarding, constant and runtime lengths, collection mutation, capacity, and ordered operands |
+| [const1.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/const1.go) | 22 | Typed Go constants compared with integer enum members, exact numeric expressions, explicit conversions, rounding and representability |
+| [shifts.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/shifts.go) | 43 | Constant operands, signed shift counts, contextual types including private Go Task parameters, width overflow, and rejection of floating runtime shifts |
+| [expr3.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/expr3.go) | 246 | Computed keys, map literal typing and duplicate keys, named class and interface collections, named collection literals, fixed-array map keys, interface arguments, slice expansion, generic Task calls with fixed and variadic parameters, multiple results and explicit type arguments, array and pointer indexing, raw string byte offsets, array addressability, slice type identity, indexed writes and static bounds |
+| [stmt0.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/stmt0.go) | 347 | Type switch scopes and case identity, bound defaults, write-only headers, switch operands, duplicate constants, labeled fallthrough, array, pointer, slice and string range bindings, map-slot assignment, stores through map pointer payloads, direct and promoted field stores, addressability, typed keys and values, contextual comma-ok status, checked channel receives, direction checks, channel range, select cases and single or paired receive stores, multiple assignment to names, fields, indices and pointers, return and argument forwarding, and `go`/`defer` call and argument context rules |
+| [stmt1.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/stmt1.go) | 64 | Final statements, conditional returns, loops, nested breaks, switch fallthrough, type switches and select |
+| [gotos.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/gotos.go) | 18 | Forward, backward and outward jumps, block-end targets, skipped declarations and illegal block entry |
+| [labels.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/labels.go) | 18 | Blank, missing and unused labels, stacked labels, enclosing targets for break and continue |
 | [methodsets.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/methodsets.go) | 31 | Bound and explicit receivers, pointer method addressability, method promotion through value and pointer embeddings, and interface constraints |
+| [range_int.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/spec/range_int.go) | 21 | Integer bounds, default and defined types, overflow and binding count |
+| [range.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/spec/range.go) | 21 | Iterator signatures, named callbacks, zero to two yielded values and binding types |
 | [expr2.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/expr2.go) | 34 | Array, record, pointer, interface, and channel comparison, named type identity, and nil-only comparison |
+| [typeAliases1.8.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/spec/typeAliases1.8.go) | 12 | Ordinary alias identity, distinct types, collection keys, channel direction, composite literals, and aliases of concrete generic instances |
+| [cycles5a.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/cycles5a.go) | 12 | Recursive declarations with aliases through pointers, arrays, slices, maps, channels, and functions, forward and reverse ordering, invalid map keys, and rejection of alias-only or by-value cycles |
+| [typeAliases1.23b.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/spec/typeAliases1.23b.go) | 21 | Generic alias arity, bound implication, argument permutations, nested aliases, inference, and identity |
+| [expr1.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/expr1.go) | 38 | Binary arithmetic and bitwise operand representability, defined numeric identity, generic bounds, constant zero diagnostics, and runtime divisors and shift counts |
+| [issues1.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/issues1.go) | 17 | Pointer-constrained reads, writes and address-taking, dependent and exact bounds, and rejection of nonpointer or differing pointee alternatives |
+| [expr0.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/expr0.go) | 5 | Invalid concrete dereferences, address-taking and pointer writes |
 
-The matrices contain 272 pairs, with 137 accepted and 135 rejected.
+The matrices contain 1,511 pairs, with 852 accepted and 659 rejected.
+Each pair checks one type-checking decision. The runtime comparisons below
+count input combinations separately.
+
+### Go deferred and concurrent call argument requirements
+
+The [call matrix](../internal/compiler/upstream_go_call_capture_test.go)
+checks boolean argument context in direct `go`, structured tasks, and
+`defer`, including calls registered inside exception blocks. The
+[runtime comparison](../internal/compiler/upstream_go_call_capture_runtime_test.go)
+covers eager argument evaluation, deferred call order, variadic arguments,
+contextual map keys, and defined boolean types private to a Go package.
+The [generic defer interface matrix and runtime comparison](../internal/compiler/upstream_go_generic_defer_interfaces_test.go)
+check concrete values assigned to named or anonymous Go interfaces, typed nil,
+variadic arguments and spread, callback inference, and private integer shift
+context. The runtime comparison exercises 44 combinations, including unwinding
+after a negative shift during registration.
+
+### Go comma-ok status requirements
+
+The [status type matrix](../internal/compiler/upstream_go_checked_status_test.go)
+checks direct assignment to defined boolean types, defaults for inferred
+bindings, and rejection of incompatible destinations. The
+[runtime comparison](../internal/compiler/upstream_go_checked_status_runtime_test.go)
+covers map hits and misses, open and closed channels, selected and default
+cases, assertions including typed nil, setters, generic destinations, and
+writes to an unexported defined boolean type through a public Go field.
+
+### Go multiple assignment requirements
+
+The [type-check matrix](../internal/compiler/upstream_go_multiple_targets_test.go)
+covers writable fields, indices and dereferences, rejected destinations,
+result arity, and typed map keys. The
+[runtime comparison](../internal/compiler/upstream_go_multiple_targets_runtime_test.go)
+checks target and producer evaluation, overwritten indices and slice
+descriptors, left-to-right writes, bounds and nil panic timing, checked
+receives and lookups, and constructor and setter behavior.
+
+### Go select receive assignment requirements
+
+The [channel matrix](../internal/compiler/upstream_go_channels_test.go)
+checks single and paired receive assignment targets, including implicit and
+explicit field selectors, indexed fields, array pointers and contextual map
+keys. The [single receive comparison](../internal/compiler/upstream_go_single_select_store_runtime_test.go)
+covers selection before target evaluation, closed channels, nested bounds and
+nil panics, and a changed inner slice. The
+[paired receive comparison](../internal/compiler/upstream_go_paired_select_store_runtime_test.go)
+covers partial writes, retained array storage, setter calls, non-null
+validation, and Go import aliases in targets and bodies.
+
+### Go field assignment requirements
+
+The [field assignment matrix](../internal/compiler/upstream_go_field_assignment_test.go)
+covers addressability, defined field types, generic receivers and embedded Go
+structs. The [runtime comparison](../internal/compiler/upstream_go_field_assignment_runtime_test.go)
+observes receiver and RHS evaluation, updates through explicit or promoted
+selectors, nil and bounds panic timing, and writes when the RHS replaces an
+embedded pointer.
+
+### Go indexed assignment requirements
+
+The [indexed assignment matrix](../internal/compiler/upstream_go_indexed_assignment_test.go)
+checks target addressability, static bounds, typed index contexts and map keys.
+The [runtime matrix](../internal/compiler/upstream_go_indexed_assignment_runtime_test.go)
+compares nested slices and arrays, array pointers, nil maps, generic bounds,
+RHS failure priority, and source-ordered index evaluation with independent Go.
+
+### Go pointer indirection requirements
+
+The [pointer matrix](../internal/compiler/upstream_go_pointer_indirection_test.go)
+checks plain and named pointers, aliases, pointee identity, and inferred
+dependent bounds. The [runtime comparison](../internal/compiler/upstream_go_pointer_indirection_runtime_test.go)
+checks shared mutation and copied values, an imported Go pointer constraint,
+single evaluation, and the timing of nil-pointer panics. The
+[source contract cases](../internal/sema/pointer_indirection_test.go) verify
+nullable and verified text pointees and callback `Result` contracts.
+
+### Go arithmetic requirements
+
+The [arithmetic matrix](../internal/compiler/upstream_go_arithmetic_test.go)
+checks constant operands on both sides, named numeric types, and
+representability across constraint alternatives.
+The [runtime comparison](../internal/compiler/upstream_go_arithmetic_runtime_test.go)
+checks all 256 inputs for signed and unsigned 8-bit arithmetic, generic
+instances at two widths, floating-point division by zero, and evaluation before
+integer division and shift panics. The
+[target-size tests](../internal/sema/target_numeric_test.go) compare machine-width
+arithmetic and bitwise updates with Go on 32-bit and 64-bit targets.
+
+### Go alias requirements
+
+The [alias matrices](../internal/compiler/upstream_go_alias_requirements_test.go)
+check alias identity and finite recursion. The generic alias matrix and the
+[Go package interop fixture](../internal/compiler/imported_generic_alias_requirements_test.go)
+use Go 1.24 or later, when Go generic aliases became stable. The interop
+fixture also compares method calls and shared mutation with handwritten Go.
+The [recursive alias fixture](../internal/compiler/recursive_alias_test.go)
+runs on Go 1.23 and later. It compares pointer identity, shared slice mutation,
+and function dispatch. Kinmokusei expands source generic aliases in emitted Go.
+
+### Go comparison requirements
+
+The [comparison rule matrix](../internal/compiler/upstream_go_comparison_requirements_test.go)
+covers Go 1.23 equality, ordering, and satisfaction of `comparable` bounds.
+The [runtime comparisons](../internal/compiler/upstream_go_comparison_requirements_runtime_test.go)
+check values and recovered panics.
+
+| Requirement | Source checks | Runtime comparisons |
+|---|---|---|
+| Ordered types | Integer, float, and string terms, mixed ordered bounds, and invalid boolean or complex ordering | All six comparison operators on integer, text, and floating-point values, including NaN and signed zero |
+| Constant operands | Range and rounding on both sides of a comparison, representability across the entire bound, and boxing to an interface | Byte endpoints, shifted operands and negative-shift panics, float32 rounding, and wide unsigned constants |
+| Composite types | Arrays, structural fields, and comparable pointers, including fields or elements that prevent value comparison | Field comparison order, single evaluation of operands, and early exit before an uncomparable dynamic field |
+| Comparison results | The [result type matrix](../internal/compiler/upstream_go_comparison_results_test.go) covers defined boolean destinations, generic inference, and ordinary defaulting | The [result comparison](../internal/compiler/upstream_go_comparison_results_runtime_test.go) checks captured arguments, keys, fields, return values, short-circuiting, and floating-point edge cases |
+| Nil and channel direction | Compatible channel directions, incompatible channel type sets, and nil comparisons with constrained pointers, slices and maps | The [existing equality comparisons](../internal/compiler/upstream_go_equality_runtime_test.go) cover nil interface and typed-nil cases |
+| Comparable type arguments | Interface arguments, comparable parameter forwarding, and rejection of slices, maps, and unconstrained parameters | Generic equality over interface values, including conflicting dynamic types and panics for matching noncomparable dynamic types |
+
+The [target-width tests](../internal/sema/target_numeric_test.go) also check
+integer comparison diagnostics on 386, amd64, arm and arm64.
+
+### Go assignment requirements
+
+The [assignment rule matrix](../internal/compiler/upstream_go_assignability_requirements_test.go)
+exercises Go's assignability rules through implicit return assignments.
+The [runtime comparisons](../internal/compiler/upstream_go_assignability_requirements_runtime_test.go)
+check the observable behavior of the transfers.
+
+| Requirement | Source checks | Runtime comparisons |
+|---|---|---|
+| Identity and unnamed destinations | Nominal scalar identity, distinct named slices with equal storage, and bidirectional transfers between named and unnamed arrays, slices, maps, pointers and functions | Copied arrays, shared slices and maps, function calls and evaluation count |
+| Directional channels | Bidirectional sources, named direction targets, incompatible directions and element identities, and heterogeneous constraints | Send and receive on the same queue, capacity and closed-channel state |
+| Type parameters | Concrete-to-parameter and parameter-to-concrete transfers, exact terms, and independent parameters with the same constraint | Transfers into named collections and forwarding from an interface-constrained result |
+| Interface method sets | Named bounds, declared ancestry and generic arguments, and rejection of assignment from an interface to an unknown implementation | Mutation through one view is observable by other views. A boxed typed nil retains its Go method set |
+| Nil and untyped constants | All members of a constraint must accept nil or represent the constant, including signed and unsigned width boundaries | Native interface storage rejects a nil interface value after generic boxing, including when forwarding multiple results |
+
+Transfers using runtime interface bounds retain the named source-interface
+relationship and source method contracts. The
+[semantic cases](../internal/sema/interface_bound_assignment_test.go)
+exercise unrelated interfaces and mismatches in verified text and nullability.
+Other assignment forms, including tuple reassignment and statement ordering,
+have their own [type-check pairs](../internal/compiler/upstream_go_assignments_test.go)
+and [runtime cases](../internal/compiler/upstream_go_assignment_defer_runtime_test.go).
+
+The [type parameter conversion comparison](../internal/compiler/type_parameter_conversion_test.go)
+also checks five constant conversion results. It covers the implicit
+`uint8` maximum, integer and text results from one mixed constraint, and
+the exact integer result and rounded floating-point bits when converting
+the largest `uint64` value.
+
+### Go conversion requirements
+
+The conversion review uses the rules exercised by Go 1.23.12's
+`spec/conversions.go`. Each row identifies the covered cases and the
+observable results checked against handwritten Go.
+
+| Requirement | Source checks | Runtime comparisons |
+|---|---|---|
+| Constants in a generic type set | Implicit assignment, explicit conversion, overflow, fractional and complex operands, default integer materialization, and rejection in constant-length contexts | Exact integer and text values, floating-point bits |
+| Same underlying type | Record identity, alternatives on the source and target, differing tags, and incompatible field types | Value copies and destination JSON tags |
+| Pointer base types | Compatible unnamed pointers, named pointer restrictions, and incompatible referents | Writes through the converted pointer |
+| Integer, floating-point, and complex types | All nine signed, unsigned, and real-float type-set combinations, complex widths, and incompatible unions | Truncation, rounding, signed zero, and infinity |
+| Integer, byte slice, or rune slice to text, and text to slices | Concrete and constrained operands, mixed type sets, and incompatible pointers | UTF-8 encoding, invalid code points, raw bytes, and decoding |
+| Slice to array or array pointer | Dependent element type and matching element identity | Copy, shared writes, and short lengths including slices with sufficient capacity |
+| Unsafe pointer and address types | Generic conversions with explicit unsafe permission, and rejection of incompatible integer types | Conversion to a named address type for a live pointer and nil |
+
+[Native runtime comparisons](../internal/compiler/upstream_go_conversion_requirements_runtime_test.go)
+and [imported runtime comparisons](../internal/compiler/upstream_go_conversion_imports_test.go)
+exercise these paths. Assignment rules also have a separate
+[pair matrix](../internal/compiler/upstream_go_assignments_test.go). The
+[text contract tests](../internal/sema/text_contracts_test.go) check the source
+rule requiring a `Result` when raw bytes may enter verified text. The unchecked
+integer-address-to-pointer forms are covered at type-check time.
+
+The [complex comparison](../internal/compiler/upstream_go_complex_runtime_test.go)
+checks 1,152 outcomes across two precisions, 144 component pairs and four
+execution paths per pair. It compares component bits, argument and deferred
+call order, and panics. A separate check compares folded enum values against
+typed Go constants, including imported constants and precision boundaries.
+
+The [termination comparison](../internal/compiler/upstream_go_termination_runtime_test.go)
+checks 60 normal paths and 381 injected panics. It compares six forms of
+control flow against handwritten Go loops, including jumps from switches
+and selects. Each run checks the result, callback order, deferred calls
+and recovered panic value.
+
+The [switch comparison](../internal/compiler/upstream_go_switch_runtime_test.go)
+checks 13 normal paths and 103 interruptions per clause form. It compares
+Go-style and TS-style switches with handwritten Go at each reachable call,
+including deferred calls. Five more inputs check return values after labeled
+fallthrough. Duplicate constant diagnostics in the type-check matrix also
+verify the location of the previous Go case.
+
+The [type switch comparison](../internal/compiler/upstream_go_type_switch_runtime_test.go)
+checks 225 outcomes across five dispatch forms. It compares the subject
+evaluation count, dynamic types, typed nils, captured values, and panics
+during subject or body evaluation. Grouped callback cases keep the original
+interface. The [reference read tests](../internal/compiler/reference_reads_test.go)
+separately enforce the non-null check when reading a narrowed callback.
+The [scoped assignment comparison](../internal/compiler/scoped_assignment_parity_test.go)
+checks 45 paths with write-only inner bindings. It compares outer storage and
+side effects in type switches, select receives, range loops and for clauses.
+
+The [array range comparison](../internal/compiler/upstream_go_range_storage_test.go)
+checks 28 combinations of source, binding and pointer state and 48 combinations
+of mutation and early exit. It compares evaluations, reads through nil pointers,
+panic timing, array copies and shared storage. The
+[nested iterator comparison](../internal/compiler/upstream_go_range_control_test.go)
+covers control transfers exercised by Go's
+[rangefunc tests](https://github.com/golang/go/blob/go1.23.12/src/cmd/compile/internal/rangefunc/rangefunc_test.go).
+It checks five normal completions and seven exits at each of 30 loop positions
+against handwritten Go, including yield order, deferred calls and panic values.
+
+The [channel callback comparison](../internal/compiler/upstream_go_callback_transport_runtime_test.go)
+exercises 234 combinations of channel state, operation, call form and value.
+Direct, deferred and awaited calls must agree with handwritten Go on evaluation
+count, callbacks, panic timing and the remaining buffered values. The
+[generic Task comparison](../internal/compiler/generic_task_capture_parity_test.go)
+checks 432 combinations of signed 8-bit values, runtime shift counts, worker
+outcomes and value or void Tasks. It distinguishes a negative shift before
+launch from a panic delivered at `await` and checks writes before the panic.
+
+The [private Task shift type matrix](../internal/compiler/upstream_go_private_task_shift_test.go)
+checks assignment context and representability for unexported Go parameters.
+The [runtime comparison](../internal/compiler/upstream_go_private_task_shift_runtime_test.go)
+covers value and void Tasks, callee evaluation order, methods, variadic calls,
+contextual callbacks, integer width, and panics before launch or at `await`.
+
+The [private Task input comparison](../internal/compiler/generic_task_tuple_test.go)
+checks 325 outcomes against handwritten Go. For each of 65 inputs it compares
+a nine-result vector, receiver and argument evaluation order, detached
+delivery, a producer panic and a worker panic. The vector covers different
+private types, a partial type argument list and empty and nonempty variadic tails.
+
+The [Task interface comparison](../internal/compiler/generic_task_interface_test.go)
+checks 16 results and one evaluation trace for each of 65 inputs, for 1,105
+comparisons with handwritten Go. It covers dynamic types, nil interfaces,
+typed nil pointers, generic callbacks, mixed variadic arguments and named
+and anonymous method interfaces.
+
+The [slice input comparison](../internal/compiler/upstream_go_collection_inputs_runtime_test.go)
+checks 304 combinations of length, spare capacity, operation and shift count,
+plus 195 comparisons of interfaces, callbacks and virtual dispatch. It checks
+nil preservation, storage sharing, truncation and panic timing. The handwritten
+Go copy case sequences the shift before the next call explicitly to test
+Kinmokusei's left-to-right evaluation rule.
+
+The [generic object comparison](../internal/compiler/upstream_go_generic_records_runtime_test.go)
+checks 512 results against handwritten Go structs. It covers inference
+across sibling fields, nested fixed arrays, maps, callback counts and
+shallow copies that share slice storage.
+
+The [generic collection comparison](../internal/compiler/upstream_go_generic_collection_shapes_runtime_test.go)
+checks 512 results against explicit Go constructions. It exercises inferred
+keys, nested slices, named fixed arrays, mutations, `maps.Clone` and
+callback invocation counts.
+
+The [generic literal comparison](../internal/compiler/upstream_go_generic_literal_context_runtime_test.go)
+checks 512 outcomes against handwritten Go with explicit composite types.
+It tests all 256 byte values across nested arrays, maps, callbacks and Go
+library calls, plus 256 evaluation-order traces with a stateful counter.
+The type-check matrix also covers overflow, duplicate keys, length errors
+and incompatible stored slices.
+
+The [computed key comparison](../internal/compiler/upstream_go_computed_map_keys_runtime_test.go)
+runs 2,304 checks across 256 inputs. It covers imported calls, fixed-array
+keys, class identity, evaluation order, repeated runtime keys and seven
+shift counts including panic timing.
+
+The [map literal comparison](../internal/compiler/upstream_go_map_literals_runtime_test.go)
+runs 512 checks across named and nested maps, imported HTTP headers, byte-string
+keys, callbacks, class values, shared storage and value evaluation order.
+
+The [reference collection comparison](../internal/compiler/upstream_go_reference_collections_runtime_test.go)
+uses 256 signed inputs across three checks. These 768 comparisons cover
+virtual dispatch through interfaces, slice sharing, fixed-array copies,
+class key identity, channel transfer and clearing nullable references.
+
+The [named literal comparison](../internal/compiler/upstream_go_named_literals_runtime_test.go)
+checks all 256 byte values for array copies, slice sharing, nil and empty
+slices, recursive literals, callbacks, channels and generic constructors.
+Nine shift counts per byte also check evaluation order, deferred arguments
+and panic timing. These 2,816 comparisons are supplemented by
+[256 interop cases](../internal/compiler/named_collection_inference_test.go)
+with shadowed type names and private Go parameter types.
+
+The [map key comparison](../internal/compiler/upstream_go_map_keys_runtime_test.go)
+checks 784 combinations of key, shift count, initial map state and operation.
+It compares presence, stored values, side effects and panic timing, including
+deferred deletion and select receive targets. Another 256 cases use a named
+array key and 65 check identity through a base class. The
+[generic map comparison](../internal/compiler/generic_collection_mutation_test.go)
+checks 256 keys across two map types with different payloads.
+
 The [generic runtime comparison](../internal/compiler/upstream_go_generics_runtime_test.go)
 exercises callback order, empty variadics, named slices, and inferred results.
 The [built-ins runtime comparison](../internal/compiler/upstream_go_builtins_runtime_test.go)

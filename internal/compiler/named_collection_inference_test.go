@@ -16,9 +16,19 @@ func TestNamedCollectionInferenceMatchesGo(t *testing.T) {
 		"go.mod": "module named-collection-inference.test\n\ngo 1.23\n",
 		"api/api.go": `package api
 type Values []int
+type hidden [2]byte
+type hiddenSlice []byte
+func Score(p hidden, buf hiddenSlice) int { return int(p[0])+int(p[1])+len(buf) }
 func Numbers()Values{return Values{11,12}}`,
 		"entry.km": `import go api from "named-collection-inference.test/api";
 type Values<T>=distinct T[];
+type Bytes=distinct byte[];
+function shadow(Bytes:byte):Bytes { return [Bytes,255]; }
+export function Literals(n:byte):int {
+  const nums:api.Values=[int(n),4];
+  const b=shadow(n);
+  return api.Score([n,255],[])+api.Score([0,n],[n,0])+nums[1]+int(b[0]);
+}
 type Lookup=distinct Map<string,int>;
 type Pair=distinct [2]int;
 type Ref=distinct *int;
@@ -89,6 +99,15 @@ export function Run():int{
 	}
 	reference := `package reference
 type ApiValues []int
+type hidden [2]byte
+type hiddenSlice []byte
+func score(p hidden, b hiddenSlice) int { return int(p[0])+int(p[1])+len(b) }
+type bytes []byte
+func shadow(bytes byte) bytes { return []byte{bytes,255} }
+func Literals(n byte) int {
+	nums:=ApiValues{int(n),4}
+	return score(hidden{n,255},hiddenSlice{})+score(hidden{0,n},hiddenSlice{n,0})+nums[1]+int(shadow(n)[0])
+}
 func numbers()ApiValues{return ApiValues{11,12}}
 type Values[T any][]T
 type Lookup map[string]int
@@ -123,6 +142,11 @@ func Run()int{values:=Values[int]{3,4};m:=Lookup{"x":5};pair:=Pair{6,7};n:=8;ch:
 `
 	comparison := `package collections_test
 import("testing";g "named-collection-inference.test";r "named-collection-inference.test/reference")
+func TestLiterals(t *testing.T){
+	for i:=0; i<256; i++ {
+		if got,want:=g.Literals(byte(i)),r.Literals(byte(i)); got!=want { t.Fatalf("value %d: %d want %d", i,got,want) }
+	}
+}
 func TestInference(t *testing.T){if got,want:=g.Run(),r.Run();got!=want{t.Fatalf("got %d want %d",got,want)}}
 func TestForward(t *testing.T){if got,want:=g.Forward(),r.Forward();got!=want{t.Fatalf("forward got %d want %d",got,want)}}
 func TestClasses(t *testing.T){if got,want:=g.Classes(),r.Classes();got!=want{t.Fatalf("classes got %d want %d",got,want)}}

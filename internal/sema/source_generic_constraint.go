@@ -49,7 +49,7 @@ func (c *Checker) sourceConstraintOperand(term ast.TypeSetTerm, storageBoundRead
 			}
 		}
 		if symbol.constraintSourceMethods != nil {
-			operand.sourceMethods = substituteConstraintMethods(symbol.constraintSourceMethods, bindings)
+			operand.sourceMethods = c.substituteConstraintMethods(symbol.constraintSourceMethods, bindings)
 			for _, raw := range symbol.constraintRawMethods {
 				for _, method := range operand.methods {
 					if raw.Id() == method.Id() {
@@ -175,7 +175,7 @@ func (c *Checker) instantiateNativeConstraint(ref ast.TypeRef, symbol *interface
 	} else {
 		shapes = make([]Type, len(symbol.constraintTermTypes))
 		for i, term := range symbol.constraintTermTypes {
-			shapes[i] = substituteNativeTypeParameters(term, bindings)
+			shapes[i] = c.substituteNativeTypeParameters(term, bindings)
 		}
 	}
 	if c.pendingBoundInstances != nil {

@@ -1,6 +1,7 @@
 package codegen
 
 import (
+	"fmt"
 	goast "go/ast"
 	"go/token"
 
@@ -14,11 +15,27 @@ func evaluatedValue(value goast.Expr) goast.Expr {
 	return &goast.CallExpr{Fun: goast.NewIdent(evaluationValueName), Args: []goast.Expr{value}}
 }
 
+// A snapshot defaults an untyped boolean to bool. Restore its context
+// without naming the destination type, which may be private to a Go package.
+func untypedBooleanValue(value goast.Expr) goast.Expr {
+	return &goast.BinaryExpr{X: value, Op: token.EQL, Y: goast.NewIdent("true")}
+}
+
+func hasUntypedBooleanResult(expression ast.Expression) bool {
+	switch expr := expression.(type) {
+	case *ast.BinaryExpr:
+		return expr.UntypedBoolean
+	case *ast.UnaryExpr:
+		return expr.UntypedBoolean
+	}
+	return false
+}
+
 // A generic Go function declaration is immutable. Leave it in the receiving
 // call when its instantiation needs that call's type context.
 func usesGoCallbackContext(expression ast.Expression) bool {
 	value, ok := expression.(*ast.IndexExpr)
-	return ok && value.InferGoTypeArguments
+	return ok && value.InferGoTypeArguments && value.CallbackBinding == nil
 }
 
 // A Go call boundary fixes an earlier value before subsequent calls/receives.
@@ -40,6 +57,9 @@ func snapshotOrderedValue(source ast.Expression, value goast.Expr) goast.Expr {
 	}
 	if usesGoCallbackContext(source) {
 		return value
+	}
+	if hasUntypedBooleanResult(source) {
+		return untypedBooleanValue(evaluatedValue(value))
 	}
 	if hasContextualShift(source) {
 		switch source := source.(type) {
@@ -138,13 +158,13 @@ func evaluationMayHaveEffects(expression ast.Expression) bool {
 		}
 	case *ast.ObjectLiteralExpr:
 		for _, field := range expr.Fields {
-			if evaluationMayHaveEffects(field.Value) {
+			if evaluationMayHaveEffects(field.Key) || evaluationMayHaveEffects(field.Value) {
 				return true
 			}
 		}
 	case *ast.GoCompositeLiteralExpr:
 		for _, field := range expr.Fields {
-			if evaluationMayHaveEffects(field.Value) {
+			if evaluationMayHaveEffects(field.Key) || evaluationMayHaveEffects(field.Value) {
 				return true
 			}
 		}
@@ -181,6 +201,14 @@ func orderFieldValues(source []ast.ObjectField, values []goast.Expr) {
 			field.Value = snapshotOrderedValue(source[i].Value, field.Value)
 		}
 		later = later || evaluationMayHaveEffects(source[i].Value)
+		// A computed map key precedes its own value as well as later
+		// entries. Preserve a plain read before either can change it.
+		if key := source[i].Key; key != nil {
+			if later {
+				field.Key = snapshotOrderedValue(key, field.Key)
+			}
+			later = later || evaluationMayHaveEffects(key)
+		}
 	}
 }
 
@@ -217,31 +245,42 @@ func __kinmokuseiEvalShiftCount[T interface{~int|~int8|~int16|~int32|~int64|~uin
 	return parseDeferSupport(source)
 }
 
-func generateOrderedAssignment(source *ast.AssignmentStmt, target, value goast.Expr) (goast.Stmt, error) {
-	if !evaluationMayHaveEffects(source.Value) {
-		return &goast.AssignStmt{Lhs: []goast.Expr{target}, Tok: goAssignmentToken(source.Operator), Rhs: []goast.Expr{value}}, nil
-	}
-	if _, simple := source.Target.(*ast.IdentifierExpr); simple && (source.Operator == "" || source.Operator == "=") {
-		return &goast.AssignStmt{Lhs: []goast.Expr{target}, Tok: token.ASSIGN, Rhs: []goast.Expr{value}}, nil
-	}
-	if member, ok := source.Target.(*ast.MemberExpr); ok && (source.Operator == "" || source.Operator == "=") {
-		if object, ok := member.Object.(*ast.IdentifierExpr); ok && (object.Name == "this" || member.Go && !member.GoField) {
-			return &goast.AssignStmt{Lhs: []goast.Expr{target}, Tok: token.ASSIGN, Rhs: []goast.Expr{value}}, nil
+func generateOrderedAssignment(source *ast.AssignmentStmt, value goast.Expr) (goast.Stmt, error) {
+	plain := source.Operator == "" || source.Operator == "="
+	direct := !evaluationMayHaveEffects(source.Value)
+	if plain {
+		switch target := source.Target.(type) {
+		case *ast.IdentifierExpr:
+			direct = true
+		case *ast.IndexExpr:
+			// Generating an index as a read can take the base's address
+			// before evaluating its index. A store captures the operands.
+			direct = direct && !evaluationMayHaveEffects(target)
+		case *ast.MemberExpr:
+			direct = direct && (target.StoreReceiver == ast.NoFieldStoreReceiver || !evaluationMayHaveEffects(target.Object))
+			if object, ok := target.Object.(*ast.IdentifierExpr); ok && (object.Name == "this" || target.Go && !target.GoField) {
+				direct = true
+			}
 		}
 	}
-	body := &goast.BlockStmt{}
-	if indexed, ok := source.Target.(*ast.IndexExpr); ok && indexed.MapIndex {
-		index := target.(*goast.IndexExpr)
-		m, key := goast.NewIdent("__kinmokuseiAssignmentMap"), goast.NewIdent("__kinmokuseiAssignmentKey")
-		body.List = append(body.List, &goast.AssignStmt{Lhs: []goast.Expr{m}, Tok: token.DEFINE, Rhs: []goast.Expr{evaluatedValue(index.X)}},
-			&goast.AssignStmt{Lhs: []goast.Expr{key}, Tok: token.DEFINE, Rhs: []goast.Expr{&goast.CallExpr{Fun: goast.NewIdent("__kinmokuseiEvalMapKey"), Args: []goast.Expr{m, index.Index}}}})
-		target = &goast.IndexExpr{X: m, Index: key}
-	} else {
-		pointer := goast.NewIdent("__kinmokuseiAssignmentTarget")
-		body.List = append(body.List, &goast.AssignStmt{Lhs: []goast.Expr{pointer}, Tok: token.DEFINE, Rhs: []goast.Expr{&goast.UnaryExpr{Op: token.AND, X: target}}})
-		target = &goast.StarExpr{X: pointer}
+	if direct {
+		target, err := generateExpression(source.Target)
+		if err != nil {
+			return nil, err
+		}
+		return &goast.AssignStmt{Lhs: []goast.Expr{target}, Tok: goAssignmentToken(source.Operator), Rhs: []goast.Expr{value}}, nil
 	}
-	if source.Operator != "" && source.Operator != "=" {
+	body := &goast.BlockStmt{}
+	capture := func(kind string, expression goast.Expr) *goast.Ident {
+		name := goast.NewIdent(fmt.Sprintf("__kinmokuseiAssignment%s%d", kind, len(body.List)))
+		body.List = append(body.List, &goast.AssignStmt{Lhs: []goast.Expr{name}, Tok: token.DEFINE, Rhs: []goast.Expr{expression}})
+		return name
+	}
+	target, err := captureAssignmentTarget(source.Target, false, plain, nil, capture)
+	if err != nil {
+		return nil, err
+	}
+	if !plain {
 		old := goast.NewIdent("__kinmokuseiAssignmentValue")
 		body.List = append(body.List, &goast.AssignStmt{Lhs: []goast.Expr{old}, Tok: token.DEFINE, Rhs: []goast.Expr{target}})
 		value = &goast.BinaryExpr{X: old, Op: goToken(source.Operator[:len(source.Operator)-1]), Y: value}

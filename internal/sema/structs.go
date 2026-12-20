@@ -589,7 +589,7 @@ func (c *Checker) typeContainsStructByValue(value Type, target string, visiting 
 		if symbol := c.structs[value.Name]; symbol != nil {
 			bindings := nativeStructBindings(symbol, value)
 			for _, field := range symbol.fields {
-				if c.typeContainsStructByValue(substituteNativeTypeParameters(field.typeInfo, bindings), target, visiting) {
+				if c.typeContainsStructByValue(c.substituteNativeTypeParameters(field.typeInfo, bindings), target, visiting) {
 					return true
 				}
 			}
@@ -687,7 +687,7 @@ func (c *Checker) checkStructMethod(method *ast.MethodDecl, receiverName, struct
 	c.result = c.resolveType(method.ReturnType)
 	c.declareNamedResults(&method.ReturnType)
 	c.checkBlock(method.Body, false)
-	if c.result.Kind != Void && !definitelyReturns(method.Body) {
+	if c.result.Kind != Void && !blockTerminates(method.Body) {
 		c.report(method.Span, fmt.Sprintf("method %q may complete without returning %s", method.Name, c.result.String()))
 	}
 	c.callableControlState = previousControl
@@ -737,7 +737,7 @@ func (c *Checker) checkNativeTypeMethod(method *ast.MethodDecl, receiverName, ty
 	c.result = c.resolveType(method.ReturnType)
 	c.declareNamedResults(&method.ReturnType)
 	c.checkBlock(method.Body, false)
-	if c.result.Kind != Void && !definitelyReturns(method.Body) {
+	if c.result.Kind != Void && !blockTerminates(method.Body) {
 		c.report(method.Span, fmt.Sprintf("method %q may complete without returning %s", method.Name, c.result.String()))
 	}
 	c.callableControlState = previousControl

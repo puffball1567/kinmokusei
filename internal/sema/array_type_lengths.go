@@ -1,12 +1,6 @@
 package sema
 
-import (
-	"go/constant"
-	gotypes "go/types"
-	"math/big"
-
-	"github.com/puffball1567/kinmokusei/internal/ast"
-)
+import "github.com/puffball1567/kinmokusei/internal/ast"
 
 // Type declarations precede ordinary initializer checking. Lengths need both
 // scalar constants and annotated array types, without moving runtime evaluation.
@@ -23,8 +17,8 @@ func (c *Checker) predeclareArrayLengthBindings(program *ast.Program) {
 }
 
 func (c *Checker) markGoImportUsed(declaration *ast.ImportDecl) {
-	if c.inArrayLength {
-		declaration.UsedByArrayLength = true
+	if c.inFoldedExpression {
+		declaration.UsedByFoldedExpression = true
 	} else {
 		declaration.Used = true
 	}
@@ -43,29 +37,20 @@ func (c *Checker) resolveArrayLength(ref ast.TypeRef) bool {
 	defer delete(c.arrayLengthChecks, expr)
 	// A checked type-level constant is not a runtime initializer dependency.
 	previous := c.globalDependencyOwner
-	previousArrayLength := c.inArrayLength
+	previousFolded := c.inFoldedExpression
 	c.globalDependencyOwner = ""
-	c.inArrayLength = true
-	defer func() { c.globalDependencyOwner, c.inArrayLength = previous, previousArrayLength }()
+	c.inFoldedExpression = true
+	defer func() { c.globalDependencyOwner, c.inFoldedExpression = previous, previousFolded }()
 	actual := c.checkExpression(expr)
 	if actual.Kind == Invalid {
 		return false
 	}
-	info, known := c.scalarConstant(expr)
-	if !known || info.Value == nil || !initializerEmitsConstant(expr) {
+	value, ok := c.declarationIntegerConstant(expr)
+	if !ok {
 		c.report(expr.GetSpan(), "array length must be a compile-time integer constant")
 		return false
 	}
-	// Integral untyped floating/complex constants are permitted, but typed
-	// floats, fractions, strings and booleans must not acquire an integer type.
-	integer := constant.ToInt(info.Value)
-	basic, basicType := gotypes.Unalias(info.Type).Underlying().(*gotypes.Basic)
-	if integer.Kind() != constant.Int || !basicType || basic.Info()&(gotypes.IsInteger|gotypes.IsUntyped) == 0 {
-		c.report(expr.GetSpan(), "array length must be a compile-time integer constant")
-		return false
-	}
-	value, ok := new(big.Int).SetString(integer.ExactString(), 10)
-	if !ok || value.Sign() < 0 {
+	if value.Sign() < 0 {
 		c.report(expr.GetSpan(), "array length must not be negative")
 		return false
 	}

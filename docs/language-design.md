@@ -733,6 +733,11 @@ The underlying type defaults to `int` and must be an integer type. The first
 implicit member is zero; each later implicit member is one greater than the
 previous member, including after an explicit value. Explicit initializers must
 be compile-time integer constant expressions without enum-member references.
+The checker uses the exact value after constant evaluation. Untyped floating
+and complex constants are accepted when the result is integral with zero
+imaginary part. Typed values of other numeric types need an explicit conversion
+to the enum, as in `Code(len("KM"))`. Ordinary function calls remain runtime
+values. Imports used only in folded initializers retain package initialization.
 Values outside the underlying type's range, including target-dependent `int`,
 are rejected at their source location. Empty enums, duplicate
 members, the blank member name `_`, and unknown members are also rejected.
@@ -1189,7 +1194,14 @@ for (const [key, value] of lookup) { consumeEntry(key, value); }
 for (const index of 5) { consume(index); } // 0 through 4
 ```
 
-The single-binding form always binds the value, deliberately differing from the first Go range variable. Slice/array indexes are `int`; map keys keep their type; string indexes are UTF-8 byte offsets and values are `int32` code points. Invalid UTF-8 in raw `bstring` follows Go `RuneError` behavior; verified `string` contains no invalid encodings. Map order is unspecified. Sources execute once, and range values are copies.
+The single-binding form always binds the value, deliberately differing from the first Go range variable. Slice/array indexes are `int`; map keys keep their type; string indexes are UTF-8 byte offsets and values are `int32` code points. Invalid UTF-8 in raw `bstring` follows Go `RuneError` behavior; verified `string` contains no invalid encodings. Map order is unspecified. Range values are copies.
+
+Range evaluates the source once, with Go's constant-length exception. For a
+fixed array or pointer to a fixed array, `[i, _]` or a single `_` requests no
+element reads. If `len(source)` is constant, the loop skips evaluation of
+`source` in these forms. A named value binding, including an unused one,
+requests element reads. A nil pointer to a nonempty array then panics before
+the body executes. A source function call still runs once in either form.
 
 Integer ranges require one binding (or `_`) and lower to Go integer range.
 They yield zero through the bound minus one; zero and negative bounds do not
@@ -1291,7 +1303,11 @@ let timeout: time.Duration = time.Second;
 
 ## Functions and arrows
 
-Functions have explicit parameter and return types. Arrow functions support expression and block bodies, function-type annotations, callbacks, and Go function values. A block body with a non-void result must return on every path.
+Functions have explicit parameter and return types. Arrow functions support expression and block bodies, function-type annotations, callbacks, and Go function values. A block body with a non-void result must end in a terminating statement.
+The checker examines the last nonempty statement even when an earlier
+statement always returns. A valid `goto` transfers control. A `for` with no
+condition, including `for { ... }`, terminates the block if no `break` targets
+that loop. An explicit `true` condition still requires a return after the loop.
 
 Callable result lists may contain two or more ordinary value types. A matching
 multiple-result call can be forwarded directly, or each value can be supplied
@@ -1686,7 +1702,10 @@ Both forms give each body its own local scope. A block after a colon, as in
 `case value: { ... }`, follows the TS-style rule.
 Fallthrough enters the next clause without evaluating its case expressions,
 including when it enters or leaves a non-final `default`. `break` exits the
-switch. Explicit `fallthrough` is rejected in the final case, nested blocks,
+switch. One or more labels may precede the final `fallthrough`. The usual
+`goto` scope and declaration rules apply. Trailing empty statements (`;`)
+are ignored, but even an empty block (`{}`) counts as a statement.
+Explicit `fallthrough` is rejected in the final case, nested blocks,
 `if`, type switches, and `select`. The subject
 and every case must be comparable under the same rules as generated Go.
 Duplicate constant cases, incompatible values, non-comparable types, and
@@ -1856,10 +1875,14 @@ const [reader, ok] = value as? *strings.Reader;
 ```
 
 Type-switch cases explicitly state the case-local static type and support `nil` and `default`.
-The `const name as Type` or `let name as Type` case shape selects a type
-switch. Mixing type-binding and ordinary value cases is rejected. A switch
-containing only value expressions, `nil`, or `default` is an ordinary value
-switch.
+A typed case or a bound default selects a type switch. A single concrete
+case narrows its binding. A grouped case, a named nil case and a bound
+default retain the subject's static interface type. Use `default const rest`
+or `default let rest` without an `as` annotation. The subject is evaluated
+once and each binding is local to its clause. A write to a mutable binding
+leaves the original variable unchanged, even if the binding is never read.
+Mixing type bindings and ordinary value cases is rejected. A switch containing
+only value expressions, `nil`, or an unbound `default` remains a value switch.
 
 ## Concurrency primitives
 

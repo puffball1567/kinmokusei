@@ -339,11 +339,8 @@ func (linker *sourceLinker) linkStatement(statement ast.Statement, visible modul
 	case *ast.IncDecStmt:
 		linker.linkExpression(statement.Target, visible, locals)
 	case *ast.MultiAssignmentStmt:
-		for i := range statement.Bindings {
-			binding := &statement.Bindings[i]
-			if binding.Name != "_" {
-				binding.Name = linker.referenceName(binding.Name, binding.Span, visible, locals)
-			}
+		for _, target := range statement.Targets {
+			linker.linkExpression(target, visible, locals)
 		}
 		linker.linkExpression(statement.Value, visible, locals)
 	case *ast.WhileStmt:
@@ -493,11 +490,13 @@ func (linker *sourceLinker) linkExpression(expression ast.Expression, visible mo
 		}
 	case *ast.ObjectLiteralExpr:
 		for _, field := range expression.Fields {
+			linker.linkExpression(field.Key, visible, locals)
 			linker.linkExpression(field.Value, visible, locals)
 		}
 	case *ast.GoCompositeLiteralExpr:
 		linker.linkType(&expression.Type, visible, locals)
 		for _, field := range expression.Fields {
+			linker.linkExpression(field.Key, visible, locals)
 			linker.linkExpression(field.Value, visible, locals)
 		}
 	case *ast.MemberExpr:

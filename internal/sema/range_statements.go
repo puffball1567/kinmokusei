@@ -33,7 +33,7 @@ func (c *Checker) prepareForRange(stmt *ast.ForRangeStmt) []Type {
 	if kind == ast.ChannelRange && len(stmt.Bindings) != 1 {
 		c.report(stmt.Span, fmt.Sprintf("channel range requires exactly one binding, got %d", len(stmt.Bindings)))
 	}
-	if (kind == ast.CollectionRange || kind == ast.IteratorPairRange) && (len(stmt.Bindings) < 1 || len(stmt.Bindings) > 2) {
+	if (kind.IsCollection() || kind == ast.IteratorPairRange) && (len(stmt.Bindings) < 1 || len(stmt.Bindings) > 2) {
 		c.report(stmt.Span, fmt.Sprintf("collection range requires one or two bindings, got %d", len(stmt.Bindings)))
 	}
 	types := []Type{value}
@@ -77,7 +77,7 @@ func (c *Checker) checkForRangeBody(stmt *ast.ForRangeStmt, types []Type) {
 			if (stmt.Kind == ast.IteratorRange || stmt.Kind == ast.IteratorPairRange) && declared.Kind != Invalid && actual.Kind != Invalid && c.isAssignable(declared, actual) && !exactType(declared, actual) {
 				c.report(binding.NameSpan, fmt.Sprintf("iterator range binding must have the yielded type %s", actual.String()))
 			}
-			if stmt.Kind == ast.CollectionRange && declared.Kind != Invalid && actual.Kind != Invalid && c.isAssignable(declared, actual) && !exactType(declared, actual) {
+			if stmt.Kind.IsCollection() && declared.Kind != Invalid && actual.Kind != Invalid && c.isAssignable(declared, actual) && !exactType(declared, actual) {
 				c.report(binding.NameSpan, fmt.Sprintf("collection range binding must have the iterated type %s", actual.String()))
 			}
 		}
@@ -114,6 +114,10 @@ func (c *Checker) rangeBindingTypes(sourceType Type, span source.Span) (Type, Ty
 		parameter, ok := sourceType.GoType.(*gotypes.TypeParam)
 		if ok {
 			if shape, valid := c.parameterRangeShape(parameter); valid {
+				if unnamedInferenceCollection(shape) && !c.sourceStorageContractsMatch(sourceType, shape) {
+					c.report(span, "range requires consistent source contracts across all collection alternatives")
+					return invalid, invalid, ast.UnknownRange
+				}
 				if nullableSource && shape.Kind == Function {
 					c.report(span, "nullable iterator must be narrowed before range")
 					return invalid, invalid, ast.UnknownRange
@@ -158,7 +162,7 @@ func (c *Checker) rangeBindingTypes(sourceType Type, span source.Span) (Type, Ty
 		return invalid, element, ast.ChannelRange
 	case *gotypes.Array:
 		element := c.restoreNativeRangeType(c.fixedArrayElementType(ranged, sourceType, span))
-		return builtins["int"], element, ast.CollectionRange
+		return builtins["int"], element, ast.ArrayRange
 	case *gotypes.Slice:
 		element := c.restoreNativeRangeType(c.collectionElementType(ranged.Elem(), sourceType, span))
 		if shape.Kind == Array && shape.Element != nil {

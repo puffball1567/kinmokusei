@@ -189,11 +189,23 @@ func (a constructorInitializationAnalyzer) statementWithRangeProof(statement ast
 			}
 		}
 	case *ast.ForRangeStmt:
-		if statement.Kind == ast.CollectionRange && nonEmpty.contains(constructorRangeSourceDeclaration(statement.Source)) {
+		if statement.Kind.IsCollection() && nonEmpty.contains(constructorRangeSourceDeclaration(statement.Source)) {
 			return a.loop(statement.Body, initial, true, true)
 		}
 	}
 	return a.statement(statement, initial)
+}
+
+func (a constructorInitializationAnalyzer) initializeField(target ast.Expression, state map[string]bool) {
+	member, ok := target.(*ast.MemberExpr)
+	if !ok || member.Property || member.Static {
+		return
+	}
+	if receiver, ok := member.Object.(*ast.IdentifierExpr); ok && receiver.Name == "this" {
+		if _, tracked := a.required[member.Name]; tracked {
+			state[member.Name] = true
+		}
+	}
 }
 
 func (a constructorInitializationAnalyzer) statement(statement ast.Statement, initial map[string]bool) constructorInitializationFlow {
@@ -202,18 +214,14 @@ func (a constructorInitializationAnalyzer) statement(statement ast.Statement, in
 		return a.statement(statement.Statement, initial)
 	case *ast.AssignmentStmt:
 		state := cloneFieldInitialization(initial)
-		if statement.Operator != "" && statement.Operator != "=" {
-			return constructorInitializationFlow{continuing: state}
+		if statement.Operator == "" || statement.Operator == "=" {
+			a.initializeField(statement.Target, state)
 		}
-		member, ok := statement.Target.(*ast.MemberExpr)
-		if !ok {
-			return constructorInitializationFlow{continuing: state}
-		}
-		receiver, ok := member.Object.(*ast.IdentifierExpr)
-		if ok && receiver.Name == "this" {
-			if _, tracked := a.required[member.Name]; tracked {
-				state[member.Name] = true
-			}
+		return constructorInitializationFlow{continuing: state}
+	case *ast.MultiAssignmentStmt:
+		state := cloneFieldInitialization(initial)
+		for _, target := range statement.Targets {
+			a.initializeField(target, state)
 		}
 		return constructorInitializationFlow{continuing: state}
 	case *ast.BlockStmt:
@@ -256,6 +264,11 @@ func (a constructorInitializationAnalyzer) statement(statement ast.Statement, in
 					fallthroughs = append(fallthroughs, flow.continuing)
 				}
 				incomingFallthrough = intersectFieldInitializationStates(fallthroughs)
+				// The linear field analysis stops at goto. A label can
+				// still lead to the next case without testing its guard.
+				if incomingFallthrough == nil && valueSwitchCaseFallthroughReachable(clause) {
+					incomingFallthrough = initial
+				}
 			} else {
 				incomingFallthrough = nil
 				if flow.continuing != nil {

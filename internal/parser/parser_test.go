@@ -161,6 +161,41 @@ function sum(limit: int): int {
 	}
 }
 
+func TestConditionlessForAndEmptyLabels(t *testing.T) {
+	program, count := parseSource(t, `function run(): void {
+	  for { break; }
+	  for (;;) { break; }
+	  next:;
+	  return;
+	  end:
+	}`)
+	if count != 0 {
+		t.Fatalf("got %d parser diagnostics", count)
+	}
+	body := program.Declarations[0].(*ast.FunctionDecl).Body.Statements
+	if len(body) != 5 {
+		t.Fatalf("got %d statements", len(body))
+	}
+	for _, stmt := range body[:2] {
+		loop, ok := stmt.(*ast.ForStmt)
+		if !ok || loop.Initializer != nil || loop.Condition != nil || loop.Post != nil || len(loop.Body.Statements) != 1 {
+			t.Fatalf("unexpected loop: %#v", stmt)
+		}
+	}
+	for _, i := range []int{2, 4} {
+		target := body[i].(*ast.LabeledStmt).Statement
+		if block, ok := target.(*ast.BlockStmt); !ok || len(block.Statements) != 0 {
+			t.Fatalf("expected empty label target, got %#v", target)
+		}
+	}
+	if _, ok := body[3].(*ast.ReturnStmt); !ok {
+		t.Fatalf("statement after empty label = %T", body[3])
+	}
+	if _, count := parseSource(t, `function bad(): void { for true {} }`); count == 0 {
+		t.Fatal("explicit conditions still require a parenthesized header")
+	}
+}
+
 func TestParsesCollectionRangeBindingShapes(t *testing.T) {
 	program, diagnosticCount := parseSource(t, `
 function ranges(items: int[]): void {
@@ -226,6 +261,28 @@ function choose(input: GoReceiveChannel<int>, output: GoSendChannel<int>): void 
 	}
 	if fallback := selected.Cases[6]; fallback.Kind != ast.SelectDefault || fallback.Channel != nil {
 		t.Fatalf("default = %#v", fallback)
+	}
+}
+
+func TestTypeSwitchDefaultBinding(t *testing.T) {
+	program, count := parseSource(t, `function f(v: error): void { switch (v) { default let rest {} case nil {} } }`)
+	if count != 0 {
+		t.Fatalf("got %d parser diagnostics", count)
+	}
+	stmt := program.Declarations[0].(*ast.FunctionDecl).Body.Statements[0].(*ast.TypeSwitchStmt)
+	if first := stmt.Cases[0]; !first.Default || !first.HasBinding() || first.Constant || first.Name != "rest" || len(first.Labels) != 0 {
+		t.Fatalf("default binding: %#v", first)
+	}
+	for _, invalid := range []string{
+		"switch { default const x {} }",
+		"switch (v) { default let {} }",
+		"switch (v) { default const x as int {} }",
+		"switch (v) { default const x: return; }",
+		"switch (v) { case 1 {} default const x {} }",
+	} {
+		if _, count := parseSource(t, "function f(v: error): void {"+invalid+"}"); count == 0 {
+			t.Errorf("accepted %s", invalid)
+		}
 	}
 }
 
@@ -594,7 +651,7 @@ function parse(value: string): int {
 		t.Fatalf("mutable multiple declaration = %#v", mutable)
 	}
 	assignment := function.Body.Statements[2].(*ast.MultiAssignmentStmt)
-	if len(assignment.Bindings) != 2 || assignment.Bindings[0].Name != "number" || assignment.Bindings[1].Name != "err" {
+	if len(assignment.Targets) != 2 || assignment.Targets[0].(*ast.IdentifierExpr).Name != "number" || assignment.Targets[1].(*ast.IdentifierExpr).Name != "err" {
 		t.Fatalf("multiple assignment = %#v", assignment)
 	}
 }
@@ -608,7 +665,7 @@ func TestMultipleBindingParserFailureMatrix(t *testing.T) {
 		{"empty binding", `function value(): void { const [] = call(); }`},
 		{"missing close", `function value(): void { const [value, err = call(); }`},
 		{"missing assignment", `function value(): void { const [value, err] call(); }`},
-		{"non-name target", `function value(): void { [value, item.field] = call(); }`},
+		{"non-assignable expression", `function value(): void { [value, item.field + 1] = call(); }`},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

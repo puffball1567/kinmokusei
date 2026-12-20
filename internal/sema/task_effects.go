@@ -8,12 +8,40 @@ import (
 	"github.com/puffball1567/kinmokusei/internal/source"
 )
 
+func (c *Checker) isTaskLaunch(call *ast.CallExpr) bool {
+	return c.taskLaunch != nil && c.taskLaunch.Call == call
+}
+
+func (c *Checker) needsPrivateTaskArgumentContext(call *ast.CallExpr, callable Type) bool {
+	for i, argument := range call.Arguments {
+		// An inferred local defaults an untyped shift to int or float64.
+		if c.hasDeferredShift(argument) && !typeNameableForEmission(genericArgumentParameter(callable, call, i)) {
+			return true
+		}
+	}
+	return false
+}
+
+func taskCallShape(call *ast.CallExpr, parameters int, variadic, void bool) ast.TaskCallShape {
+	for _, argument := range call.Arguments {
+		if index, ok := argument.(*ast.IndexExpr); ok && index.CallbackBinding != nil {
+			parameters -= index.CallbackBinding.Consumed
+		}
+	}
+	if variadic {
+		parameters = max(1, parameters)
+	}
+	return ast.TaskCallShape{Parameters: parameters, Variadic: variadic, Void: void}
+}
+
 func (c *Checker) checkTaskStart(expr *ast.TaskStartExpr) Type {
 	c.usesTasks = true
-	previous := c.taskLaunchCall
-	c.taskLaunchCall = expr.Call
+	expr.Inferred = nil
+	expr.InterfaceInputs = nil
+	previous := c.taskLaunch
+	c.taskLaunch = expr
 	result := c.checkExpression(expr.Call)
-	c.taskLaunchCall = previous
+	c.taskLaunch = previous
 	if expr.Call.Conversion {
 		c.report(expr.Call.Span, "go expression requires a function or method call; type conversions are not calls")
 		return Type{Kind: Invalid, Name: "<invalid>"}
@@ -35,8 +63,21 @@ func (c *Checker) checkTaskStart(expr *ast.TaskStartExpr) Type {
 	if result.Kind == Result && result.Element != nil {
 		value = *result.Element
 	}
-	c.prepareGoTypeForEmission(&value, expr.Span)
-	expr.ValueType = typeRefFromType(value, expr.Span)
+	if expr.Inferred != nil {
+		c.inferredTasks[*expr.Inferred] = true
+	} else if !expr.ResultTask && !expr.Void && !typeNameableForEmission(value) {
+		call := expr.Call
+		if call.Signature == nil || call.GenericCall {
+			c.report(call.Span, "cannot infer Task storage for this private result; use a wrapper with a public result type")
+			return Type{Kind: Invalid, Name: "<invalid>"}
+		}
+		shape := taskCallShape(call, len(call.Signature.ParameterTypes), call.Signature.Variadic, false)
+		expr.Inferred = &shape
+		c.inferredTasks[shape] = true
+	} else {
+		c.prepareGoTypeForEmission(&value, expr.Span)
+		expr.ValueType = typeRefFromType(value, expr.Span)
+	}
 	return Type{Kind: Task, Name: "Task", Element: &result}
 }
 
@@ -59,9 +100,17 @@ func (c *Checker) checkAwait(expr *ast.AwaitExpr) Type {
 	if expr.ResultTask && result.Element != nil {
 		value = *result.Element
 	}
-	c.prepareGoTypeForEmission(&value, expr.Span)
-	expr.ValueType = typeRefFromType(value, expr.Span)
+	expr.ValueType = c.taskConsumptionType(value, expr.ResultTask, expr.Span)
 	return result
+}
+
+// An unspecified value type tells await/detach to infer it from the Task.
+func (c *Checker) taskConsumptionType(value Type, resultTask bool, span source.Span) ast.TypeRef {
+	if !resultTask && !typeNameableForEmission(value) {
+		return ast.TypeRef{}
+	}
+	c.prepareGoTypeForEmission(&value, span)
+	return typeRefFromType(value, span)
 }
 
 func (c *Checker) rejectTaskAPIType(value Type, span source.Span, context string) {

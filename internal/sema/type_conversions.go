@@ -86,6 +86,9 @@ func (c *Checker) checkTypeAssertion(expr *ast.GoTypeAssertionExpr, value Type, 
 	if !expr.Checked {
 		return asserted
 	}
+	if expr.CheckedResultHandled {
+		return checkedPresenceResult("checked type assertion", asserted)
+	}
 	return Type{Kind: MultiValue, Name: "checked type assertion", Results: []Type{asserted, builtins["boolean"]}}
 }
 
@@ -165,6 +168,9 @@ func (c *Checker) checkNativeTypeConversion(expr *ast.CallExpr, target Type) Typ
 		return c.checkComplexConversion(expr, target, value)
 	}
 	valueGo, valueOK := goTypeOf(value)
+	if !valueOK && unnamedStorageCollection(value) && c.nativeDefinedSymbol(target) != nil {
+		valueGo, valueOK = c.goTypeForNativeStorage(value)
+	}
 	if target.Kind == TypeParameter && value.Kind == Nil {
 		valueGo, valueOK = gotypes.Typ[gotypes.UntypedNil], true
 	}

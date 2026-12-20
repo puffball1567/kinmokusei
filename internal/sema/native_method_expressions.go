@@ -216,6 +216,12 @@ func (c *Checker) checkNativeGenericMethodExpression(expr *ast.MemberExpr, recei
 		selected, owner = embedded.receiver, embedded.owner()
 		implementation = *embedded.method
 		expr.EmbeddedPath = embedded.path
+		target := owner
+		if implementation.pointerReceiver {
+			target = Type{Kind: GoPointer, Element: &owner}
+		}
+		ref := typeRefFromType(target, expr.Span)
+		expr.MethodExpressionTarget = &ref
 	}
 	expr.GenericMethod = true
 	expr.ResolvedName = staticMethodGoName(owner.Name, method.goName, method.visibility)

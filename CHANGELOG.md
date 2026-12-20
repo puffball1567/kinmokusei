@@ -11,6 +11,169 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+## [0.4.19] - 2026-12-20
+
+- Preserve interface arguments when registering deferred generic Go calls,
+  including calls that infer an unexported type and calls inside `try`.
+
+- Preserve runtime shift context when a Task calls a Go function with an
+  unexported integer parameter. This also covers void calls, methods,
+  variadic arguments, and contextual callbacks.
+
+- Preserve the parameter's boolean type when `defer` or a structured task
+  captures a comparison or logical expression. Keep deferred temporary names
+  clear of Go import aliases referenced by the call.
+
+- Preserve Go's untyped boolean result for comparisons and logical expressions
+  on untyped booleans. Defined boolean destinations and generic calls keep
+  their type context when earlier expressions are captured for evaluation order.
+
+- Allow checked map lookups, channel receives and Go interface assertions to
+  assign their success flag to an existing defined boolean type.
+
+- Match Go's write and panic timing for two-result select receives into nested
+  struct fields and fixed array fields. Keep receive temporaries clear of Go
+  import aliases in targets and case bodies.
+
+- Allow multiple assignment to fields, indexed elements, pointer targets and
+  properties. Evaluate target operands and results once, then write the
+  results in target order.
+
+- Preserve Go's evaluation and store order for a single select receive
+  assignment into a nested index or struct field. Evaluate target operands
+  only on selection and keep generated bindings clear of Go import names.
+
+- Preserve Go's store timing for plain struct field assignments through
+  pointers, promoted fields and indexed receivers. Evaluate the receiver
+  operands and RHS before following the field path to write.
+
+- Delay bounds and nil checks performed by indexed stores until after the
+  right-hand side runs, including stores through nested slices and arrays.
+  Capture each base and index operand once and preserve typed index contexts.
+
+- Support dereferencing and updating a type parameter whose constraint
+  alternatives are pointers to the same type. Preserve the source pointee
+  contract and evaluate a plain assignment's right side before a nil-pointer
+  store panics, as Go does.
+
+- Check constant operands on either side of arithmetic and bitwise operators,
+  including representability across generic bounds. Keep zero divisors and
+  negative shift counts from runtime loop bindings subject to Go's runtime
+  behavior.
+
+- Support forward aliases in recursive distinct types when a pointer, slice,
+  map, channel, or function breaks the storage cycle. Check ordinary and
+  generic aliases against Go for type identity, argument bounds, and inference.
+
+- Check the range of untyped integer constants in comparisons against the
+  operand type, including generic bounds and target-specific integer sizes.
+  Structural objects now support equality when all fields are comparable.
+
+- Assign a type parameter with a named source interface bound to that
+  interface or one of its declared ancestors. Generic substitutions and
+  non-null checks also apply when forwarding multiple results.
+
+- Convert a generic rune slice constrained to `~int32[]` directly to
+  verified text, just as with a concrete rune slice. Converting raw bytes
+  to verified text still checks UTF-8 and returns a `Result`.
+
+- Infer generic arguments across fields of fresh object literals. For
+  example, a parameter of type `{items: T[], fallback: T}` accepts
+  `{items: [], fallback: 7}` with `T` inferred as `int`. Nested records
+  retain declared map and fixed-array field types.
+
+- Infer missing key and element types from constant entries in generic
+  map and fixed-array arguments, including named and nested collections.
+  For example, `dict({a: 1})` infers `Map<string, int>` when the parameter
+  is `Map<K, V>`. Go calls such as `maps.Clone({a: 1})` use raw string keys.
+
+- Infer the types of fresh array and object literals from later arguments
+  in generic calls. For example, `pick([], byte(7))` can now infer `byte[]`
+  for the empty slice. This also works with imported Go functions such as
+  `slices.Equal` and `maps.Equal`. Stored collections keep their original types.
+
+- Initialize maps with entries using `Map<string, int>{ok: 200}` or
+  `{ok: 200}` in a typed map context. Write `{[player]: 10}` to use a
+  variable or expression as the key. The compiler checks duplicate
+  constants and uses the element type for nested values.
+- Diagnose object fields such as `a` and `A` that generate the same Go
+  field name. These names remain distinct as map keys.
+
+- Store native class and interface references in named collections such
+  as `type Users = distinct User[]` and `List<User>`. Generic calls infer
+  the element type and keep its nullability. Indexing and iteration now
+  reject bounds that disagree on whether elements can be null.
+
+- Initialize named slices and fixed arrays directly from literals, including
+  nested, generic and imported collections. A `Packet` declared as
+  `distinct [2]byte` now accepts `[0, 255]` in a typed binding or return.
+  Elements are checked against the destination type before Go emission.
+
+- Use fixed-array literals directly as map keys in reads, writes and
+  `delete`. A derived instance used as a base-class key now keeps the
+  same identity across operations. `delete` diagnoses invalid shifted
+  keys during source checking.
+
+- Infer the element type of a fresh source literal from the destination
+  in `append(dst, [0, 255]...)` and `copy(dst, [42])`. Empty literals work
+  too. `append(dst, nil...)` preserves the original slice, including nil.
+
+- Pass multiple results directly to a generic Go Task, as in
+  `go lib.Add(lib.HiddenPair(n))`, even when Go infers a private type.
+  The producer runs once before launch. The worker receives the captured
+  values and returns a single result.
+- Preserve Go interface arguments when starting a generic Task with a private
+  type argument. Direct arguments and forwarded results can supply `any`,
+  `error`, named interfaces and anonymous method interfaces.
+
+- Accept exact, in-range integer enum values from untyped numeric constants
+  and constant calls such as `min`, `max`, `real` and `imag`. Explicit
+  conversions can use typed constants such as `len("KM")`.
+- Preserve Go package initialization when an import appears only in an enum
+  initializer. The generated Go no longer contains an unused package alias.
+
+- Accept `for { ... }` as shorthand for `for (;;) { ... }`. A function
+  with a result can end in a `goto` or a conditionless loop with no
+  `break` targeting it. This also applies inside switch and select cases.
+- Support labels on empty statements and at the end of blocks. The blank
+  label `_:` can appear repeatedly and cannot be a jump target.
+
+- Allow a label on the final `fallthrough` of a non-final value switch case.
+  A `goto` to that label enters the next body without testing its conditions.
+  Empty statements (`;`) in blocks no longer count as syntax errors.
+  The checker also rejects constructor paths that rely on a length test
+  skipped by a jump into the next case.
+- Bind the original interface value with `default const name { ... }` or
+  `default let name { ... }` in a Go interface type switch.
+- Keep write-only local variables in type switch cases, select receives
+  and for initializers. Assigning to an inner binding no longer updates a
+  same-named outer variable or produces an undefined name in generated Go.
+
+- Preserve array element reads in `for ... of` when a named value is unused.
+  A nil pointer to a nonempty array now panics before the first iteration,
+  as in Go. Use `[index, _]` to visit only the indexes.
+
+- Infer a private type shared by a generic Go function and its callbacks.
+  Pass generic Go functions or top-level Kinmokusei functions with fixed
+  type contracts directly, including in Tasks and deferred calls.
+- Infer private Go results when calling a computed function with generic
+  callbacks. Tasks can carry a single private Go result through `await`,
+  including calls to generic Go functions with explicit, partially
+  specified or inferred type arguments.
+- Honor the installed Go toolchain selected by `GOTOOLCHAIN` or
+  `go env -w` in keika. A missing version now produces an offline error
+  instead of silently using the launcher's bundled Go.
+- Pass a generic callback that uses an enclosing type parameter to a Go
+  function whose callback signature includes a private type. The callback
+  retains distinctions such as `string` and `bstring` at invocation.
+- Infer private callback types for method expressions such as `Counter.add`
+  and `(*Counter).change`, including value methods selected on a pointer
+  and methods promoted through embedded structs or pointers.
+- Pass a generic instance or static method to a non-generic Go function
+  whose callback uses a private type. This also works with function variables
+  and functions returned by other calls. Kinmokusei evaluates the callee
+  and receiver once in source order, including in `defer` and `go` calls.
+
 ## [0.4.18] - 2026-12-13
 
 - Select imports and declarations at compile time with `//km:if`,
@@ -1661,7 +1824,11 @@ changes source/public APIs and requires the migration described below.
 - Release archives built with Go 1.27 and checked against supported Go 1.23,
   Go 1.26, and Go 1.27 toolchains.
 
-[Unreleased]: https://github.com/puffball1567/kinmokusei/compare/v0.4.15...HEAD
+[Unreleased]: https://github.com/puffball1567/kinmokusei/compare/v0.4.19...HEAD
+[0.4.19]: https://github.com/puffball1567/kinmokusei/compare/v0.4.18...v0.4.19
+[0.4.18]: https://github.com/puffball1567/kinmokusei/compare/v0.4.17...v0.4.18
+[0.4.17]: https://github.com/puffball1567/kinmokusei/compare/v0.4.16...v0.4.17
+[0.4.16]: https://github.com/puffball1567/kinmokusei/compare/v0.4.15...v0.4.16
 [0.4.15]: https://github.com/puffball1567/kinmokusei/compare/v0.4.14...v0.4.15
 [0.4.14]: https://github.com/puffball1567/kinmokusei/compare/v0.4.13...v0.4.14
 [0.4.13]: https://github.com/puffball1567/kinmokusei/compare/v0.4.12...v0.4.13

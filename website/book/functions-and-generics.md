@@ -305,8 +305,38 @@ including named imports. v0.4.12 builds also infer missing arguments from
 assignment, return, collection/field and callback function types. A leading
 explicit list can fix some arguments while the context supplies the rest.
 Higher-order calls use other arguments to establish a generic declaration
-callback's context, without changing evaluation order. Unresolved cycles,
-conflicting contracts and unnameable private Go type arguments are rejected.
+callback's context, without changing evaluation order. Unresolved cycles
+and conflicting contracts are rejected.
+
+An imported Go function can accept a callback whose parameter type is
+private to its package. Since v0.4.16, a generic Go function or a top-level
+Kinmokusei function with fixed type contracts can use the receiving call to
+infer that private type. Since v0.4.19, the callback can also retain
+its caller's type arguments. For example, `check<T>` can fix the first
+argument of `check<Marker, N>` and let the Go function supply `N`.
+
+This inference also works for generic methods passed to non-generic Go
+functions. Use `keeper.id` to capture a receiver, or `Counter.add` if the
+Go callback takes the receiver as its first parameter. If `Outer` embeds
+`Counter` and Go supplies an `Outer`, pass `Outer.add` instead. The callback
+selects the embedded counter each time Go calls it. Both
+`native.Accept(keeper.id)` and `native.Factory()(keeper.id)` can infer
+the parameter of `id<T>(value: T): T`. You can store the receiving function
+in a variable first. Storing `keeper.id` separately loses the context.
+The result of the call can also be private. Keep it in an inferred local
+and pass it to another function from the Go package. A Task can carry one
+such result through `await`, even when the Go function is generic. For
+example, `const task = go lib.Wrap(42)` can infer the type argument from
+`42` and pass the private result back to Go with `lib.Read(await task)`.
+Since v0.4.19, a call such as `lib.Apply(value, lib.Twice)` can
+infer the same private type for both generic Go functions. Pass the
+callback directly so the type of `value` supplies its context.
+v0.4.19 also accepts `go lib.Add(lib.HiddenPair(n))` when both
+results determine the same private integer type. The caller evaluates
+`HiddenPair` once and the worker calls `Add` with both values.
+If a parameter expects a Go interface, the caller converts that argument
+before launch. Other arguments can still determine a private type.
+See [function values](../guide/functions-and-generics.md) for the limits.
 Constraints are checked at instantiation, and native text/nullability and
 Result contracts remain visible through the callable. Concrete non-null
 parameters and results receive invocation checks when needed, including for Go

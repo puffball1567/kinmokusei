@@ -124,6 +124,9 @@ func (p *Parser) parseStatement() ast.Statement {
 	}
 	defer p.leaveNesting()
 	switch {
+	case p.match(token.Semicolon):
+		// Empty statements have no effect on the last statement of a block.
+		return nil
 	case p.match(token.Const, token.Let):
 		return p.parseVariableStatement(p.previous())
 	case p.match(token.Return):
@@ -339,18 +342,15 @@ func (p *Parser) parseSimpleStatement(requireSemicolon bool) ast.Statement {
 				p.synchronizeStatement()
 				return nil
 			}
-			bindings := make([]ast.Binding, len(array.Elements))
-			for i, element := range array.Elements {
-				identifier, valid := element.(*ast.IdentifierExpr)
-				if !valid {
-					p.report(p.previous(), "multiple assignment targets must be names")
+			for _, element := range array.Elements {
+				if !isAssignmentTarget(element) {
+					p.report(operator, "invalid multiple assignment target")
 					p.synchronizeStatement()
 					return nil
 				}
-				bindings[i] = ast.Binding{Name: identifier.Name, Span: identifier.Span}
 			}
-			if len(bindings) == 0 {
-				p.report(p.previous(), "multiple assignment requires at least one target")
+			if len(array.Elements) == 0 {
+				p.report(operator, "multiple assignment requires at least one target")
 			}
 			right := p.parseExpression()
 			if right == nil {
@@ -365,7 +365,7 @@ func (p *Parser) parseSimpleStatement(requireSemicolon bool) ast.Statement {
 					end = tok.Span
 				}
 			}
-			return &ast.MultiAssignmentStmt{Bindings: bindings, Value: right, Span: value.GetSpan().Merge(end)}
+			return &ast.MultiAssignmentStmt{Targets: array.Elements, Value: right, Span: value.GetSpan().Merge(end)}
 		}
 		if !isAssignmentTarget(value) {
 			p.report(operator, "invalid assignment target")
@@ -468,7 +468,14 @@ func (p *Parser) parseBranch(start token.Token, kind ast.BranchKind) ast.Stateme
 
 func (p *Parser) parseLabeledStatement() ast.Statement {
 	label := p.advance()
-	p.advance() // ':'
+	colon := p.advance()
+	// Go permits a label on an empty statement, including immediately
+	// before the closing brace. An empty block gives the label a target
+	// without consuming the next statement or the enclosing brace.
+	if p.match(token.Semicolon) || p.at(token.RightBrace) {
+		empty := &ast.BlockStmt{Span: colon.Span.Merge(p.previous().Span)}
+		return &ast.LabeledStmt{Label: label.Lexeme, LabelSpan: label.Span, Statement: empty, Span: label.Span.Merge(empty.Span)}
+	}
 	statement := p.parseStatement()
 	if statement == nil {
 		p.report(label, "expected statement after label")

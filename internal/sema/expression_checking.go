@@ -23,10 +23,16 @@ func (c *Checker) checkExpressionExpected(expr ast.Expression, expected Type) Ty
 	if arrow, ok := expr.(*ast.ArrowExpr); ok {
 		return c.checkArrowExpected(arrow, expected)
 	}
-	if array, ok := expr.(*ast.ArrayLiteralExpr); ok && (expected.Kind == Array || expected.Kind == FixedArray) && expected.Element != nil {
+	if array, ok := expr.(*ast.ArrayLiteralExpr); ok {
 		return c.checkArrayLiteralExpected(array, expected)
 	}
-	if object, ok := expr.(*ast.ObjectLiteralExpr); ok && expected.Kind == Object {
+	if object, ok := expr.(*ast.ObjectLiteralExpr); ok {
+		if result, handled := c.checkMapLiteral(object.Fields, expected, object.Span, &object.ResolvedMapType); handled {
+			return result
+		}
+		if expected.Kind != Object {
+			return c.checkObjectLiteral(object)
+		}
 		if ast.IsDecoratorBuiltinObjectTypeName(expected.Name) {
 			c.checkObjectLiteral(object)
 			c.report(object.Span, fmt.Sprintf("%s is compiler-owned and cannot be constructed with an object literal", expected.Name))
@@ -58,11 +64,11 @@ func (c *Checker) checkExpressionExpected(expr ast.Expression, expected Type) Ty
 }
 
 func (c *Checker) checkExpressionExpectedSlot(slot *ast.Expression, expected Type) Type {
-	return c.checkExpectedSlot(slot, expected, false)
+	return c.checkExpectedSlot(slot, expected, nil)
 }
 
-func (c *Checker) checkExpectedSlot(slot *ast.Expression, expected Type, allowGoInference bool) Type {
-	if actual, handled := c.checkContextualFunctionValue(slot, expected, allowGoInference); handled {
+func (c *Checker) checkExpectedSlot(slot *ast.Expression, expected Type, call *goCallbackContext) Type {
+	if actual, handled := c.checkContextualFunctionValue(slot, expected, call); handled {
 		return actual
 	}
 	actual := c.checkExpressionExpected(*slot, expected)
@@ -71,8 +77,6 @@ func (c *Checker) checkExpectedSlot(slot *ast.Expression, expected Type, allowGo
 }
 
 func (c *Checker) checkArrayLiteral(expr *ast.ArrayLiteralExpr) Type {
-	expr.Fixed = false
-	expr.ResolvedLength = 0
 	if len(expr.Elements) == 0 {
 		c.report(expr.Span, "cannot infer the element type of an empty array")
 		return Type{Kind: Invalid, Name: "<invalid>"}
@@ -89,32 +93,67 @@ func (c *Checker) checkArrayLiteral(expr *ast.ArrayLiteralExpr) Type {
 		c.requireAssignable(element, actual, item.GetSpan())
 	}
 	c.prepareGoTypeForEmission(&element, expr.Span)
-	expr.ResolvedElementType = typeRefFromType(element, expr.Span)
-	return Type{Kind: Array, Name: "array", Element: &element}
+	result := Type{Kind: Array, Name: "array", Element: &element}
+	expr.ResolvedType = typeRefFromType(result, expr.Span)
+	return result
 }
 
 func (c *Checker) checkArrayLiteralExpected(expr *ast.ArrayLiteralExpr, expected Type) Type {
-	element := *expected.Element
-	if expected.Kind == FixedArray && int64(len(expr.Elements)) != expected.Length {
-		c.report(expr.Span, fmt.Sprintf("fixed array literal has %d elements, expected %d", len(expr.Elements), expected.Length))
+	// The underlying shape checks the elements. Keep the destination name
+	// on the literal itself so generic inference and captures see the same
+	// type in the checker and in Go.
+	target := baseOfNullable(expected)
+	shape := target
+	if target.Kind == GoNamed || target.Kind == TypeParameter {
+		shape = c.constraintArgumentShape(target)
+	}
+	if (shape.Kind != Array && shape.Kind != FixedArray) || shape.Element == nil {
+		return c.checkArrayLiteral(expr)
+	}
+	if target.Kind == TypeParameter && !c.sourceStorageContractsMatch(target, shape) {
+		c.report(expr.Span, "array literal requires a consistent element contract across the type set")
+		return Type{Kind: Invalid}
+	}
+	// An anonymous literal remains assignable when a local shadows the
+	// type or an imported API accepts an unexported collection.
+	if !c.canNameCollectionLiteral(target) {
+		if !typeNameableForEmission(shape) {
+			c.report(expr.Span, "array literal requires an accessible Go element type")
+			return Type{Kind: Invalid}
+		}
+		target = shape
+	}
+	element := *shape.Element
+	if shape.Kind == FixedArray && int64(len(expr.Elements)) != shape.Length {
+		c.report(expr.Span, fmt.Sprintf("fixed array literal has %d elements, expected %d", len(expr.Elements), shape.Length))
 	}
 	for index := range expr.Elements {
 		actual := c.checkStorageExpressionExpectedSlot(&expr.Elements[index], element)
 		c.requireAssignable(element, actual, expr.Elements[index].GetSpan())
 	}
-	c.prepareGoTypeForEmission(&element, expr.Span)
-	expr.ResolvedElementType = typeRefFromType(element, expr.Span)
-	expr.Fixed = expected.Kind == FixedArray
-	expr.ResolvedLength = expected.Length
-	return expected
+	if target.Kind == Array || target.Kind == FixedArray {
+		target.Element = &element
+	}
+	c.prepareGoTypeForEmission(&target, expr.Span)
+	expr.ResolvedType = typeRefFromType(target, expr.Span)
+	return target
 }
 
 func (c *Checker) checkObjectLiteral(expr *ast.ObjectLiteralExpr) Type {
+	expr.ResolvedMapType = nil
 	fields := map[string]Type{}
+	goNames := map[string]string{}
 	fieldNames := map[string]string{}
 	expr.ResolvedFieldTypes = make([]ast.TypeRef, len(expr.Fields))
 	expr.ResolvedFieldNames = make([]string, len(expr.Fields))
 	for i, field := range expr.Fields {
+		if field.Key != nil {
+			c.report(field.NameSpan, "literal keys require a map type")
+			continue
+		}
+		if !c.recordObjectFieldName(goNames, field.Name, field.NameSpan) {
+			continue
+		}
 		if _, exists := fields[field.Name]; exists {
 			c.report(field.Span, fmt.Sprintf("duplicate object field %q", field.Name))
 		}
@@ -232,26 +271,7 @@ func (c *Checker) checkUnaryOperand(expr *ast.UnaryExpr, operand Type) Type {
 			c.recordGoTypeExpression(expr, result)
 			return result
 		}
-		if operand.Kind == GoPointer && operand.Element != nil {
-			return *operand.Element
-		}
-		goType, ok := goTypeOf(operand)
-		if !ok {
-			c.report(expr.Span, fmt.Sprintf("operator * requires a pointer operand, got %s", operand.String()))
-			return Type{Kind: Invalid, Name: "<invalid>"}
-		}
-		pointer, ok := gotypes.Unalias(goType).Underlying().(*gotypes.Pointer)
-		if !ok {
-			c.report(expr.Span, fmt.Sprintf("operator * requires a pointer operand, got %s", operand.String()))
-			return Type{Kind: Invalid, Name: "<invalid>"}
-		}
-		result, err := kinmokuseiTypeFromGo(pointer.Elem())
-		if err != nil {
-			c.report(expr.Span, err.Error())
-			return Type{Kind: Invalid, Name: "<invalid>"}
-		}
-		inheritGoQualifier(&result, operand)
-		return result
+		return c.checkPointerIndirection(operand, expr.Span)
 	case "^":
 		if operand.Kind != Invalid && !operand.IsInteger() {
 			c.report(expr.Span, "operator ^ requires an integer operand")
@@ -267,6 +287,32 @@ func (c *Checker) checkUnaryOperand(expr *ast.UnaryExpr, operand Type) Type {
 		}
 		return operand
 	}
+}
+
+func (c *Checker) checkPointerIndirection(operand Type, span source.Span) Type {
+	terms := []Type{operand}
+	if parameter, ok := operand.GoType.(*gotypes.TypeParam); operand.Kind == TypeParameter && ok {
+		terms = c.collectionTerms(parameter)
+	}
+	var element Type
+	for i, term := range terms {
+		shape := c.constraintArgumentShape(term)
+		if shape.Kind != GoPointer || shape.Element == nil {
+			element = Type{Kind: Invalid}
+			break
+		}
+		if i > 0 && (!c.identicalCollectionElement(element, *shape.Element) || !sameComposedResultEffects(element, *shape.Element)) {
+			c.report(span, fmt.Sprintf("operator * requires the same pointee type in every alternative of %s", operand.String()))
+			return Type{Kind: Invalid, Name: "<invalid>"}
+		}
+		element = *shape.Element
+	}
+	if element.Kind == Invalid {
+		c.report(span, fmt.Sprintf("operator * requires a pointer operand, got %s", operand.String()))
+		return Type{Kind: Invalid, Name: "<invalid>"}
+	}
+	inheritGoQualifier(&element, operand)
+	return element
 }
 
 func (c *Checker) isAddressableExpression(expression ast.Expression) bool {
@@ -301,6 +347,9 @@ func (c *Checker) checkGoCompositeLiteral(expr *ast.GoCompositeLiteralExpr) Type
 			c.checkExpression(field.Value)
 		}
 		return result
+	}
+	if mapped, handled := c.checkMapLiteral(expr.Fields, result, expr.Span, &expr.ResolvedMapType); handled {
+		return mapped
 	}
 	literalStructure := result
 	if result.Kind == GoNamed && result.GoQualifier == "" {
@@ -339,7 +388,7 @@ func (c *Checker) checkGoCompositeLiteral(expr *ast.GoCompositeLiteralExpr) Type
 			}
 			expr.ResolvedFieldNames[index] = selected.goName
 			expr.Fields[index].ResolvedDeclaration = selected.declarationSpan
-			expected := substituteNativeTypeParameters(selected.typeInfo, bindings)
+			expected := c.substituteNativeTypeParameters(selected.typeInfo, bindings)
 			actual := c.checkStorageExpressionExpectedSlot(&expr.Fields[index].Value, expected)
 			c.requireAssignable(expected, actual, field.Value.GetSpan())
 		}
@@ -411,7 +460,7 @@ func (c *Checker) checkSlice(expr *ast.SliceExpr) Type {
 		object = *object.Element
 	}
 	resultType := object
-	object = c.collectionOperandShape(object)
+	object = c.collectionOperandShape(object, true)
 	for _, bound := range []struct {
 		name       string
 		expression ast.Expression
@@ -589,7 +638,7 @@ func (c *Checker) checkBinaryOperands(expr *ast.BinaryExpr, left, right Type) Ty
 			return Type{Kind: Invalid, Name: "<invalid>"}
 		}
 		if (expr.Operator == "/" || expr.Operator == "%") && left.IsInteger() && right.IsInteger() {
-			if divisor, known := c.resolvedIntegerConstantValue(expr.Right); known && divisor.Sign() == 0 {
+			if divisor, known := c.declarationIntegerConstant(expr.Right); known && divisor.Sign() == 0 {
 				c.report(expr.Right.GetSpan(), fmt.Sprintf("operator %s integer divisor cannot be zero", expr.Operator))
 				return Type{Kind: Invalid, Name: "<invalid>"}
 			}
@@ -598,11 +647,8 @@ func (c *Checker) checkBinaryOperands(expr *ast.BinaryExpr, left, right Type) Ty
 			c.report(expr.Span, fmt.Sprintf("operator %s cannot mix %s and %s without an explicit conversion", expr.Operator, left.Name, right.Name))
 			return Type{Kind: Invalid, Name: "<invalid>"}
 		}
-		if right.Kind == UntypedInt && left.Kind != UntypedInt {
-			if value, known := c.resolvedIntegerConstantValue(expr.Right); known && !c.integerConstantFitsFixedType(value, left) {
-				c.report(expr.Right.GetSpan(), fmt.Sprintf("integer constant %s cannot be represented as %s", value.String(), left.String()))
-				return Type{Kind: Invalid, Name: "<invalid>"}
-			}
+		if !c.checkBinaryUntypedIntegerOperand(expr, left, right) {
+			return Type{Kind: Invalid, Name: "<invalid>"}
 		}
 		if left.Kind == UntypedInt {
 			return right
@@ -619,17 +665,8 @@ func (c *Checker) checkBinaryOperands(expr *ast.BinaryExpr, left, right Type) Ty
 			c.report(expr.Span, fmt.Sprintf("operator %s cannot mix %s and %s without an explicit conversion", expr.Operator, left.Name, right.Name))
 			return Type{Kind: Invalid, Name: "<invalid>"}
 		}
-		if left.Kind == UntypedInt && right.Kind != UntypedInt {
-			if value, known := c.resolvedIntegerConstantValue(expr.Left); known && !c.integerConstantFitsFixedType(value, right) {
-				c.report(expr.Left.GetSpan(), fmt.Sprintf("integer constant %s cannot be represented as %s", value.String(), right.String()))
-				return Type{Kind: Invalid, Name: "<invalid>"}
-			}
-		}
-		if right.Kind == UntypedInt && left.Kind != UntypedInt {
-			if value, known := c.resolvedIntegerConstantValue(expr.Right); known && !c.integerConstantFitsFixedType(value, left) {
-				c.report(expr.Right.GetSpan(), fmt.Sprintf("integer constant %s cannot be represented as %s", value.String(), left.String()))
-				return Type{Kind: Invalid, Name: "<invalid>"}
-			}
+		if !c.checkBinaryUntypedIntegerOperand(expr, left, right) {
+			return Type{Kind: Invalid, Name: "<invalid>"}
 		}
 		if left.Kind == UntypedInt {
 			return right
@@ -642,10 +679,10 @@ func (c *Checker) checkBinaryOperands(expr *ast.BinaryExpr, left, right Type) Ty
 			}
 			return Type{Kind: Invalid, Name: "<invalid>"}
 		}
-		if amount, known := c.resolvedIntegerConstantValue(expr.Right); known && amount.Sign() < 0 {
+		if amount, known := c.declarationIntegerConstant(expr.Right); known && amount.Sign() < 0 {
 			c.report(expr.Right.GetSpan(), fmt.Sprintf("operator %s shift amount cannot be negative", expr.Operator))
 			return Type{Kind: Invalid, Name: "<invalid>"}
-		} else if known && c.integerExpressionIsCompileTimeConstant(expr.Left) && (!amount.IsUint64() || amount.Uint64() > maximumGoConstantShift) {
+		} else if known && initializerEmitsConstant(expr.Left) && (!amount.IsUint64() || amount.Uint64() > maximumGoConstantShift) {
 			c.report(expr.Right.GetSpan(), fmt.Sprintf("operator %s constant shift amount exceeds the Go implementation limit of %d", expr.Operator, maximumGoConstantShift))
 			return Type{Kind: Invalid, Name: "<invalid>"}
 		}
@@ -655,8 +692,10 @@ func (c *Checker) checkBinaryOperands(expr *ast.BinaryExpr, left, right Type) Ty
 			if left.Kind != Invalid && right.Kind != Invalid {
 				c.report(expr.Span, fmt.Sprintf("operator %s requires operands of the same ordered type", expr.Operator))
 			}
+		} else {
+			c.checkComparisonIntegerConstants(expr, left, right)
 		}
-		return builtins["boolean"]
+		return untypedBoolean()
 	case "==", "===", "!=", "!==":
 		if left.Kind == Nil && right.Kind == Nil {
 			c.report(expr.Span, "cannot compare nil with nil without a concrete nilable type")
@@ -666,8 +705,10 @@ func (c *Checker) checkBinaryOperands(expr *ast.BinaryExpr, left, right Type) Ty
 			c.report(expr.Span, fmt.Sprintf("cannot compare %s and %s", left.String(), right.String()))
 		} else if left.Kind != Nil && right.Kind != Nil && left.Kind != Null && right.Kind != Null && (!left.IsComparable() || !right.IsComparable()) {
 			c.report(expr.Span, fmt.Sprintf("type %s is not comparable", left.String()))
+		} else {
+			c.checkComparisonIntegerConstants(expr, left, right)
 		}
-		return builtins["boolean"]
+		return untypedBoolean()
 	case "&&", "||":
 		if (!left.IsBoolean() || !right.IsBoolean()) && left.Kind != Invalid && right.Kind != Invalid {
 			c.report(expr.Span, fmt.Sprintf("operator %s requires boolean operands", expr.Operator))
@@ -675,4 +716,37 @@ func (c *Checker) checkBinaryOperands(expr *ast.BinaryExpr, left, right Type) Ty
 		return builtins["boolean"]
 	}
 	return Type{Kind: Invalid, Name: "<invalid>"}
+}
+
+func (c *Checker) checkBinaryUntypedIntegerOperand(expr *ast.BinaryExpr, left, right Type) bool {
+	if (left.Kind == UntypedInt) == (right.Kind == UntypedInt) {
+		return true
+	}
+	if left.Kind == UntypedInt {
+		return c.checkUntypedIntegerOperand(expr.Left, right)
+	}
+	return c.checkUntypedIntegerOperand(expr.Right, left)
+}
+
+func (c *Checker) checkUntypedIntegerOperand(expr ast.Expression, target Type) bool {
+	if target.Kind != TypeParameter && target.IsInteger() {
+		if value, known := c.declarationIntegerConstant(expr); known && !c.integerConstantFitsFixedType(value, target) {
+			c.report(expr.GetSpan(), fmt.Sprintf("integer constant %s cannot be represented as %s", value.String(), target.String()))
+			return false
+		}
+		return true
+	}
+	return c.checkNumericMaterialization(expr, target)
+}
+
+// Assignability of the operand types does not prove that the particular
+// untyped constant fits. A comparison uses the peer's type as its context.
+// Two untyped operands can be compared at constant precision.
+func (c *Checker) checkComparisonIntegerConstants(expr *ast.BinaryExpr, left, right Type) {
+	if left.Kind == UntypedInt && right.Kind != UntypedInt {
+		c.checkNumericMaterialization(expr.Left, right)
+	}
+	if right.Kind == UntypedInt && left.Kind != UntypedInt {
+		c.checkNumericMaterialization(expr.Right, left)
+	}
 }

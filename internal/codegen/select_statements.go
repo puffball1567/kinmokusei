@@ -8,6 +8,10 @@ import (
 
 func generateSelectCase(clause *kinmokuseiAST.SelectCase) (*goast.CommClause, error) {
 	generated := &goast.CommClause{}
+	body, err := generateBlock(clause.Body)
+	if err != nil {
+		return nil, err
+	}
 	var prefix []goast.Stmt
 	var hiddenFlag *goast.Ident
 	if clause.Kind == kinmokuseiAST.SelectSend {
@@ -32,8 +36,11 @@ func generateSelectCase(clause *kinmokuseiAST.SelectCase) (*goast.CommClause, er
 			used := false
 			for i, binding := range clause.Bindings {
 				name := goast.NewIdent("_")
-				if binding.Name != "_" && (binding.Used || binding.NonNull) {
+				if binding.Name != "_" && (binding.Used || binding.Assigned || binding.NonNull) {
 					name.Name = goName(binding.Name)
+					if binding.Assigned && !binding.Used {
+						prefix = append(prefix, discardLocal(binding.Name))
+					}
 					used = true
 				} else if checkPayload && i == 1 {
 					name.Name = "__kinmokuseiSelectPresent"
@@ -53,18 +60,13 @@ func generateSelectCase(clause *kinmokuseiAST.SelectCase) (*goast.CommClause, er
 				prefix = append(prefix, generateTypedNonNullCheck(targets[0], binding.ResolvedType, binding.Span, "non-null storage boundary", success))
 			}
 		} else if len(clause.Targets) != 0 {
-			var err error
-			generated.Comm, prefix, err = generateSelectReceiveAssignment(clause, receive)
+			generated.Comm, prefix, err = generateSelectReceiveAssignment(clause, receive, body)
 			if err != nil {
 				return nil, err
 			}
 		} else {
 			generated.Comm = &goast.ExprStmt{X: receive}
 		}
-	}
-	body, err := generateBlock(clause.Body)
-	if err != nil {
-		return nil, err
 	}
 	if hiddenFlag != nil {
 		// Go namespace imports can use the compiler's temporary prefix.

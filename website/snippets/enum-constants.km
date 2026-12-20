@@ -1,0 +1,14 @@
+import { console } from "kinmokusei/console"
+import go { Size } from "crypto/sha256"
+
+const maxPayload = 1 << 12
+
+enum PacketSize: uint16 {
+  Header = PacketSize(len("KM")),
+  Digest = PacketSize(Size),
+  Payload = min(maxPayload, 1500),
+}
+
+function main(): void {
+  console.log(int(PacketSize.Header), int(PacketSize.Digest), int(PacketSize.Payload))
+}

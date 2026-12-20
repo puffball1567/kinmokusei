@@ -20,6 +20,15 @@ type presenceFlow struct {
 	guard, payload    source.Span
 }
 
+// A Go comma-ok expression leaves the status untyped until assignment.
+func checkedPresenceResult(name string, payload Type) Type {
+	return Type{Kind: MultiValue, Name: name, Results: []Type{payload, untypedBoolean()}}
+}
+
+func (c *Checker) needsCheckedStatusContext(target, result Type) bool {
+	return isUntypedBoolean(result) && !c.isAssignable(target, builtins["boolean"])
+}
+
 func checkedPresenceProducer(expression ast.Expression) bool {
 	switch expression := expression.(type) {
 	case *ast.OptionalChainExpr:

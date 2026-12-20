@@ -407,6 +407,10 @@ func (c *Checker) checkEnum(declaration *ast.EnumDecl) {
 		c.report(declaration.Span, "enum must declare at least one member")
 		return
 	}
+	// Enum initializers become literal constants in the generated package.
+	previousFolded := c.inFoldedExpression
+	c.inFoldedExpression = true
+	defer func() { c.inFoldedExpression = previousFolded }()
 	previous := big.NewInt(-1)
 	for index := range declaration.Members {
 		member := &declaration.Members[index]
@@ -431,8 +435,8 @@ func (c *Checker) checkEnum(declaration *ast.EnumDecl) {
 		} else {
 			actual := c.checkExpressionExpectedSlot(&member.Value, typeInfo)
 			c.requireAssignable(typeInfo, actual, member.Value.GetSpan())
-			resolved, known := c.resolvedIntegerConstantValue(member.Value)
-			if !known || !c.integerExpressionIsCompileTimeConstant(member.Value) {
+			resolved, known := c.declarationIntegerConstant(member.Value)
+			if !known || !c.enumConstantOperandsAllowed(member.Value) {
 				c.report(member.Value.GetSpan(), "enum initializer must be an integer constant expression without enum-member references")
 				continue
 			}
@@ -447,6 +451,10 @@ func (c *Checker) checkEnum(declaration *ast.EnumDecl) {
 }
 
 func (c *Checker) resolveNativeType(symbol *nativeTypeSymbol) Type {
+	return c.resolveNativeTypeReference(symbol, false)
+}
+
+func (c *Checker) resolveNativeTypeReference(symbol *nativeTypeSymbol, indirect bool) Type {
 	if symbol == nil {
 		return Type{Kind: Invalid, Name: "<invalid>"}
 	}
@@ -469,9 +477,18 @@ func (c *Checker) resolveNativeType(symbol *nativeTypeSymbol) Type {
 		symbol.typeInfo = Type{Kind: Invalid, Name: symbol.declaration.Name}
 		return symbol.typeInfo
 	}
+	// An alias can use a distinct type's identity through indirection before
+	// its storage is known. Resolving the storage here could re-enter the
+	// alias, even though its expansion terminates at the distinct type.
+	if indirect && c.resolvingNativeAlias && symbol.goNamed != nil && !symbol.declaration.Alias {
+		return symbol.typeInfo
+	}
 	symbol.state = 1
 	c.pushTypeParameterScope(symbol.typeParamScope)
-	underlying := c.resolveType(symbol.declaration.Underlying)
+	previousAlias := c.resolvingNativeAlias
+	c.resolvingNativeAlias = symbol.declaration.Alias
+	underlying := c.resolveTypeRef(symbol.declaration.Underlying, indirect && symbol.declaration.Alias)
+	c.resolvingNativeAlias = previousAlias
 	c.popTypeParameterScope()
 	symbol.underlying = underlying
 	if !symbol.declaration.Alias && underlying.Kind == Struct && underlying.GoType == nil && !c.structGoTypesFinalized {
@@ -498,9 +515,10 @@ func (c *Checker) resolveNativeType(symbol *nativeTypeSymbol) Type {
 		symbol.typeInfo = underlying
 	} else {
 		underlyingGo, ok := goTypeOf(underlying)
-		if !ok && underlying.Kind == GoPointer && underlying.Element != nil && underlying.Element.Kind == Struct {
-			// Indirections may refer to a source struct before its cached Go
-			// descriptor is available. Its canonical named identity is stable.
+		structPointer := underlying.Kind == GoPointer && underlying.Element != nil && underlying.Element.Kind == Struct
+		if !ok && (unnamedStorageCollection(underlying) || structPointer) {
+			// Resolve source references inside collections and forward struct
+			// pointers without allowing a distinct class or interface itself.
 			underlyingGo, ok = c.goTypeForNativeStorage(underlying)
 		}
 		if !ok {
@@ -540,8 +558,17 @@ func (c *Checker) resolveNativeType(symbol *nativeTypeSymbol) Type {
 	return symbol.typeInfo
 }
 
-func (c *Checker) resolveNativeDefinedType(ref ast.TypeRef, symbol *nativeTypeSymbol) Type {
-	base := c.resolveNativeType(symbol)
+// Explicit and inferred arguments must instantiate the same Go type. Keep
+// source identity and nullability in TypeArguments, separate from Go storage.
+func (c *Checker) nativeTypeArgumentStorage(argument Type) (gotypes.Type, bool) {
+	if storage, ok := goTypeOf(argument); ok {
+		return storage, true
+	}
+	return c.goTypeForNativeStorage(argument)
+}
+
+func (c *Checker) resolveNativeDefinedType(ref ast.TypeRef, symbol *nativeTypeSymbol, indirect bool) Type {
+	base := c.resolveNativeTypeReference(symbol, indirect)
 	if base.Kind == Invalid {
 		return base
 	}
@@ -584,7 +611,7 @@ func (c *Checker) resolveNativeDefinedType(ref ast.TypeRef, symbol *nativeTypeSy
 		for index, parameter := range symbol.typeParameters {
 			bindings[parameter.GoType] = arguments[index]
 		}
-		return substituteNativeTypeParameters(base, bindings)
+		return c.substituteNativeTypeParameters(base, bindings)
 	}
 	sourceBounds := c.hasSourceInterfaceBounds(symbol.typeParameters)
 	deferred := !c.nativeInterfaceArgumentsReady
@@ -593,10 +620,7 @@ func (c *Checker) resolveNativeDefinedType(ref ast.TypeRef, symbol *nativeTypeSy
 	}
 	goArguments := make([]gotypes.Type, got)
 	for index, argument := range arguments {
-		goArgument, ok := goTypeOf(argument)
-		if sourceBounds && !ok {
-			goArgument, ok = c.goTypeForNativeStorage(argument)
-		}
+		goArgument, ok := c.nativeTypeArgumentStorage(argument)
 		if !ok {
 			c.report(ref.GenericArguments[index].Span, fmt.Sprintf("type %s cannot yet be used as a generic defined type argument", argument.String()))
 			valid = false

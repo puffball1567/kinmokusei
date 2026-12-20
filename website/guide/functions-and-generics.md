@@ -147,6 +147,129 @@ Storing the callback separately needs a public function-type context or
 wrapper. Mutually dependent generic callbacks without a concrete context
 are rejected.
 
+**Since v0.4.19.** A top-level callback can now use a type parameter from
+its caller. Suppose a Go package declares `Check(f func(hidden) bool, n int) bool`.
+Inside `run<T>`, you can write `native.Check(matches<T>, n)` for a callback
+`matches<Marker, N>(value: N): boolean`. The compiler takes `Marker` from
+`T` and infers `N` from the private Go parameter. A type check inside
+`matches` can still distinguish `Box<string>` from `Box<bstring>` even
+though Go stores both kinds of text as strings. The same applies to a
+composite argument such as `matches<T[]>`.
+
+Suppose the package also exports `Accept(f func(hidden) hidden) int`.
+If `keeper` has a method `id<T>(value: T): T`, write `native.Accept(keeper.id)`.
+The same call works with a generic static method, such as
+`native.Accept(Keeper.same)`. Neither call needs to spell `hidden`.
+
+When the callback expects a receiver as its first argument, use a method
+expression. For a callback of type `func(Counter, hidden) int`, pass
+`Counter.add`. For `func(*Counter, hidden) int`, pass `(*Counter).add`.
+If `add` has a value receiver, Go copies the pointed-to value on each
+invocation. A pointer method such as `(*Counter).change` can update the
+original counter.
+
+This also works for promoted methods. If `struct Outer { Counter; }`
+embeds the counter by value, pass `Outer.add` for a callback of type
+`func(Outer, hidden) int`, or `(*Outer).change` to update the embedded
+counter through a pointer. If `struct Link { *Counter; }` embeds a pointer,
+`Link.change` can update the original counter even when Go passes `Link` by
+value. Each invocation selects the embedded field again. A nil embedded
+pointer reaches a pointer method unchanged, while calling a value method
+through it panics. Private-type inference still requires a signature that
+needs no additional non-null checks.
+
+The receiving function can also come from a variable or another call.
+In `native.Factory()(makeKeeper().id)`, the factory runs once, before
+`makeKeeper()`. If evaluating the receiver reassigns a function variable,
+the current call still uses its original value. With `defer` or `go`, both
+expressions run when you register the defer or launch the work.
+
+The receiving function can return a private Go type, too. Suppose
+`native.Factory()` returns a function of type `func(func(hidden) hidden) hidden`
+and `native.Read` accepts a `hidden`. You can pass the result back to Go
+without spelling the type:
+
+```ts
+const value = native.Factory()(keeper.id)
+const first = native.Read(value)
+
+const task = go native.Factory()(keeper.id)
+const second = native.Read(await task)
+```
+
+An ordinary call also supports multiple private results and variadic
+callbacks. A Task can carry one private Go result. The callee, receiver
+and arguments are evaluated at launch. A panic in the worker is raised
+again at `await`. Wrap a raw multiple-result Go call before launching it.
+
+The Go function itself can be generic. Suppose `lib` exports
+`Wrap[T any](value T) receipt[T]` and `Read[T any](r receipt[T]) T`.
+You can let Go infer the type argument or supply it explicitly. For a
+function with several type parameters, you can also supply just the first
+few and let Go infer the rest.
+
+```ts
+const task = go lib.Wrap(42)
+const value = lib.Read(await task) // 42
+const other = go lib.Wrap<int>(7)
+const second = lib.Read(await other) // 7
+```
+
+**Since v0.4.19.** Suppose `lib.HiddenPair(n)` returns two values of the
+same private Go integer type and `lib.Add[T ~int](a, b T) T` adds them.
+You can pass both results directly as the entire argument list.
+
+```ts
+const total = go lib.Add(lib.HiddenPair(n))
+const result = await total
+```
+
+`HiddenPair` runs once on the caller before the worker starts. If it
+panics, the launch fails immediately. If `Add` panics, `await` raises it.
+This also works with variadic functions and partial type arguments when
+Go infers the same types at launch.
+
+For a Go signature such as `Record[T ~int](id T, value any) T`, the first
+argument determines `T`. The second keeps its dynamic type inside `any`.
+Both ordinary arguments and a single call returning multiple values work.
+
+```ts
+const record = go lib.Record(lib.HiddenPair(n))
+const id = await record
+const next = go lib.Record(id, 42)
+const saved = await next
+```
+
+The same rule applies to `error` and accessible Go method interfaces.
+A typed nil pointer stored in an interface keeps its pointer type, so the
+interface itself is non-nil. If a conversion needs to name an unexported
+interface or Go would infer a different instantiation, use a non-generic
+Go wrapper.
+
+**Since v0.4.19.** The receiving Go function and its callback can infer
+the same private type. Suppose `lib.Secret(7)` returns an unexported
+integer type, `lib.Apply` has signature `Apply[T any](x T, f func(T) T) T`,
+and `lib.Twice[T ~int]` doubles its input. The first argument fixes
+`T` for both functions. The callback can also be a top-level Kinmokusei
+function with fixed type contracts.
+
+```ts
+function identity<T>(value: T): T { return value }
+
+const input = lib.Secret(7)
+const kept = lib.Apply(input, identity)
+const task = go lib.Apply(kept, lib.Twice)
+const result = lib.Read(await task) // 14
+```
+
+Pass the generic callback directly so it keeps the receiving function's
+type context. You can supply a prefix of the type arguments on either
+function. This works with variadic callbacks and `defer` too, provided
+Go infers the same types when capturing the arguments. If the types
+would change, use a callback with a fixed signature or a non-generic Go
+wrapper. Generic methods that capture a receiver still need a non-generic
+receiving function for private-type inference.
+
 Ordinary `values[index]` remains indexing when `values` is a collection, even if
 it shadows a generic function. Constraints are checked when the function is
 instantiated.

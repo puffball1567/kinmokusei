@@ -382,7 +382,7 @@ func (c *Checker) matchRecordField(value Type, name string) (fieldSymbol, bool) 
 	case Struct:
 		if structure := c.structs[value.Name]; structure != nil {
 			if direct, ok := structure.fields[name]; ok {
-				direct.typeInfo = substituteNativeTypeParameters(direct.typeInfo, nativeStructBindings(structure, value))
+				direct.typeInfo = c.substituteNativeTypeParameters(direct.typeInfo, nativeStructBindings(structure, value))
 				return direct, true
 			}
 		}

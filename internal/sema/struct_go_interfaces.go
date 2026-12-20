@@ -46,7 +46,7 @@ func (c *Checker) nativeStructMatchesGoMethods(value Type, contract, origin *got
 			}
 			continue
 		}
-		provided, ok := nativeConstraintMethod(methods, bindings, pointer, required.Name())
+		provided, ok := c.nativeConstraintMethod(methods, bindings, pointer, required.Name())
 		if !ok {
 			return false
 		}
@@ -55,7 +55,7 @@ func (c *Checker) nativeStructMatchesGoMethods(value Type, contract, origin *got
 			return false
 		}
 		signature, err := kinmokuseiTypeFromGo(origin.Method(i).Type())
-		if err != nil || !identicalMethodSignature(substituteNativeTypeParameters(signature, arguments), provided) {
+		if err != nil || !identicalMethodSignature(c.substituteNativeTypeParameters(signature, arguments), provided) {
 			return false
 		}
 	}

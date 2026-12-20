@@ -35,10 +35,7 @@ func generateBlock(block *kinmokuseiAST.BlockStmt) (*goast.BlockStmt, error) {
 				}
 				result.List = append(result.List, generated...)
 				if variable.Name != "_" && !variable.Used {
-					result.List = append(result.List, &goast.AssignStmt{
-						Lhs: []goast.Expr{goast.NewIdent("_")}, Tok: token.ASSIGN,
-						Rhs: []goast.Expr{goast.NewIdent(goName(variable.Name))},
-					})
+					result.List = append(result.List, discardLocal(variable.Name))
 				}
 				if block.SourceMapping {
 					result.List = markSourceStatements(result.List, statementStart, stmt.GetSpan())
@@ -65,10 +62,7 @@ func generateBlock(block *kinmokuseiAST.BlockStmt) (*goast.BlockStmt, error) {
 		}
 		result.List = append(result.List, generated)
 		if variable, ok := stmt.(*kinmokuseiAST.VariableDecl); ok && variable.Name != "_" && !variable.Used {
-			result.List = append(result.List, &goast.AssignStmt{
-				Lhs: []goast.Expr{goast.NewIdent("_")}, Tok: token.ASSIGN,
-				Rhs: []goast.Expr{goast.NewIdent(goName(variable.Name))},
-			})
+			result.List = append(result.List, discardLocal(variable.Name))
 		}
 		if declaration, ok := stmt.(*kinmokuseiAST.MultiVariableDecl); ok {
 			if declaration.NonNullCondition == kinmokuseiAST.NonNullAlways {
@@ -78,10 +72,7 @@ func generateBlock(block *kinmokuseiAST.BlockStmt) (*goast.BlockStmt, error) {
 				if binding.Name == "_" || binding.Used {
 					continue
 				}
-				result.List = append(result.List, &goast.AssignStmt{
-					Lhs: []goast.Expr{goast.NewIdent("_")}, Tok: token.ASSIGN,
-					Rhs: []goast.Expr{goast.NewIdent(goName(binding.Name))},
-				})
+				result.List = append(result.List, discardLocal(binding.Name))
 			}
 		}
 		if block.SourceMapping {
@@ -205,15 +196,11 @@ func generateStatement(stmt kinmokuseiAST.Statement) (goast.Stmt, error) {
 		if stmt.DiscardArity > 0 {
 			return generateDiscard(stmt.Value, stmt.DiscardArity, kinmokuseiAST.TypeRef{})
 		}
-		target, err := generateExpression(stmt.Target)
-		if err != nil {
-			return nil, err
-		}
 		value, err := generateExpression(stmt.Value)
 		if err != nil {
 			return nil, err
 		}
-		return generateOrderedAssignment(stmt, target, value)
+		return generateOrderedAssignment(stmt, value)
 	case *kinmokuseiAST.IncDecStmt:
 		if member, ok := stmt.Target.(*kinmokuseiAST.MemberExpr); ok && member.Property {
 			return generatePropertyAssignment(member, stmt.Operator, nil)
@@ -228,29 +215,7 @@ func generateStatement(stmt kinmokuseiAST.Statement) (goast.Stmt, error) {
 		}
 		return &goast.IncDecStmt{X: target, Tok: operator}, nil
 	case *kinmokuseiAST.MultiAssignmentStmt:
-		value, err := generateExpression(stmt.Value)
-		if err != nil {
-			return nil, err
-		}
-		targets := make([]goast.Expr, len(stmt.Bindings))
-		for i, binding := range stmt.Bindings {
-			targets[i] = goast.NewIdent(goName(binding.Name))
-			if binding.GoMember != nil {
-				targets[i], err = generateExpression(binding.GoMember)
-				if err != nil {
-					return nil, err
-				}
-			}
-		}
-		for _, upcast := range stmt.Upcasts {
-			if upcast != nil {
-				return generateCoercedMultiAssignment(stmt, targets, value)
-			}
-		}
-		if hasReferenceBoundaries(stmt.NonNullResults) {
-			return generateCoercedMultiAssignment(stmt, targets, value)
-		}
-		return &goast.AssignStmt{Lhs: targets, Tok: token.ASSIGN, Rhs: []goast.Expr{value}}, nil
+		return generateMultiAssignment(stmt)
 	case *kinmokuseiAST.WhileStmt:
 		condition, err := generateExpression(stmt.Condition)
 		if err != nil {
@@ -278,16 +243,13 @@ func generateStatement(stmt kinmokuseiAST.Statement) (goast.Stmt, error) {
 		}
 		for index := len(stmt.Bindings) - 1; index >= 0; index-- {
 			binding := stmt.Bindings[index]
-			if binding.Name == "_" || !binding.Assigned || binding.Used {
+			if !rangeBindingNeeded(stmt, index) || binding.Used {
 				continue
 			}
-			body.List = append([]goast.Stmt{&goast.AssignStmt{
-				Lhs: []goast.Expr{goast.NewIdent("_")}, Tok: token.ASSIGN,
-				Rhs: []goast.Expr{goast.NewIdent(goName(binding.Name))},
-			}}, body.List...)
+			body.List = append([]goast.Stmt{discardLocal(binding.Name)}, body.List...)
 		}
 		if stmt.Kind == kinmokuseiAST.ChannelRange || stmt.Kind == kinmokuseiAST.IntegerRange || stmt.Kind == kinmokuseiAST.IteratorRange {
-			if len(stmt.Bindings) == 1 && rangeBindingNeeded(stmt.Bindings[0]) {
+			if len(stmt.Bindings) == 1 && rangeBindingNeeded(stmt, 0) {
 				result.Key = goast.NewIdent(goName(stmt.Bindings[0].Name))
 				result.Tok = token.DEFINE
 			}
@@ -295,7 +257,7 @@ func generateStatement(stmt kinmokuseiAST.Statement) (goast.Stmt, error) {
 		}
 		if len(stmt.Bindings) == 1 {
 			binding := stmt.Bindings[0]
-			if rangeBindingNeeded(binding) {
+			if rangeBindingNeeded(stmt, 0) {
 				result.Key = goast.NewIdent("_")
 				result.Value = goast.NewIdent(goName(binding.Name))
 				result.Tok = token.DEFINE
@@ -304,14 +266,14 @@ func generateStatement(stmt kinmokuseiAST.Statement) (goast.Stmt, error) {
 		}
 		if len(stmt.Bindings) == 2 {
 			key, value := stmt.Bindings[0], stmt.Bindings[1]
-			if rangeBindingNeeded(value) {
+			if rangeBindingNeeded(stmt, 1) {
 				result.Key = goast.NewIdent("_")
-				if rangeBindingNeeded(key) {
+				if rangeBindingNeeded(stmt, 0) {
 					result.Key = goast.NewIdent(goName(key.Name))
 				}
 				result.Value = goast.NewIdent(goName(value.Name))
 				result.Tok = token.DEFINE
-			} else if rangeBindingNeeded(key) {
+			} else if rangeBindingNeeded(stmt, 0) {
 				result.Key = goast.NewIdent(goName(key.Name))
 				result.Tok = token.DEFINE
 			}
@@ -350,7 +312,7 @@ func generateStatement(stmt kinmokuseiAST.Statement) (goast.Stmt, error) {
 		guardUsed := false
 		body := &goast.BlockStmt{}
 		for i := range stmt.Cases {
-			guardUsed = guardUsed || stmt.Cases[i].Used
+			guardUsed = guardUsed || stmt.Cases[i].Used || stmt.Cases[i].Assigned
 			clause, err := generateTypeSwitchCase(&stmt.Cases[i], guardName)
 			if err != nil {
 				return nil, err
@@ -388,18 +350,25 @@ func generateStatement(stmt kinmokuseiAST.Statement) (goast.Stmt, error) {
 		if !ok {
 			return nil, fmt.Errorf("call-control statement at %v does not contain a call", stmt.Span.Start)
 		}
-		if stmt.Kind == kinmokuseiAST.GoCall {
-			return &goast.GoStmt{Call: call}, nil
-		}
 		source, ok := stmt.Value.(*kinmokuseiAST.CallExpr)
 		if !ok {
-			return nil, fmt.Errorf("defer at %v does not contain a source call", stmt.Span.Start)
+			return nil, fmt.Errorf("call-control statement at %v does not contain a source call", stmt.Span.Start)
 		}
-		return markSourceDefer(source, call), nil
+		var control goast.Stmt = &goast.GoStmt{Call: call}
+		if stmt.Kind == kinmokuseiAST.DeferCall {
+			control = markSourceDefer(source, call)
+		}
+		if source.CapturesCallbackCallee() {
+			return &goast.BlockStmt{List: []goast.Stmt{saveCallbackCallee(call), control}}, nil
+		}
+		return control, nil
 	case *kinmokuseiAST.DetachStmt:
 		value, err := generateExpression(stmt.Value)
 		if err != nil {
 			return nil, err
+		}
+		if !stmt.ValueType.IsSpecified() && !stmt.Void && !stmt.ResultTask {
+			return &goast.GoStmt{Call: inferredTaskAwait(value)}, nil
 		}
 		taskType := taskTypeFromAnnotation(stmt.ValueType, stmt.ResultTask, stmt.Void)
 		body := &goast.BlockStmt{List: []goast.Stmt{
@@ -460,12 +429,15 @@ func generateTypeSwitchCase(clause *kinmokuseiAST.TypeSwitchCase, guardName stri
 	if err != nil {
 		return nil, err
 	}
-	if clause.HasBinding() && clause.Used {
+	if clause.HasBinding() && (clause.Used || clause.Assigned) {
 		binding := &goast.AssignStmt{
 			Lhs: []goast.Expr{goast.NewIdent(goName(clause.Name))}, Tok: token.DEFINE,
 			Rhs: []goast.Expr{goast.NewIdent(guardName)},
 		}
 		generated.Body = append(generated.Body, binding)
+		if !clause.Used {
+			generated.Body = append(generated.Body, discardLocal(clause.Name))
+		}
 	}
 	generated.Body = append(generated.Body, body.List...)
 	return generated, nil
@@ -488,7 +460,7 @@ func generateForClause(stmt kinmokuseiAST.Statement, initializer bool) (goast.St
 		}
 		name := goName(variable.Name)
 		operator := token.DEFINE
-		if !variable.Used {
+		if !variable.Used && !variable.Assigned {
 			name = "_"
 			operator = token.ASSIGN
 		}
@@ -508,7 +480,7 @@ func generateForClause(stmt kinmokuseiAST.Statement, initializer bool) (goast.St
 		for i, binding := range declaration.Bindings {
 			name := binding.Name
 			checked := declaration.NonNullCondition == kinmokuseiAST.NonNullAlways && binding.NonNull
-			if name != "_" && !binding.Used && !checked {
+			if name != "_" && !binding.Used && !binding.Assigned && !checked {
 				name = "_"
 			}
 			if name != "_" {
@@ -538,6 +510,12 @@ func generateForClause(stmt kinmokuseiAST.Statement, initializer bool) (goast.St
 	}
 }
 
-func rangeBindingNeeded(binding kinmokuseiAST.RangeBinding) bool {
-	return binding.Name != "_" && (binding.Used || binding.Assigned)
+func rangeBindingNeeded(stmt *kinmokuseiAST.ForRangeStmt, index int) bool {
+	binding := stmt.Bindings[index]
+	// Dropping a named array value can turn a read through a nil pointer
+	// into an index-only loop. Go can even skip evaluating the entire
+	// array expression when the length is constant. Only an explicit
+	// blank value opts into that behavior.
+	arrayValue := stmt.Kind == kinmokuseiAST.ArrayRange && index == len(stmt.Bindings)-1
+	return binding.Name != "_" && (binding.Used || binding.Assigned || arrayValue)
 }

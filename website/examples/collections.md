@@ -7,6 +7,72 @@ description: Use slices, fixed arrays, shared array views, maps, range, allocati
 
 This recipe follows storage through a slice, an independent fixed-array copy, a pointer view, an allocated destination slice, and a map. It also exercises the collection built-ins that mutate or inspect those values.
 
+## Append and copy byte literals
+
+**Since v0.4.19.** A `byte[]` destination gives the source literal its
+element type. Here `append` builds a three-byte packet. `copy` replaces
+the first byte and returns the number of bytes written. Spreading `nil`
+leaves the packet unchanged.
+
+<<< ../snippets/slice-literal-inputs.km{ts}
+
+The program prints `1 3 42 255`. You can also use `[]` when the source
+has no elements. See [slice operations](../reference/built-ins#slice-operations)
+for the rules on existing slices.
+
+## Initialize named arrays and slices
+
+**Since v0.4.19.** The return type of `header` gives `[0, 255]` its type,
+`Packet`. The annotation on `bytes` makes `[1, 2]` a `Buffer`. The slice
+passed to `append` determines the type of the new packet.
+
+<<< ../snippets/named-collection-literals.km{ts}
+
+The program prints `0 42 7 4`. Changing `copied` leaves the original array
+intact. Changing `shared` updates the first byte of both slice views.
+See [inference and expected types](../reference/types#inference-and-expected-types).
+
+## Store classes and interfaces in named collections
+
+**Since v0.4.19.** A `List<Reader>` can hold any class that implements
+`Reader`. The generic function `first` infers `Reader` from the list.
+
+<<< ../snippets/reference-collections.km{ts}
+
+The program prints `visits 3`. The list still refers to the same counter
+after its value changes. A class key uses instance identity, so the label
+is still available. A new `Counter(3)` would be a different key.
+
+## Initialize a map with entries
+
+**Since v0.4.19.** An annotation such as `scores: Scores` makes `{alice: 10}`
+a map literal. You can also write the type immediately before the braces,
+as in `Map<string, int>{"early-bird": 5}`.
+
+<<< ../snippets/map-literals.km{ts}
+
+The program prints `30 36 5`. Each entry in `rounds` expects a `Scores`
+map, so the second round needs no additional type annotation.
+
+The brackets in `[player]` read the variable and use its value, `"alice"`,
+as the key. Writing `player: 10` would create an entry for the string
+`"player"`. A bracketed expression can also call a function or construct
+a fixed array. For a `Map<[2]int, string>`, write `{[[4, 9]]: "start"}`.
+See [map literals](../reference/types#map-literals) for key types and
+duplicate checks.
+
+## Use a coordinate as a map key
+
+**Since v0.4.19.** A fixed array can group two coordinates into one key.
+In `counts[[4, 9]]` the outer brackets select a map entry and the inner
+brackets construct the `[2]byte` key. Each lookup compares both coordinates
+by value.
+
+<<< ../snippets/map-array-keys.km{ts}
+
+The program prints `4 true 0`. The checked lookup saves the count and
+presence flag before `delete` removes the entry.
+
 ## Generic indexing and slicing
 
 Since v0.4.1, a common underlying collection shape

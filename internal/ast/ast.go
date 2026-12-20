@@ -1,6 +1,10 @@
 package ast
 
-import "github.com/puffball1567/kinmokusei/internal/source"
+import (
+	"strconv"
+
+	"github.com/puffball1567/kinmokusei/internal/source"
+)
 
 type Node interface{ GetSpan() source.Span }
 
@@ -30,6 +34,8 @@ type Program struct {
 	// sets and enum constants for native type receivers, including incomplete
 	// editor selectors.
 	NativeTypeMethodSets map[source.Span]NativeTypeMethodSet
+	CallbackBindings     map[CallbackBinding]bool
+	InferredTasks        map[TaskCallShape]bool
 	// UnimportedReferences prevents aliases from exposing their runtime target's
 	// original source spelling after modules are flattened.
 	UnimportedReferences map[source.Span]bool
@@ -68,13 +74,13 @@ type ImportDecl struct {
 	AliasSpan      source.Span
 	ResolvedAlias  string
 	Used           bool
-	// UsedByArrayLength preserves package initialization when source length
-	// expressions are folded and no qualified reference survives in Go output.
-	UsedByArrayLength bool
-	Path              string
-	ResolvedPath      string
-	PathSpan          source.Span
-	Span              source.Span
+	// UsedByFoldedExpression preserves package initialization when only a
+	// folded array length or enum initializer uses the package.
+	UsedByFoldedExpression bool
+	Path                   string
+	ResolvedPath           string
+	PathSpan               source.Span
+	Span                   source.Span
 }
 
 func (d ImportDecl) GetSpan() source.Span { return d.Span }
@@ -504,6 +510,7 @@ type VariableDecl struct {
 	ResolvedType     TypeRef
 	Value            Expression
 	Used             bool
+	Assigned         bool
 	Span             source.Span
 }
 
@@ -512,13 +519,12 @@ func (*VariableDecl) statement()             {}
 func (d *VariableDecl) GetSpan() source.Span { return d.Span }
 
 type Binding struct {
-	Name                string
-	GoMember            *MemberExpr
-	Used                bool
-	NonNull             bool // Validate an inferred native reference on publication.
-	ResolvedDeclaration source.Span
-	ResolvedType        TypeRef
-	Span                source.Span
+	Name         string
+	Used         bool
+	Assigned     bool
+	NonNull      bool // Validate an inferred native reference on publication.
+	ResolvedType TypeRef
+	Span         source.Span
 }
 
 type MultiVariableDecl struct {
@@ -644,7 +650,8 @@ func (s *IncDecStmt) GetSpan() source.Span { return s.Span }
 type MultiAssignmentStmt struct {
 	NonNullCondition NonNullCondition
 	NonNullResults   []*TypeRef // Target reference checks before publishing results.
-	Bindings         []Binding
+	ContextualStatus bool       // Reapply the final comma-ok result's boolean context after capture.
+	Targets          []Expression
 	Upcasts          []*ClassUpcastExpr // Per-result source class coercions, when required.
 	Value            Expression
 	Span             source.Span
@@ -704,7 +711,12 @@ const (
 	IteratorRange
 	IteratorPairRange
 	IteratorZeroRange
+	ArrayRange // fixed arrays and pointers to fixed arrays
 )
+
+func (kind ForRangeKind) IsCollection() bool {
+	return kind == CollectionRange || kind == ArrayRange
+}
 
 // ForRangeStmt binds a value, or a key/index and value pair, in a fresh loop
 // scope. Kind is resolved semantically so lowering preserves Go range rules.
@@ -735,6 +747,7 @@ const (
 type SelectCase struct {
 	NonNullResults   []*TypeRef
 	NonNullCondition NonNullCondition
+	ContextualStatus bool               // Reapply the receive status's boolean context after capture.
 	Upcasts          []*ClassUpcastExpr // Receive-assignment conversions after selection.
 	Kind             SelectCaseKind
 	Constant         bool
@@ -778,6 +791,15 @@ func (c *ValueSwitchCase) GetSpan() source.Span { return c.Span }
 func (c *ValueSwitchCase) ExplicitFallthrough() *BranchStmt {
 	if c.Body != nil && len(c.Body.Statements) != 0 {
 		last := c.Body.Statements[len(c.Body.Statements)-1]
+		// Labels do not introduce a block. A labeled fallthrough still
+		// has to be the last direct statement in the clause.
+		for {
+			label, ok := last.(*LabeledStmt)
+			if !ok {
+				break
+			}
+			last = label.Statement
+		}
 		if branch, ok := last.(*BranchStmt); ok && branch.Kind == FallthroughBranch {
 			return branch
 		}
@@ -811,6 +833,7 @@ type TypeSwitchCase struct {
 	Default     bool
 	Body        *BlockStmt
 	Used        bool
+	Assigned    bool
 	Span        source.Span
 }
 
@@ -958,9 +981,10 @@ func (e *LiteralExpr) GetSpan() source.Span { return e.Span }
 const NonNullOperator = "postfix!"
 
 type UnaryExpr struct {
-	NonNullRead *TypeRef // Validate a source reference when this value is read.
-	Operator    string
-	Operand     Expression
+	NonNullRead    *TypeRef // Validate a source reference when this value is read.
+	UntypedBoolean bool
+	Operator       string
+	Operand        Expression
 	// AssertionType and AssertionSpan are populated for NonNullOperator only.
 	AssertionType TypeRef
 	AssertionSpan source.Span
@@ -976,6 +1000,7 @@ func (e *UnaryExpr) GetSpan() source.Span { return e.Span }
 type BinaryExpr struct {
 	NonNullRead       *TypeRef // Validate a source reference when this value is read.
 	Parenthesized     bool     // Preserve explicit grouping for ?? / logical mixing checks.
+	UntypedBoolean    bool
 	CoalesceType      *TypeRef
 	CoalesceLeftValue Expression // Checked non-null branch conversion, using a reserved temporary.
 	CoalesceHelper    string     // A static zero-argument fallback can retain private inferred Go types.
@@ -1024,12 +1049,26 @@ type PropagateExpr struct {
 func (*PropagateExpr) expression()            {}
 func (e *PropagateExpr) GetSpan() source.Span { return e.Span }
 
+// TaskCallShape describes the callable remaining after any callback prefixes
+// have been captured. Go infers its parameter types and optional result.
+type TaskCallShape struct {
+	Parameters  int
+	Variadic    bool
+	Void        bool
+	InferCallee bool   // Pass the generic Go function and its arguments together.
+	TupleLayout string // One byte per forwarded result: 'e' for explicit type, 'i' for inferred.
+}
+
 type TaskStartExpr struct {
-	Call       *CallExpr
-	ValueType  TypeRef
-	ResultTask bool
-	Void       bool
-	Span       source.Span
+	// InterfaceInputs describes conversions in a generic launch, indexed by
+	// argument or by result for a sole multi-result argument.
+	InterfaceInputs []TypeRef
+	Inferred        *TaskCallShape
+	Call            *CallExpr
+	ValueType       TypeRef
+	ResultTask      bool
+	Void            bool
+	Span            source.Span
 }
 
 func (*TaskStartExpr) expression()            {}
@@ -1059,12 +1098,18 @@ type CallExpr struct {
 	// MultipleArgumentCount records sole-call result expansion for capture lowering.
 	MultipleArgumentCount  int
 	MultipleArgumentResult *TypeRef
-	GenericCall            bool      // Generic functions cannot be captured uninstantiated.
-	CaptureArgumentTypes   []TypeRef // Contextual types for Task captures and deferred runtime shifts.
+	// CallbackResult is the result signature of a direct call that must save
+	// its dynamic callee. Statement and Task captures use their own scope.
+	CallbackResult       *TypeRef
+	GenericCall          bool      // Generic functions cannot be captured uninstantiated.
+	CaptureArgumentTypes []TypeRef // Contextual types for Task captures and deferred runtime shifts.
 	// DeferSignature provides call-context types for runtime shifts captured by
 	// function-scoped defer lowering. It is metadata, never a source annotation.
 	DeferSignature *TypeRef
-	Arguments      []Expression
+	// DeferInterfaceInputs records the interface conversions needed to
+	// preserve the Go instantiation during generic defer registration.
+	DeferInterfaceInputs []TypeRef
+	Arguments            []Expression
 	// IntegerSizeArguments marks untyped numeric sizes that need an integer
 	// context when lowering introduces evaluation-order temporaries.
 	IntegerSizeArguments   []bool
@@ -1081,6 +1126,19 @@ type CallExpr struct {
 	SuperConstructor       bool
 	SuperBase              string
 	Span                   source.Span
+}
+
+// CapturesCallbackCallee reports whether the callback binder and the invocation
+// must share a snapshot of a computed or mutable function value.
+func (e *CallExpr) CapturesCallbackCallee() bool {
+	if !e.StaticCallee {
+		for _, arg := range e.Arguments {
+			if index, ok := arg.(*IndexExpr); ok && index.CallbackBinding != nil {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 type CallableSignature struct {
@@ -1155,17 +1213,18 @@ func (*ArrowExpr) expression()            {}
 func (e *ArrowExpr) GetSpan() source.Span { return e.Span }
 
 type ArrayLiteralExpr struct {
-	Elements            []Expression
-	ResolvedElementType TypeRef
-	Fixed               bool
-	ResolvedLength      int64
-	Span                source.Span
+	Elements     []Expression
+	ResolvedType TypeRef
+	Span         source.Span
 }
 
 func (*ArrayLiteralExpr) expression()            {}
 func (e *ArrayLiteralExpr) GetSpan() source.Span { return e.Span }
 
 type ObjectField struct {
+	// Key holds a scalar literal or a bracketed expression. A bare
+	// identifier stays in Name and denotes a string in a map context.
+	Key                 Expression
 	Name                string
 	NameSpan            source.Span
 	ResolvedDeclaration source.Span
@@ -1173,7 +1232,15 @@ type ObjectField struct {
 	Span                source.Span
 }
 
+func (f ObjectField) MapKey() Expression {
+	if f.Key != nil {
+		return f.Key
+	}
+	return &LiteralExpr{Kind: StringLiteral, Text: strconv.Quote(f.Name), Span: f.NameSpan}
+}
+
 type ObjectLiteralExpr struct {
+	ResolvedMapType    *TypeRef
 	Fields             []ObjectField
 	ResolvedFieldTypes []TypeRef
 	ResolvedFieldNames []string
@@ -1184,6 +1251,7 @@ func (*ObjectLiteralExpr) expression()            {}
 func (e *ObjectLiteralExpr) GetSpan() source.Span { return e.Span }
 
 type GoCompositeLiteralExpr struct {
+	ResolvedMapType    *TypeRef
 	Type               TypeRef
 	Fields             []ObjectField
 	ResolvedFieldNames []string
@@ -1192,6 +1260,14 @@ type GoCompositeLiteralExpr struct {
 
 func (*GoCompositeLiteralExpr) expression()            {}
 func (e *GoCompositeLiteralExpr) GetSpan() source.Span { return e.Span }
+
+type FieldStoreReceiver uint8
+
+const (
+	NoFieldStoreReceiver FieldStoreReceiver = iota
+	FieldStoreReceiverValue
+	FieldStoreReceiverAddress
+)
 
 type MemberExpr struct {
 	UnitVariant            bool
@@ -1212,6 +1288,7 @@ type MemberExpr struct {
 	Static                 bool
 	Constant               bool
 	Addressable            bool
+	StoreReceiver          FieldStoreReceiver
 	GoField                bool
 	GoFieldViaPointer      bool
 	Go                     bool
@@ -1222,6 +1299,7 @@ type MemberExpr struct {
 
 	// MethodExpressionReceiver is a checked native type, not a runtime value.
 	MethodExpressionReceiver    *TypeRef
+	MethodExpressionTarget      *TypeRef // Receiver after projection to the declaring type.
 	MethodExpressionSignature   *TypeRef
 	MethodExpressionBoundary    *FunctionValueBoundary
 	ReceiverContractArguments   []NativeContract
@@ -1267,6 +1345,29 @@ type OptionalReceiverExpr struct {
 func (*OptionalReceiverExpr) expression()          {}
 func (*OptionalReceiverExpr) GetSpan() source.Span { return source.Span{} }
 
+// CallbackReceiver specifies how a generic callback obtains its receiver.
+type CallbackReceiver uint8
+
+const (
+	CallbackNoReceiver CallbackReceiver = iota
+	CallbackBoundReceiver
+	CallbackExplicitReceiver
+	CallbackIndirectReceiver  // (*T).method for a value receiver T.
+	CallbackProjectedReceiver // Convert the first argument at each invocation.
+)
+
+// CallbackBinding identifies a generic function or method and the shape of the Go
+// function accepting it. No private parameter or result names are needed.
+type CallbackBinding struct {
+	Target                     string
+	Receiver                   CallbackReceiver
+	Parameters, Results, Index int
+	// Consumed counts arguments through this callback when the binder
+	// returns a function accepting the remaining arguments.
+	Consumed int
+	Variadic bool
+}
+
 type IndexExpr struct {
 	NonNullRead             *TypeRef // Validate a source reference when this value is read.
 	FixedArrayStorage       bool     // Preserve addressable array storage rather than copying it.
@@ -1281,7 +1382,8 @@ type IndexExpr struct {
 	FunctionBoundary       *FunctionValueBoundary
 	Instantiated           bool
 	InferGoTypeArguments   bool // Retain the surrounding Go call's callback type context.
-	InferredNativeCallback int  // One-based index in the source function declaration.
+	CallbackBinding        *CallbackBinding
+	InferredNativeCallback int // One-based index in the source function declaration.
 	ResolvedType           TypeRef
 	Object                 Expression
 	Index                  Expression

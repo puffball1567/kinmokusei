@@ -774,10 +774,12 @@ func visitProgramExpressions(program *ast.Program, visit func(ast.Expression)) {
 			}
 		case *ast.ObjectLiteralExpr:
 			for _, field := range value.Fields {
+				expression(field.Key)
 				expression(field.Value)
 			}
 		case *ast.GoCompositeLiteralExpr:
 			for _, field := range value.Fields {
+				expression(field.Key)
 				expression(field.Value)
 			}
 		case *ast.MemberExpr:
@@ -841,6 +843,9 @@ func visitProgramExpressions(program *ast.Program, visit func(ast.Expression)) {
 		case *ast.IncDecStmt:
 			expression(value.Target)
 		case *ast.MultiAssignmentStmt:
+			for _, target := range value.Targets {
+				expression(target)
+			}
 			expression(value.Value)
 		case *ast.WhileStmt:
 			expression(value.Condition)

@@ -139,6 +139,25 @@ Destructuring is limited to compiler-known multiple results:
 const [value, err] = operation();
 let [next, open] = receive();
 [next, open] = receive();
+[values[index], record.value] = readPair();
+```
+
+An assignment target may be a mutable name, a writable field, an index, a
+pointer dereference, or a property with a setter. Use `_` to discard a result.
+Target operands and the producer are evaluated once before the writes, which
+run from left to right. A panic during a later write can leave earlier writes
+in place. For a checked map lookup, channel receive or `Result` with no safe
+zero payload, bind the payload and its status to locals and check the status
+before storing the payload.
+
+The success flag of a checked map lookup, channel receive, or assertion against
+a Go interface adapts to an existing defined boolean destination. A fresh
+binding infers `boolean`.
+
+```ts
+type Found = distinct boolean
+let found: Found = false;
+[_, found] = scores[name]
 ```
 
 Multiple results are not tuple values and cannot be stored as one value. Source
@@ -168,7 +187,12 @@ native struct, including a concrete generic struct; it does not inherit that
 struct's methods. Distinct definitions over native classes and interfaces remain
 unsupported. Generic named types require explicit complete instantiation.
 
-Integer enum initializers are integer constant expressions. Implicit members start at zero or increment the previous value; range is checked against the declared integer underlying type.
+Integer enum initializers must be compile-time constants assignable to the
+enum. Integral untyped values such as `3.0`, `complex(3, 0)` and `imag(3i)`
+are valid. Typed constants of another numeric type need an explicit conversion.
+A member cannot reference another enum member. Implicit members start at zero
+or increment the previous value. Each value must fit the underlying type.
+See [integer enum examples](../book/types-and-values#enums).
 
 String enums require explicit string constants for every member. A string
 literal on the first member allows omission of `: string`.
@@ -266,7 +290,7 @@ Object, call-target, receiver, index, assertion source, and arguments are evalua
 | Binding | `const name[: T] = expression;`, `let name[: T] = expression;` | `;` |
 | Multiple-result binding | `const [first, second] = call();` | `;`; function-local only |
 | Assignment | `target = expression;`, `target += expression;` | `;` |
-| Multiple-result assignment | `[first, second] = call();` | `;`; name targets only |
+| Multiple-result assignment | `[values[index], record.value] = call();` | `;`; ordinary writable targets |
 | Update | `target++;`, `target--;` | `;` |
 | Expression | `call();` | `;`; the value is discarded |
 | Channel send | `channel <- value;` | `;` |
@@ -284,6 +308,7 @@ An assignment target is a mutable name, writable selector/index, or pointer dere
 if (condition) { } else { }
 while (condition) { }
 for (let i = 0; i < limit; i++) { }
+for { if (done) { break; } }
 for (const value of values) { }
 for (const [key, value] of map) { }
 break; continue; goto label; label: statement;
@@ -291,6 +316,11 @@ defer call();
 ```
 
 Conditions are parenthesized and must be `boolean`. `if`, `while`, `for`, `switch`, `select`, and `try` own braced bodies; a label instead prefixes one following statement as `name: statement`.
+
+`for { ... }` is short for `for (;;) { ... }`. A function with a result
+can end in a conditionless loop if no `break` targets it. A `break` that
+only leaves a nested loop, switch, or select is allowed. An explicit
+condition such as `true` does not qualify.
 
 An `if` or `else if` may start with a declaration or simple statement followed
 by an explicit `;` and a boolean condition, as in `if (const count = len(items); count > 0)`.
@@ -314,7 +344,10 @@ switch (value) {
 ```
 
 Reaching the end of a case body exits the switch. Use a final `fallthrough;`
-in a non-final case to enter the next body.
+in a non-final case to enter the next body. You can label that statement
+(`next: fallthrough;`) and use `goto next;` within the case. A trailing
+semicolon is an empty statement. A block after `fallthrough`, even `{}`,
+makes the branch invalid.
 
 Go equality permits assignment in either direction between the subject and the
 case type. For example, a `*bytes.Reader` subject can match an `io.Reader` case
@@ -386,10 +419,21 @@ Separate alternatives with commas, as in
 A single type narrows the binding to that type. A group, or a named `nil`
 case, gives the binding the subject's interface type.
 
+Use `default const rest { ... }` or `default let rest { ... }` to bind the
+unmatched value with the same interface type. No `as` annotation is needed.
+The binding exists only inside that body. Assigning to `rest` changes only
+the local copy. A bound default selects a type switch even without any
+typed cases and requires an explicit Go interface subject.
+
 Type switches also accept scoped initializers, as in
 `switch (const reader = open(); reader)`.
 
 ### Labels and jumps
+
+`name:;` labels an empty statement. The semicolon can be omitted immediately
+before `}`. A blank label `_:` never declares a target. A final `goto`
+transfers control, but jumping to an empty label at the end of a function
+with a result still leaves a missing return.
 
 Labels may target loops, switches, selects, or ordinary statements as appropriate. `goto` cannot enter a nested block, jump over a declaration, cross a `try`/`catch`/`finally` boundary, or leave a task unconsumed. Updates are statements, not expressions.
 
@@ -434,6 +478,11 @@ select { case const value = <-channel { } default { } }
 Task values are local, non-escaping, and exactly-once consumed. Channels preserve Go direction and runtime behavior.
 
 Select receive cases support a discarded receive, one binding, checked `[value, open]`, or reassignment. A send case uses `case channel <- value`. Each case body is a block; `fallthrough` is invalid. `select {}` blocks forever, and `default` makes selection non-blocking when no communication is ready.
+
+In a single-target receive assignment, the channel operation is selected and
+the value is received before the target operands run. An indexed or struct
+field target follows the captured path at the store. The case body runs after
+the assignment succeeds.
 
 After a case receives a value, it evaluates the assignment targets' operands before writing the results from left to right. In an ordinary assignment such as `case [values[i], flags[j]] = <-channel`, a bounds panic while writing `flags[j]` leaves the earlier write to `values[i]` visible.
 The same write order applies to direct pointer-backed fields and fields reached through accessible embedded pointers. For example, a nil `status` in `case [values[i], status.ready] = <-channel` panics at the field write, after `values[i]` has been written.

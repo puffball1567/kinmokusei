@@ -12,6 +12,33 @@ built. If installing `keika` from source, build it with the newest Go version
 you intend to target. Support for a later Go minor release may require a
 matching Kinmokusei release.
 
+## Selecting an installed Go version
+
+**Since v0.4.19.** Run `go version` and `go env GOTOOLCHAIN` in the directory
+where you start keika. An environment setting takes precedence over the
+value saved by `go env -w`. For example, if the launcher bundles Go 1.23.5
+and your saved setting selects an installed Go 1.26.10, keika uses 1.26.10.
+This matters for features such as Wasm string imports that require Go 1.24+.
+
+To select a version for one build in a POSIX shell:
+
+```sh
+GOTOOLCHAIN=go1.26.10 keika build -o app.wasm
+```
+
+Keika checks the bundled version, versioned commands on `PATH`, and previously
+installed distributions in the Go module cache. If the requested version is
+missing, install it separately or choose another installed version. Keika
+never downloads Go. Use `GOTOOLCHAIN=local` to force the bundled version.
+
+In `auto` and `path` modes, including `+auto` and `+path`, the launch
+directory's enclosing `go.mod` can select a newer version. The `path` modes
+exclude the module cache. Keika ignores `go.work` and keeps the same Go
+version across generated modules, dependency checks, builds, and the Wasm
+runner. Restart the language server after changing the setting. The
+`toolchain` field in the build's `-licenses/INDEX.json` records the version
+used for the build.
+
 ## Release archives
 
 Download the archive for the current platform from

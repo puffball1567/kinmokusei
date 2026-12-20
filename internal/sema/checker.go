@@ -38,6 +38,8 @@ type Checker struct {
 	goReferences               map[source.Span]ast.GoReference
 	goTypeExpressions          map[source.Span]ast.TypeRef
 	goTypeExpressionMethods    map[source.Span]map[string]ast.CallableSignature
+	callbackBindings           map[ast.CallbackBinding]bool
+	inferredTasks              map[ast.TaskCallShape]bool
 	nativeTypeMethodSets       map[source.Span]ast.NativeTypeMethodSet
 	inConstructor              bool
 	inFieldInitializer         bool
@@ -62,9 +64,10 @@ type Checker struct {
 	usesNonNullKinds           bool
 	usesReferenceReads         bool
 	nativeTypeIndirectionDepth int
+	resolvingNativeAlias       bool
 	taskOperandDepth           int
-	taskLaunchCall             *ast.CallExpr
-	deferCaptureCall           *ast.CallExpr
+	taskLaunch                 *ast.TaskStartExpr
+	callControl                *ast.CallControlStmt
 	directCallCallee           ast.Expression
 	optionalReceiver           Type
 	typeParameterScopes        []map[string]Type
@@ -85,7 +88,7 @@ type Checker struct {
 	structGoTypesFinalized     bool
 	constantValues             map[ast.Expression]gotypes.TypeAndValue
 	arrayLengthChecks          map[ast.Expression]bool
-	inArrayLength              bool
+	inFoldedExpression         bool
 	globalDependencyOwner      string
 	globalDependencies         map[string]map[string]bool
 	globalBindingChecks        map[*ast.VariableDecl]globalBindingCheckState
@@ -145,6 +148,8 @@ func CheckScopedWithGoImporterAndPolicy(program *ast.Program, allowed map[string
 		goReferences:            map[source.Span]ast.GoReference{},
 		goTypeExpressions:       map[source.Span]ast.TypeRef{},
 		goTypeExpressionMethods: map[source.Span]map[string]ast.CallableSignature{},
+		callbackBindings:        map[ast.CallbackBinding]bool{},
+		inferredTasks:           map[ast.TaskCallShape]bool{},
 		nativeTypeMethodSets:    map[source.Span]ast.NativeTypeMethodSet{},
 
 		nativeInterfaceDeclarations:  map[string]*ast.InterfaceDecl{},
@@ -247,6 +252,8 @@ func CheckScopedWithGoImporterAndPolicy(program *ast.Program, allowed map[string
 	program.GoReferences = c.goReferences
 	program.GoTypeExpressions = c.goTypeExpressions
 	program.GoTypeExpressionMethods = c.goTypeExpressionMethods
+	program.CallbackBindings = c.callbackBindings
+	program.InferredTasks = c.inferredTasks
 	program.NativeTypeMethodSets = c.nativeTypeMethodSets
 	c.reportUnusedResultErrors()
 	program.UsesTasks = c.usesTasks
@@ -282,7 +289,7 @@ func (c *Checker) checkBlock(block *ast.BlockStmt, nested bool) {
 			}
 		}
 		labelFallsThrough := !terminated
-		if _, labeled := stmt.(*ast.LabeledStmt); labeled && terminated {
+		if terminated && hasNamedLabel(stmt) {
 			if reachableFlow != nil {
 				c.suppressFlowEffects--
 				c.restoreNullableFlow(*reachableFlow)
@@ -451,6 +458,7 @@ func (c *Checker) checkStatement(stmt ast.Statement) {
 			c.report(stmt.Target.GetSpan(), "Task bindings cannot be reassigned")
 		}
 		if stmt.Operator == "" || stmt.Operator == "=" {
+			c.prepareFieldStoreReceivers(stmt.Target)
 			value := c.checkStorageExpressionExpectedSlot(&stmt.Value, target)
 			c.requireAssignable(target, value, stmt.Value.GetSpan())
 			c.updateAssignmentFlow(stmt.Target, value, stmt.Value)
@@ -559,12 +567,10 @@ func (c *Checker) checkStatement(stmt ast.Statement) {
 			return
 		}
 		diagnosticCount := len(c.diagnostics)
-		previousDefer := c.deferCaptureCall
-		if stmt.Kind == ast.DeferCall {
-			c.deferCaptureCall = call
-		}
+		previousControl := c.callControl
+		c.callControl = stmt
 		value := c.checkExpression(call)
-		c.deferCaptureCall = previousDefer
+		c.callControl = previousControl
 		if name := unusedBuiltinResult(call); name != "" && value.Kind != Invalid && len(c.diagnostics) == diagnosticCount {
 			keyword := "defer"
 			if stmt.Kind == ast.GoCall {
@@ -605,8 +611,7 @@ func (c *Checker) checkStatement(stmt ast.Statement) {
 		if stmt.ResultTask && result.Element != nil {
 			value = *result.Element
 		}
-		c.prepareGoTypeForEmission(&value, stmt.Span)
-		stmt.ValueType = typeRefFromType(value, stmt.Span)
+		stmt.ValueType = c.taskConsumptionType(value, stmt.ResultTask, stmt.Span)
 	case *ast.ChannelSendStmt:
 		c.checkChannelSend(stmt)
 	}
@@ -646,7 +651,7 @@ func (c *Checker) checkExpression(expr ast.Expression) (result Type) {
 		case ast.ByteStringLiteral:
 			return preserveUntypedScalar(builtins["bstring"], gotypes.Typ[gotypes.UntypedString])
 		case ast.BooleanLiteral:
-			return preserveUntypedScalar(builtins["boolean"], gotypes.Typ[gotypes.UntypedBool])
+			return untypedBoolean()
 		case ast.NilLiteral:
 			return Type{Kind: Nil, Name: "nil"}
 		case ast.NullLiteral:

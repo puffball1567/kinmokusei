@@ -2,7 +2,6 @@ package sema
 
 import (
 	"fmt"
-	goast "go/ast"
 	gotoken "go/token"
 	gotypes "go/types"
 	"strings"
@@ -20,7 +19,7 @@ func (c *Checker) checkNativeGenericCall(expr *ast.CallExpr, callableName string
 	// Only the callee's own parameters are inference variables; captured
 	// receiver/caller parameters remain fixed.
 	bindings := c.nativeFunctionTypeBindings(callable, expr.TypeArguments)
-	actualTypes := c.checkGenericCallbackArguments(expr, callable, bindings)
+	actualTypes := c.checkGenericCallbackArguments(expr, callable, bindings, nil)
 	if len(actualTypes) == 1 && actualTypes[0].Kind == MultiValue {
 		return c.checkNativeGenericMultipleCall(expr, callableName, callable, bindings, actualTypes[0])
 	}
@@ -105,9 +104,9 @@ func (c *Checker) checkNativeGenericCall(expr *ast.CallExpr, callableName string
 	}
 	parameters := make([]Type, len(callable.Parameters))
 	for index, parameter := range callable.Parameters {
-		parameters[index] = substituteNativeTypeParameters(parameter, bindings)
+		parameters[index] = c.substituteNativeTypeParameters(parameter, bindings)
 	}
-	result := substituteNativeTypeParameters(*callable.Result, bindings)
+	result := c.substituteNativeTypeParameters(*callable.Result, bindings)
 	instantiated := Type{Kind: Function, Name: "function", Parameters: parameters, Variadic: callable.Variadic, Result: &result}
 	c.prepareGenericMethodExpressionCall(expr, instantiated, arguments)
 	c.recordCallSignature(expr, instantiated)
@@ -228,7 +227,7 @@ func (c *Checker) inferNativeTypeArguments(formal, actual Type, bindings nativeT
 			if class := c.classes[actual.Name]; class != nil {
 				classBindings := nativeClassBindings(class, actual)
 				for _, implemented := range class.implementedTypes {
-					candidates = append(candidates, substituteNativeTypeParameters(implemented, classBindings))
+					candidates = append(candidates, c.substituteNativeTypeParameters(implemented, classBindings))
 				}
 			}
 		}
@@ -247,7 +246,7 @@ func (c *Checker) inferNativeTypeArguments(formal, actual Type, bindings nativeT
 						}
 						continue
 					}
-					if !exactType(substituteNativeTypeParameters(formal, trial), ancestor) {
+					if !exactType(c.substituteNativeTypeParameters(formal, trial), ancestor) {
 						continue
 					}
 					if inferred != nil {
@@ -358,19 +357,14 @@ func (c *Checker) inferNativeTypeArguments(formal, actual Type, bindings nativeT
 }
 
 func unnamedInferenceCollection(value Type) bool {
-	switch value.Kind {
-	case Array, FixedArray, Map, GoChannel, GoPointer:
-		return true
-	default:
-		return false
-	}
+	return unnamedStorageCollection(value) || value.Kind == GoPointer
 }
 
-func substituteNativeTypeParameters(value Type, bindings nativeTypeBindings) Type {
+func (c *Checker) substituteNativeTypeParameters(value Type, bindings nativeTypeBindings) Type {
 	if len(bindings) == 0 {
 		return value
 	}
-	return substituteNativeTypeParametersSeen(value, bindings, map[string]bool{})
+	return c.substituteNativeTypeParametersSeen(value, bindings, map[string]bool{})
 }
 
 // substituteNativeMethodOwnerTypeParameters instantiates the generic owner of
@@ -401,27 +395,27 @@ func (c *Checker) substituteNativeMethodOwnerTypeParameters(value Type, bindings
 			bound := parameter.GoType.(*gotypes.TypeParam).Constraint()
 			methodParameters[i].GoType.(*gotypes.TypeParam).SetConstraint(substituteConstraintType(bound, goBindings))
 			if sourceBound, source := c.nativeInterfaceBounds[parameter.GoType.(*gotypes.TypeParam)]; source {
-				c.nativeInterfaceBounds[methodParameters[i].GoType.(*gotypes.TypeParam)] = substituteNativeTypeParameters(sourceBound, native)
+				c.nativeInterfaceBounds[methodParameters[i].GoType.(*gotypes.TypeParam)] = c.substituteNativeTypeParameters(sourceBound, native)
 			}
 			if arguments := c.nativeRawConstraintArguments[parameter.GoType.(*gotypes.TypeParam)]; len(arguments) != 0 {
 				instantiated := make([]Type, len(arguments))
 				for j, argument := range arguments {
-					instantiated[j] = substituteNativeTypeParameters(argument, native)
+					instantiated[j] = c.substituteNativeTypeParameters(argument, native)
 				}
 				c.nativeRawConstraintArguments[methodParameters[i].GoType.(*gotypes.TypeParam)] = instantiated
 			}
 			if shape, ok := c.parameterRangeShape(parameter.GoType.(*gotypes.TypeParam)); ok {
-				c.setParameterRangeShape(methodParameters[i].GoType.(*gotypes.TypeParam), substituteNativeTypeParameters(shape, native))
+				c.setParameterRangeShape(methodParameters[i].GoType.(*gotypes.TypeParam), c.substituteNativeTypeParameters(shape, native))
 			}
 			var terms []Type
 			for _, term := range c.collectionTerms(parameter.GoType.(*gotypes.TypeParam)) {
-				terms = append(terms, substituteNativeTypeParameters(term, native))
+				terms = append(terms, c.substituteNativeTypeParameters(term, native))
 			}
 			c.setParameterCollectionTerms(methodParameters[i].GoType.(*gotypes.TypeParam), terms)
 		}
 		bindings = native
 	}
-	result := substituteNativeTypeParameters(value, bindings)
+	result := c.substituteNativeTypeParameters(value, bindings)
 	if len(methodParameters) != 0 {
 		result.TypeParameters = methodParameters
 		result.Generic = true
@@ -429,7 +423,7 @@ func (c *Checker) substituteNativeMethodOwnerTypeParameters(value Type, bindings
 	return result
 }
 
-func substituteNativeTypeParametersSeen(value Type, bindings nativeTypeBindings, visiting map[string]bool) Type {
+func (c *Checker) substituteNativeTypeParametersSeen(value Type, bindings nativeTypeBindings, visiting map[string]bool) Type {
 	if value.Kind == TypeParameter {
 		if replacement, ok := bindings[value.GoType]; ok && replacement.Kind != Invalid {
 			return replacement
@@ -442,11 +436,11 @@ func substituteNativeTypeParametersSeen(value Type, bindings nativeTypeBindings,
 			result.Fields = nil
 			result.TypeArguments = append([]Type(nil), value.TypeArguments...)
 			for index := range result.TypeArguments {
-				result.TypeArguments[index] = substituteNativeTypeParametersSeen(result.TypeArguments[index], bindings, visiting)
+				result.TypeArguments[index] = c.substituteNativeTypeParametersSeen(result.TypeArguments[index], bindings, visiting)
 			}
 			result.TypeParameters = nil
 			result.Generic = false
-			return instantiateSubstitutedNamedType(result)
+			return c.instantiateSubstitutedNamedType(result)
 		}
 		visiting[value.Name] = true
 		defer delete(visiting, value.Name)
@@ -455,40 +449,40 @@ func substituteNativeTypeParametersSeen(value Type, bindings nativeTypeBindings,
 	result.Parameters = append([]Type(nil), value.Parameters...)
 	result.GoMethods = append([]GoInterfaceMethod(nil), value.GoMethods...)
 	for i := range result.GoMethods {
-		result.GoMethods[i].Type = substituteNativeTypeParametersSeen(result.GoMethods[i].Type, bindings, visiting)
+		result.GoMethods[i].Type = c.substituteNativeTypeParametersSeen(result.GoMethods[i].Type, bindings, visiting)
 	}
 	for index := range result.Parameters {
-		result.Parameters[index] = substituteNativeTypeParametersSeen(result.Parameters[index], bindings, visiting)
+		result.Parameters[index] = c.substituteNativeTypeParametersSeen(result.Parameters[index], bindings, visiting)
 	}
 	result.TypeParameters = nil
 	if value.Result != nil {
-		item := substituteNativeTypeParametersSeen(*value.Result, bindings, visiting)
+		item := c.substituteNativeTypeParametersSeen(*value.Result, bindings, visiting)
 		result.Result = &item
 	}
 	if value.Element != nil {
-		item := substituteNativeTypeParametersSeen(*value.Element, bindings, visiting)
+		item := c.substituteNativeTypeParametersSeen(*value.Element, bindings, visiting)
 		result.Element = &item
 	}
 	if value.Key != nil {
-		item := substituteNativeTypeParametersSeen(*value.Key, bindings, visiting)
+		item := c.substituteNativeTypeParametersSeen(*value.Key, bindings, visiting)
 		result.Key = &item
 	}
 	if value.Fields != nil {
 		result.Fields = make(map[string]Type, len(value.Fields))
 		for name, field := range value.Fields {
-			result.Fields[name] = substituteNativeTypeParametersSeen(field, bindings, visiting)
+			result.Fields[name] = c.substituteNativeTypeParametersSeen(field, bindings, visiting)
 		}
 	}
 	result.Results = append([]Type(nil), value.Results...)
 	for index := range result.Results {
-		result.Results[index] = substituteNativeTypeParametersSeen(result.Results[index], bindings, visiting)
+		result.Results[index] = c.substituteNativeTypeParametersSeen(result.Results[index], bindings, visiting)
 	}
 	result.TypeArguments = append([]Type(nil), value.TypeArguments...)
 	for index := range result.TypeArguments {
-		result.TypeArguments[index] = substituteNativeTypeParametersSeen(result.TypeArguments[index], bindings, visiting)
+		result.TypeArguments[index] = c.substituteNativeTypeParametersSeen(result.TypeArguments[index], bindings, visiting)
 	}
 	result.Generic = false
-	result = instantiateSubstitutedNamedType(result)
+	result = c.instantiateSubstitutedNamedType(result)
 	if value.Kind == GoInterface {
 		result.GoType = nil
 		if converted, ok := goTypeOf(result); ok {
@@ -529,7 +523,7 @@ func substituteNativeTypeParametersSeen(value Type, bindings nativeTypeBindings,
 
 // Keep the Go storage type in sync with substituted source arguments, also for
 // native structs nested in invariant collection types or recursive pointers.
-func instantiateSubstitutedNamedType(value Type) Type {
+func (c *Checker) instantiateSubstitutedNamedType(value Type) Type {
 	if len(value.TypeArguments) == 0 || (value.Kind != GoNamed && value.Kind != Struct && value.Kind != Function) {
 		return value
 	}
@@ -544,7 +538,7 @@ func instantiateSubstitutedNamedType(value Type) Type {
 	}
 	arguments := make([]gotypes.Type, len(value.TypeArguments))
 	for index, argument := range value.TypeArguments {
-		converted, ok := goTypeOf(argument)
+		converted, ok := c.nativeTypeArgumentStorage(argument)
 		if !ok {
 			return value
 		}
@@ -572,10 +566,15 @@ func pluralSuffix(count int) string {
 	return "s"
 }
 
-func (c *Checker) checkExplicitGenericCall(expr *ast.CallExpr, callableName string, callable Type) Type {
+func (c *Checker) checkImportedGenericCall(expr *ast.CallExpr, callableName string, callable Type) Type {
 	signature, ok := callable.GoType.(*gotypes.Signature)
 	if !ok || signature.TypeParams() == nil || signature.TypeParams().Len() == 0 {
 		c.report(expr.Callee.GetSpan(), fmt.Sprintf("%s has invalid generic Go type information", callableName))
+		if len(expr.TypeArguments) == 0 {
+			for _, argument := range expr.Arguments {
+				c.checkExpression(argument)
+			}
+		}
 		return Type{Kind: Invalid, Name: "<invalid>"}
 	}
 	if len(expr.TypeArguments) > signature.TypeParams().Len() {
@@ -589,22 +588,50 @@ func (c *Checker) checkExplicitGenericCall(expr *ast.CallExpr, callableName stri
 	if !valid {
 		return Type{Kind: Invalid, Name: "<invalid>"}
 	}
-	actualTypes := c.checkGoGenericCallbackArguments(expr, signature, typeArguments)
+	actualTypes, callbacks := c.checkGoGenericCallbackArguments(expr, signature, typeArguments)
 	actualTypes, numericArguments, multiple := c.genericCallInputs(expr, actualTypes)
-	instantiatedSignature, err := c.inferImportedGoGenericCall(signature, actualTypes, typeArguments, sourceArguments, expr.Expanded, numericArguments)
+	instance, err := c.inferImportedGoGenericCall(signature, actualTypes, typeArguments, sourceArguments, expr.Expanded, numericArguments)
 	if err != nil {
-		c.report(expr.Span, fmt.Sprintf("cannot apply explicit Go type arguments to %s: %v", callableName, err))
+		if len(typeArguments) == 0 {
+			c.report(expr.Span, fmt.Sprintf("cannot infer Go type arguments for %s: %v", callableName, err))
+		} else {
+			c.report(expr.Span, fmt.Sprintf("cannot apply explicit Go type arguments to %s: %v", callableName, err))
+		}
 		return Type{Kind: Invalid, Name: "<invalid>"}
 	}
-	converted, err := kinmokuseiFunctionFromGo(instantiatedSignature)
+	probe := goGenericCallProbe{
+		signature: signature, actuals: actualTypes, explicit: typeArguments,
+		expanded: expr.Expanded, numeric: numericArguments, callbacks: callbacks,
+	}
+	deferred := c.callControl != nil && c.callControl.Value == expr && c.callControl.Kind == ast.DeferCall
+	if (deferred && !multiple || len(callbacks) != 0) && !probe.matches(instance, deferred) {
+		// Unlike the original Go call, the registration helper infers each
+		// parameter from the callee and the corresponding argument.
+		if deferred && !multiple {
+			c.recordDeferInterfaceInputs(expr, probe.interfaceInputs(instance))
+		}
+		if len(callbacks) != 0 && expr.DeferInterfaceInputs == nil {
+			c.report(expr.Span, "cannot preserve private callback inference in this generic Go call; use a non-generic Go wrapper")
+			return Type{Kind: Invalid, Name: "<invalid>"}
+		}
+	}
+	converted, err := kinmokuseiFunctionFromGo(instance.Type.(*gotypes.Signature))
 	if err != nil {
-		c.report(expr.Span, fmt.Sprintf("instantiated Go call to %s is not supported: %v", callableName, err))
+		kind := "instantiated"
+		if len(typeArguments) == 0 {
+			kind = "inferred"
+		}
+		c.report(expr.Span, fmt.Sprintf("%s Go call to %s is not supported: %v", kind, callableName, err))
 		return Type{Kind: Invalid, Name: "<invalid>"}
 	}
 	converted = c.restoreNativeRangeType(converted)
 	if c.containsVerifiedText(converted, nil) {
 		c.report(expr.Span, "Go generic calls cannot preserve a verified native text contract; use bstring/raw storage")
 		return Type{Kind: Invalid, Name: "<invalid>"}
+	}
+	if c.isTaskLaunch(expr) && converted.Result.Kind != MultiValue &&
+		(!typeNameableForEmission(*converted.Result) || c.needsPrivateTaskArgumentContext(expr, converted)) {
+		c.prepareGenericGoTask(expr, probe, instance, multiple)
 	}
 	c.recordCallSignature(expr, converted)
 	if multiple {
@@ -614,38 +641,18 @@ func (c *Checker) checkExplicitGenericCall(expr *ast.CallExpr, callableName stri
 	return *converted.Result
 }
 
-func (c *Checker) checkInferredGenericCall(expr *ast.CallExpr, callableName string, callable Type) Type {
-	signature, ok := callable.GoType.(*gotypes.Signature)
-	if !ok || signature.TypeParams() == nil || signature.TypeParams().Len() == 0 {
-		c.report(expr.Callee.GetSpan(), fmt.Sprintf("%s has invalid generic Go type information", callableName))
-		for _, argument := range expr.Arguments {
-			c.checkExpression(argument)
+func (c *Checker) recordDeferInterfaceInputs(call *ast.CallExpr, targets []Type) {
+	if targets == nil {
+		return
+	}
+	call.DeferInterfaceInputs = make([]ast.TypeRef, len(targets))
+	for i, target := range targets {
+		if target.Kind != Invalid {
+			span := call.Arguments[i].GetSpan()
+			c.prepareGoTypeForEmission(&target, span)
+			call.DeferInterfaceInputs[i] = typeRefFromType(target, span)
 		}
-		return Type{Kind: Invalid, Name: "<invalid>"}
 	}
-	actualTypes := c.checkGoGenericCallbackArguments(expr, signature, nil)
-	actualTypes, numericArguments, multiple := c.genericCallInputs(expr, actualTypes)
-	instantiated, err := c.inferImportedGoGenericCall(signature, actualTypes, nil, nil, expr.Expanded, numericArguments)
-	if err != nil {
-		c.report(expr.Span, fmt.Sprintf("cannot infer Go type arguments for %s: %v", callableName, err))
-		return Type{Kind: Invalid, Name: "<invalid>"}
-	}
-	converted, err := kinmokuseiFunctionFromGo(instantiated)
-	if err != nil {
-		c.report(expr.Span, fmt.Sprintf("inferred Go call to %s is not supported: %v", callableName, err))
-		return Type{Kind: Invalid, Name: "<invalid>"}
-	}
-	converted = c.restoreNativeRangeType(converted)
-	if c.containsVerifiedText(converted, nil) {
-		c.report(expr.Span, "Go generic calls cannot preserve a verified native text contract; use bstring/raw storage")
-		return Type{Kind: Invalid, Name: "<invalid>"}
-	}
-	c.recordCallSignature(expr, converted)
-	if multiple {
-		c.checkMultipleCallArguments(expr, callableName, converted, Type{Kind: MultiValue, Results: actualTypes})
-	}
-	c.checkGenericNumericArguments(expr, converted, actualTypes, multiple)
-	return *converted.Result
 }
 
 func (c *Checker) checkGenericNumericArguments(expr *ast.CallExpr, callable Type, actualTypes []Type, multiple bool) {
@@ -658,76 +665,4 @@ func (c *Checker) checkGenericNumericArguments(expr *ast.CallExpr, callable Type
 		}
 		c.checkNumericMaterialization(argument, expected)
 	}
-}
-
-func inferGoGenericCall(signature *gotypes.Signature, actualTypes []Type, explicitTypeArguments []gotypes.Type, expanded bool, numericArguments []gotypes.TypeAndValue) (gotypes.Instance, error) {
-	packageInfo := gotypes.NewPackage("kinmokusei.synthetic/generic", "generic")
-	functionName := "__kinmokusei_generic_function"
-	functionIdentifier := goast.NewIdent(functionName)
-	if existing := packageInfo.Scope().Insert(gotypes.NewFunc(0, packageInfo, functionName, signature)); existing != nil {
-		return gotypes.Instance{}, fmt.Errorf("cannot create inference scope")
-	}
-	arguments := make([]goast.Expr, len(actualTypes))
-	for i, actual := range actualTypes {
-		if i < len(numericArguments) && numericArguments[i].Value != nil {
-			name := fmt.Sprintf("__kinmokusei_argument_%d", i)
-			info := numericArguments[i]
-			packageInfo.Scope().Insert(gotypes.NewConst(0, packageInfo, name, info.Type, info.Value))
-			arguments[i] = goast.NewIdent(name)
-			continue
-		}
-		switch actual.Kind {
-		case UntypedInt:
-			arguments[i] = &goast.BasicLit{Kind: gotoken.INT, Value: "0"}
-		case Nil:
-			arguments[i] = goast.NewIdent("nil")
-		default:
-			goType, ok := goTypeOf(actual)
-			if !ok {
-				return gotypes.Instance{}, fmt.Errorf("argument %d has non-Go-representable type %s", i+1, actual.String())
-			}
-			name := fmt.Sprintf("__kinmokusei_argument_%d", i)
-			if existing := packageInfo.Scope().Insert(gotypes.NewVar(0, packageInfo, name, goType)); existing != nil {
-				return gotypes.Instance{}, fmt.Errorf("cannot create inference argument %d", i+1)
-			}
-			arguments[i] = goast.NewIdent(name)
-		}
-	}
-	packageInfo.MarkComplete()
-	var functionExpression goast.Expr = functionIdentifier
-	if len(explicitTypeArguments) != 0 {
-		typeExpressions := make([]goast.Expr, len(explicitTypeArguments))
-		for i, argumentType := range explicitTypeArguments {
-			name := fmt.Sprintf("__kinmokusei_type_argument_%d", i)
-			if existing := packageInfo.Scope().Insert(gotypes.NewTypeName(0, packageInfo, name, argumentType)); existing != nil {
-				return gotypes.Instance{}, fmt.Errorf("cannot create explicit type argument %d", i+1)
-			}
-			typeExpressions[i] = goast.NewIdent(name)
-		}
-		if len(typeExpressions) == 1 {
-			functionExpression = &goast.IndexExpr{X: functionIdentifier, Index: typeExpressions[0]}
-		} else {
-			functionExpression = &goast.IndexListExpr{X: functionIdentifier, Indices: typeExpressions}
-		}
-	}
-	call := &goast.CallExpr{Fun: functionExpression, Args: arguments}
-	if expanded {
-		call.Ellipsis = gotoken.Pos(1)
-	}
-	info := &gotypes.Info{
-		Types:     map[goast.Expr]gotypes.TypeAndValue{},
-		Uses:      map[*goast.Ident]gotypes.Object{},
-		Instances: map[*goast.Ident]gotypes.Instance{},
-	}
-	if err := gotypes.CheckExpr(gotoken.NewFileSet(), packageInfo, gotoken.NoPos, call, info); err != nil {
-		return gotypes.Instance{}, err
-	}
-	instance, ok := info.Instances[functionIdentifier]
-	if !ok {
-		return gotypes.Instance{}, fmt.Errorf("Go type checker did not report an inferred instance")
-	}
-	if _, ok := instance.Type.(*gotypes.Signature); !ok {
-		return gotypes.Instance{}, fmt.Errorf("Go type checker returned %T instead of a function signature", instance.Type)
-	}
-	return instance, nil
 }

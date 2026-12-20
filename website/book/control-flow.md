@@ -82,6 +82,29 @@ or await the same Task on repeated iterations. An update that restores a
 non-null value can establish that fact for the next iteration. `break` leaves
 the loop without running its post clause.
 
+## Loops without a condition
+
+`for { ... }` means the same thing as `for (;;) { ... }`. For example, this
+function counts how many times a positive integer can be halved before it
+reaches zero.
+
+```ts
+function bitLength(value: int): int {
+  let bits = 0;
+  for {
+    if (value <= 0) { return bits; }
+    value = value / 2;
+    bits++;
+  }
+}
+```
+
+The loop has no condition and no `break` targeting it, so the function
+needs no further `return`. A `break` that exits a nested switch leaves this
+rule intact. A labeled `break` that exits the loop itself requires a return
+after the loop, even when that branch is unreachable. The same requirement
+applies if you write an explicit condition such as `for (; true; )`.
+
 ## Range loops
 
 One binding receives values:
@@ -112,7 +135,20 @@ Supported sources and bindings:
 | Function iterator yielding one value | yielded value | Not supported |
 | Function iterator yielding two values | second yielded value | both yielded values |
 
-The source evaluates once. Bindings may be `const` or `let` and may carry explicit annotations. Map order is unspecified; channel range continues until close and drain.
+Bindings may be `const` or `let` and may carry explicit annotations. Map order is unspecified. Channel range continues until close and drain.
+
+A loop normally evaluates its source once. When you discard the value with
+`_`, an array loop can use a constant length without reading the array.
+A named value still requests a read even if the loop body never uses it.
+
+```ts
+const p: *[3]int = nil;
+for (const [i, _] of p) { visit(i); } // visits 0, 1, 2
+for (const unused of p) { work(); }   // panics before work() runs
+```
+
+If you replace `p` with a call such as `getArrayPointer()`, the loop calls
+that function once even when it only needs the indexes.
 
 Integer ranges with a nonpositive bound execute zero times. Function iterators
 include Go `iter.Seq` / `iter.Seq2` and compatible source functions or methods;
@@ -174,6 +210,21 @@ When `n` is `0`, this appends `"A"`. Go-style switches also allow `case nil`
 for slices, maps, and raw Go callbacks. An empty, initialized slice or map
 does not match `nil`.
 
+You can jump to the final `fallthrough` from within the same case. Here a
+cached item skips `refresh()`. Both paths from `case 1` run `render()` without
+testing whether `n` is `2`.
+
+```ts
+switch (n) {
+  case 1 {
+    if (cached) { goto ready; }
+    refresh();
+    ready: fallthrough;
+  }
+  case 2 { render(); }
+}
+```
+
 ### TS-style switch
 
 Put a colon after each case label. At the end of the body, execution continues
@@ -228,6 +279,24 @@ Use `case const reader as *strings.Reader, *bytes.Buffer, nil` to share one
 body across those alternatives. If `input` is an `io.Reader`, the grouped
 binding `reader` is also an `io.Reader`. Match the `nil` interface with `nil`.
 A typed nil pointer held by the interface matches its pointer type.
+
+Use a bound default when you need the unmatched value. In this example
+`openReader()` runs once. If the reader has a different concrete type,
+`rest` still has the `io.Reader` interface, so you can pass it to
+`readStream` without opening the stream again.
+
+```ts
+switch (openReader()) {
+  case nil { return 0; }
+  case const text as *strings.Reader {
+    if (text == nil) { return 0; }
+    return text.Len();
+  }
+  default const rest { return readStream(rest); }
+}
+```
+
+Use `default let rest` if you need to reassign the local copy.
 
 ## Match expressions
 
@@ -399,6 +468,11 @@ case is selected.
 
 Receive cases may discard, declare one value, declare checked `[value, open]`, or assign to existing targets. Case bodies have independent lexical scopes and never fall through.
 
+In a two-result assignment such as `case [values[index()], record.open] = <-input`,
+the selected case evaluates the destinations and writes the value and status
+from left to right. If a later Go storage write panics, for example on an
+out-of-bounds index, earlier writes remain visible.
+
 ## Labeled branches
 
 Labels give `break` and `continue` an explicit enclosing target:
@@ -423,6 +497,22 @@ goto dispatch;
 dispatch: if (ready) { run(); }
 ```
 
+A `goto` can be the final statement in a function with a result. The target
+still needs a valid continuation. For example, jumping to `done:` immediately
+before the closing brace leaves the function without a result. In a `void`
+function you can use that form to skip the rest of a block.
+
+```ts
+function report(ready: boolean, notify: () => void): void {
+  if (!ready) { goto done; }
+  notify();
+  done:
+}
+```
+
+Use `done:;` to label an empty statement before another statement.
+The blank label `_:` can appear multiple times and declares no jump target.
+
 The checker rejects undefined/unused/duplicate labels, jumps into nested blocks, jumps over declarations, and jumps across `try`, `catch`, or `finally` boundaries. Task consumption and definite initialization must remain valid along every jump path.
 
 ## `defer`
@@ -435,6 +525,11 @@ defer resource.Close();
 
 A defer inside `try`, `catch`, `finally` or a loop still belongs to that
 surrounding function. Nested functions and arrows have their own defer lifetime.
+An untyped comparison argument takes its boolean type from the deferred
+call's parameter. Its value is captured when the defer is registered.
+An imported generic Go call uses its inferred parameter types when registering
+a defer. A concrete argument passed to an interface retains its dynamic type,
+including a typed nil pointer.
 The [exception-block example](../examples/control-flow-boundaries#defer-inside-exception-blocks)
 shows the difference between leaving a block and returning from a function.
 
