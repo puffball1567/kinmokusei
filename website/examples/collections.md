@@ -9,7 +9,7 @@ This recipe follows storage through a slice, an independent fixed-array copy, a 
 
 ## Append and copy byte literals
 
-**Unreleased.** A `byte[]` destination gives the source literal its
+**Since v0.4.19.** A `byte[]` destination gives the source literal its
 element type. Here `append` builds a three-byte packet. `copy` replaces
 the first byte and returns the number of bytes written. Spreading `nil`
 leaves the packet unchanged.
@@ -22,7 +22,7 @@ for the rules on existing slices.
 
 ## Initialize named arrays and slices
 
-**Unreleased.** The return type of `header` gives `[0, 255]` its type,
+**Since v0.4.19.** The return type of `header` gives `[0, 255]` its type,
 `Packet`. The annotation on `bytes` makes `[1, 2]` a `Buffer`. The slice
 passed to `append` determines the type of the new packet.
 
@@ -34,7 +34,7 @@ See [inference and expected types](../reference/types#inference-and-expected-typ
 
 ## Store classes and interfaces in named collections
 
-**Unreleased.** A `List<Reader>` can hold any class that implements
+**Since v0.4.19.** A `List<Reader>` can hold any class that implements
 `Reader`. The generic function `first` infers `Reader` from the list.
 
 <<< ../snippets/reference-collections.km{ts}
@@ -45,7 +45,7 @@ is still available. A new `Counter(3)` would be a different key.
 
 ## Initialize a map with entries
 
-**Unreleased.** An annotation such as `scores: Scores` makes `{alice: 10}`
+**Since v0.4.19.** An annotation such as `scores: Scores` makes `{alice: 10}`
 a map literal. You can also write the type immediately before the braces,
 as in `Map<string, int>{"early-bird": 5}`.
 
@@ -63,7 +63,7 @@ duplicate checks.
 
 ## Use a coordinate as a map key
 
-**Unreleased.** A fixed array can group two coordinates into one key.
+**Since v0.4.19.** A fixed array can group two coordinates into one key.
 In `counts[[4, 9]]` the outer brackets select a map entry and the inner
 brackets construct the `[2]byte` key. Each lookup compares both coordinates
 by value.

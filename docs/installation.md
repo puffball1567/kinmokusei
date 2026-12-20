@@ -14,7 +14,7 @@ matching Kinmokusei release.
 
 ## Selecting an installed Go version
 
-**Unreleased.** Run `go version` and `go env GOTOOLCHAIN` in the directory
+**Since v0.4.19.** Run `go version` and `go env GOTOOLCHAIN` in the directory
 where you start keika. An environment setting takes precedence over the
 value saved by `go env -w`. For example, if the launcher bundles Go 1.23.5
 and your saved setting selects an installed Go 1.26.10, keika uses 1.26.10.

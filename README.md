@@ -108,6 +108,11 @@ cannot. Nullable flow and constructor initialization are checked conservatively,
 and structured tasks require explicit consumption. A JSON API using direct
 `net/http` and `encoding/json` interop already compiles and runs.
 
+v0.4.19 expands collection literal inference, generic Go callbacks and Tasks,
+and Go-compatible assignment and defer behavior. Keika honors the installed Go
+toolchain selected by the user.
+[v0.4.19 release summary](website/project/releases.md#v0419-highlights)
+
 v0.4.18 adds string and generic data enums, target branches, browser frame
 waits, Wasm exports, host buffers and Wasm command execution.
 [v0.4.18 release summary](website/project/releases.md#v0418-highlights)
