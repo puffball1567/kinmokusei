@@ -626,19 +626,9 @@ func (c *Checker) checkImportedGenericCall(expr *ast.CallExpr, callableName stri
 		c.report(expr.Span, "Go generic calls cannot preserve a verified native text contract; use bstring/raw storage")
 		return Type{Kind: Invalid, Name: "<invalid>"}
 	}
-	if c.isTaskLaunch(expr) && converted.Result.Kind != MultiValue {
-		// A private parameter can supply the context for an untyped runtime
-		// shift. Capturing it with := would default the shift to int.
-		infer := !typeNameableForEmission(*converted.Result)
-		for i, input := range expr.Arguments {
-			if !typeNameableForEmission(genericArgumentParameter(converted, expr, i)) && c.hasDeferredShift(input) {
-				infer = true
-				break
-			}
-		}
-		if infer {
-			c.prepareGenericGoTask(expr, probe, instance, multiple)
-		}
+	if c.isTaskLaunch(expr) && converted.Result.Kind != MultiValue &&
+		(!typeNameableForEmission(*converted.Result) || c.needsPrivateTaskArgumentContext(expr, converted)) {
+		c.prepareGenericGoTask(expr, probe, instance, multiple)
 	}
 	c.recordCallSignature(expr, converted)
 	if multiple {

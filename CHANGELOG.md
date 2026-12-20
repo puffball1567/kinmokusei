@@ -11,6 +11,10 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Preserve runtime shift context when a Task calls a Go function with an
+  unexported integer parameter. This also covers void calls, methods,
+  variadic arguments, and contextual callbacks.
+
 - Preserve the parameter's boolean type when `defer` or a structured task
   captures a comparison or logical expression. Keep deferred temporary names
   clear of Go import aliases referenced by the call.

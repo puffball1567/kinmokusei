@@ -39,6 +39,9 @@ wrapped in a source function returning one value or a checked Result effect.
 Arguments evaluate once before the task starts. An untyped comparison
 argument keeps the callable's boolean parameter context, including for a
 defined boolean type from a Go package.
+A runtime shift such as `1.0 << count` also retains the Go parameter's
+integer type, including an unexported type. A negative shift count panics
+during argument evaluation before the task starts.
 
 The compiler rejects copying, reassigning, capturing, storing, escaping, returning, or multiply consuming a task.
 
