@@ -52,7 +52,7 @@ func markSourceDefer(source *ast.CallExpr, call *goast.CallExpr) goast.Stmt {
 		tuple = 0 // The factory already captures the expanded result tuple.
 	}
 	context := goast.Expr(goast.NewIdent("nil"))
-	if source.DeferSignature != nil {
+	if source.DeferSignature != nil && !source.DeferCaptureArguments {
 		context = goType(*source.DeferSignature)
 		if signature, ok := context.(*goast.FuncType); ok {
 			for i := 0; i < offset; i++ {

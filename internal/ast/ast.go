@@ -1112,7 +1112,10 @@ type CallExpr struct {
 	// DeferContextFromCallee binds an instantiated Go function before supplying
 	// the arguments, so its private parameter types can be inferred.
 	DeferContextFromCallee bool
-	Arguments              []Expression
+	// DeferCaptureArguments snapshots inputs and preserves inference at the
+	// deferred invocation of a Go package function.
+	DeferCaptureArguments bool
+	Arguments             []Expression
 	// IntegerSizeArguments marks untyped numeric sizes that need an integer
 	// context when lowering introduces evaluation-order temporaries.
 	IntegerSizeArguments   []bool

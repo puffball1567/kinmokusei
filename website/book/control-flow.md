@@ -535,6 +535,10 @@ continues to share its backing storage.
 If the generic function can be instantiated with accessible type arguments,
 its signature can also supply an unexported interface or integer parameter
 type. Callback inference, spread and shift expressions use that context.
+Calls that infer an unexported type argument can capture typed values and
+preserve the original Go call. A runtime shift that needs a private type
+before capture still requires a typed value or a callable with an accessible
+signature.
 The [exception-block example](../examples/control-flow-boundaries#defer-inside-exception-blocks)
 shows the difference between leaving a block and returning from a function.
 

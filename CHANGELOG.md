@@ -11,6 +11,10 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Capture deferred generic Go calls that infer a private type argument and
+  accept an unexported interface parameter. Preserve typed nils, callback
+  inference, variadic calls, and panic recovery through exception blocks.
+
 - Register deferred generic Go calls with unexported parameter types when
   the function's type arguments can be emitted. Preserve callback inference,
   variadic arguments, and the integer type of runtime shifts.
