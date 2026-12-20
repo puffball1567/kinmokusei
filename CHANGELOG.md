@@ -11,6 +11,10 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Preserve the parameter's boolean type when `defer` or a structured task
+  captures a comparison or logical expression. Keep deferred temporary names
+  clear of Go import aliases referenced by the call.
+
 - Preserve Go's untyped boolean result for comparisons and logical expressions
   on untyped booleans. Defined boolean destinations and generic calls keep
   their type context when earlier expressions are captured for evaluation order.

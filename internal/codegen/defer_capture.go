@@ -23,11 +23,24 @@ func captureSourceDefer(block *goast.BlockStmt, contexts map[string]*goast.FuncD
 		block.List = []goast.Stmt{appendDeferredThunk(genericDeferThunk(signature, call, contexts))}
 		return
 	}
+	used := map[string]bool{}
+	reserve := func(node goast.Node) bool {
+		if name, ok := node.(*goast.Ident); ok {
+			used[name.Name] = true
+		}
+		return true
+	}
+	goast.Inspect(call, reserve)
+	goast.Inspect(marker, reserve)
 	index := 0
 	fresh := func() *goast.Ident {
-		name := goast.NewIdent(fmt.Sprintf("__kinmokuseiDeferCapture%d", index))
-		index++
-		return name
+		for {
+			name := fmt.Sprintf("__kinmokuseiDeferCapture%d", index)
+			index++
+			if !used[name] {
+				return goast.NewIdent(name)
+			}
+		}
 	}
 	if capture {
 		name := fresh()
@@ -50,6 +63,13 @@ func captureSourceDefer(block *goast.BlockStmt, contexts map[string]*goast.FuncD
 				continue
 			}
 			name := fresh()
+			if mask[i] == 'b' {
+				// Save the comparison now. The deferred invocation can
+				// supply a defined boolean type, even a private Go type.
+				block.List = append(block.List, &goast.AssignStmt{Lhs: []goast.Expr{name}, Tok: token.DEFINE, Rhs: []goast.Expr{argument}})
+				call.Args[i] = untypedBooleanValue(name)
+				continue
+			}
 			if builtin, ok := call.Fun.(*goast.Ident); ok && builtin.Name == "delete" && i == 1 && mask[i] != 'c' {
 				argument = &goast.CallExpr{Fun: goast.NewIdent("__kinmokuseiDeferMapKey"), Args: []goast.Expr{call.Args[0], argument}}
 			}
@@ -74,6 +94,9 @@ func captureSourceDefer(block *goast.BlockStmt, contexts map[string]*goast.FuncD
 		}
 	}
 	next := goast.NewIdent("__kinmokuseiDeferNext")
+	for used[next.Name] {
+		next.Name += "_"
+	}
 	thunk := &goast.FuncLit{Type: &goast.FuncType{Params: &goast.FieldList{List: []*goast.Field{{
 		Names: []*goast.Ident{next}, Type: &goast.FuncType{Params: &goast.FieldList{}},
 	}}}}, Body: &goast.BlockStmt{List: []goast.Stmt{
