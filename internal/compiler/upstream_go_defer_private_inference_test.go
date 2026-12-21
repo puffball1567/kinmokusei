@@ -12,8 +12,11 @@ type digit int8
 type flag bool
 type octet uint8
 type view interface { Count() int }
+type payload interface{}
 type item struct { n int }
 const FixedDigit digit = -3
+const Letter = 'A'
+const TooWide = 1<<64
 
 func (i *item) Count() int {
  if i==nil {return -31}
@@ -71,6 +74,25 @@ func ShiftUnsignedFirst[T ~int8](n T,v view,x,witness octet,note func(int)) {
 func ShiftTail[T ~int8](x T,v view,note func(int),rest ...T) {
  note(int(x));note(measure(v))
  for _,v:=range rest {note(int(v))}
+}
+func notePayload(v any,note func(int)) {
+ switch value:=v.(type) {
+ case int: note(1);note(value)
+ case rune: note(2);note(int(value))
+ case int8: note(3);note(int(value))
+ case octet: note(4);note(int(value))
+ default: panic("unexpected shift value type")
+ }
+}
+func BoxShift[T ~int8](n T,v view,x payload,end int,note func(int)) {
+ note(int(n));note(measure(v));notePayload(x,note);note(end)
+}
+func BoxWithCallback[T ~int8](n T,v view,x any,step func(T)T,note func(int)) {
+ note(int(step(n)));note(measure(v));notePayload(x,note)
+}
+func BoxTail[T ~int8](n T,note func(int),rest ...payload) {
+ note(int(n))
+ for _,v:=range rest {notePayload(v,note)}
 }
 `
 

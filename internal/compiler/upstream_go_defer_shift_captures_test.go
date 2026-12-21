@@ -38,6 +38,15 @@ func TestUpstreamGo123DeferShiftCapturesTypeChecks(t *testing.T) {
 			{"signed overflow with a later type source", `defer ShiftFirst(128<<count,Item(n),Seed(n),Step,note) // want-error`, `try{defer ops.ShiftFirst(128<<count,ops.Item(n),ops.Seed(n),ops.Step,note);}finally{} // want-error`, "overflows", "overflows"},
 			{"unsigned overflow with a later type source", `defer ShiftUnsignedFirst(Seed(n),Item(n),256<<count,Octet(n),note) // want-error`, `try{defer ops.ShiftUnsignedFirst(ops.Seed(n),ops.Item(n),256<<count,ops.Octet(n),note);}finally{} // want-error`, "overflows", "overflows"},
 			{"mismatched interface with a later type source", `defer ShiftFirst(1<<count,n,Seed(n),Step,note) // want-error`, `try{defer ops.ShiftFirst(1<<count,n,ops.Seed(n),ops.Step,note);}finally{} // want-error`, "missing method Count", "missing method Count"},
+			{"private empty interface defaults to int", `defer BoxShift(Seed(n),Item(n),1<<count,0,note)`, `try{defer ops.BoxShift(ops.Seed(n),ops.Item(n),1<<count,0,note);}finally{}`, "", ""},
+			{"private empty interface keeps a rune default", `defer BoxShift(Seed(n),Item(n),Letter<<count,0,note)`, `try{defer ops.BoxShift(ops.Seed(n),ops.Item(n),ops.Letter<<count,0,note);}finally{}`, "", ""},
+			{"public interface and private callback inference", `defer BoxWithCallback(Seed(n),Item(n),1<<count,Step,note)`, `try{defer ops.BoxWithCallback(ops.Seed(n),ops.Item(n),1<<count,ops.Step,note);}finally{}`, "", ""},
+			{"typed operand keeps its Go type", `defer BoxShift(Seed(n),Item(n),Octet(n)<<count,0,note)`, `try{defer ops.BoxShift(ops.Seed(n),ops.Item(n),ops.Octet(n)<<count,0,note);}finally{}`, "", ""},
+			{"boxed bitwise combination", `defer BoxShift(Seed(n),Item(n),(1<<count)|(2<<count),0,note)`, `try{defer ops.BoxShift(ops.Seed(n),ops.Item(n),(1<<count)|(2<<count),0,note);}finally{}`, "", ""},
+			{"heterogeneous boxed variadic shifts", `defer BoxTail(Seed(n),note,1<<count,Letter<<count,int8(1)<<count)`, `try{defer ops.BoxTail(ops.Seed(n),note,1<<count,ops.Letter<<count,int8(1)<<count);}finally{}`, "", ""},
+			{"floating left operand cannot default to integer", `defer BoxShift(Seed(n),Item(n),1.0<<count,0,note) // want-error`, `try{defer ops.BoxShift(ops.Seed(n),ops.Item(n),1.0<<count,0,note);}finally{} // want-error`, "must be integer", "must be integer"},
+			{"left operand overflows default int", `defer BoxShift(Seed(n),Item(n),TooWide<<count,0,note) // want-error`, `try{defer ops.BoxShift(ops.Seed(n),ops.Item(n),ops.TooWide<<count,0,note);}finally{} // want-error`, "overflows", "overflows"},
+			{"shift result cannot supply a method interface", `defer BoxShift(Seed(n),1<<count,1<<count,0,note) // want-error`, `try{defer ops.BoxShift(ops.Seed(n),1<<count,1<<count,0,note);}finally{} // want-error`, "missing method Count", "missing method Count"},
 		},
 	}})
 }
@@ -79,6 +88,20 @@ export function RunLater(n:int,bits:int,note:(v:int)=>void):void {
  } finally {note(40);}
  note(50);
 }
+export function RunBoxed(n:int,bits:int,note:(v:int)=>void):void {
+ let count=bits;
+ const stable=max(bits,0);
+ const read=():int=>{note(20);return count;};
+ const later=():int=>{count=4;note(30);return n;};
+ try {
+  defer ops.BoxTail(ops.Seed(n),note,1<<stable,ops.Letter<<stable,int8(1)<<stable);
+  defer ops.BoxWithCallback(ops.Seed(n),ops.Item(n),1<<stable,ops.Step,note);
+  defer ops.BoxShift(ops.Seed(n),ops.Missing(),ops.Octet(3)<<stable,0,note);
+  note(10);
+  defer ops.BoxShift(ops.Seed(n),ops.Item(n),1<<read(),later(),note);
+ } finally {note(40);}
+ note(50);
+}
 `
 	entry := []string{filepath.Join(root, "entry.km")}
 	if err := os.WriteFile(entry[0], []byte(source), 0o644); err != nil {
@@ -92,7 +115,7 @@ export function RunLater(n:int,bits:int,note:(v:int)=>void):void {
 	if err != nil || len(diagnostics) != 0 || !bytes.Equal(mapped.GoSource, generated) {
 		t.Fatalf("source-mapped emit: %v %v", err, diagnostics)
 	}
-	for _, name := range []string{"ops.digit", "ops.octet", "ops.view"} {
+	for _, name := range []string{"ops.digit", "ops.octet", "ops.view", "ops.payload"} {
 		if bytes.Contains(generated, []byte(name)) {
 			t.Fatalf("generated capture named %s", name)
 		}
@@ -141,6 +164,23 @@ func RunLater(n,bits int,note func(int)){
  unfinished=false
  note(50)
 }
+func RunBoxed(n,bits int,note func(int)){
+ count:=bits
+ stable:=max(bits,0)
+ read:=func()int{note(20);return count}
+ later:=func()int{count=4;note(30);return n}
+ unfinished:=true
+ defer ops.BoxTail(ops.Seed(n),note,1<<stable,ops.Letter<<stable,int8(1)<<stable)
+ defer ops.BoxWithCallback(ops.Seed(n),ops.Item(n),1<<stable,ops.Step,note)
+ defer ops.BoxShift(ops.Seed(n),ops.Missing(),ops.Octet(3)<<stable,0,note)
+ defer func(){if unfinished{note(40)}}()
+ note(10)
+ shifted:=1<<read()
+ defer ops.BoxShift(ops.Seed(n),ops.Item(n),shifted,later(),note)
+ note(40)
+ unfinished=false
+ note(50)
+}
 `
 	const comparison = `package captures_test
 import (
@@ -164,6 +204,9 @@ func TestRun(t *testing.T){
    gt,gp=collect(g.RunLater,n,bits)
    wt,wp=collect(r.RunLater,n,bits)
    if gp!=wp||!reflect.DeepEqual(gt,wt){t.Errorf("later n=%d bits=%d: %v (%q), want %v (%q)",n,bits,gt,gp,wt,wp)}
+   gt,gp=collect(g.RunBoxed,n,bits)
+   wt,wp=collect(r.RunBoxed,n,bits)
+   if gp!=wp||!reflect.DeepEqual(gt,wt){t.Errorf("boxed n=%d bits=%d: %v (%q), want %v (%q)",n,bits,gt,gp,wt,wp)}
   }
  }
 }
