@@ -362,9 +362,13 @@ func (c *Checker) recordCallSignature(expr *ast.CallExpr, callable Type) {
 	}
 	expr.GenericCall = expr.GenericCall || callable.Generic
 	controlled := c.callControl != nil && c.callControl.Value == expr
-	inferTaskCapture := c.isTaskLaunch(expr) && c.taskLaunch.Inferred == nil && !expr.GenericCall &&
-		callable.Result.Kind != Result && callable.Result.Kind != MultiValue &&
-		c.needsPrivateTaskArgumentContext(expr, callable)
+	var literal ast.TaskVariadicLiteral
+	inferTaskCapture := false
+	if c.isTaskLaunch(expr) && c.taskLaunch.Inferred == nil && !expr.GenericCall &&
+		callable.Result.Kind != Result && callable.Result.Kind != MultiValue {
+		literal = privateTaskVariadicLiteral(expr, callable)
+		inferTaskCapture = literal != ast.NoTaskVariadicLiteral || c.needsPrivateTaskShiftContext(expr, callable)
+	}
 	partial := inferTaskCapture
 	if !controlled && expr.CapturesCallbackCallee() {
 		result := *callable.Result
@@ -383,6 +387,7 @@ func (c *Checker) recordCallSignature(expr *ast.CallExpr, callable Type) {
 		// Infer the callable first so the launch arguments retain its
 		// private parameter types during eager evaluation.
 		shape := taskCallShape(expr, len(callable.Parameters), callable.Variadic, callable.Result.Kind == Void)
+		shape.VariadicLiteral = literal
 		c.taskLaunch.Inferred = &shape
 	}
 	if controlled && c.callControl.Kind == ast.DeferCall && !callable.Generic && !expr.DeferCaptureArguments {

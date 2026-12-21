@@ -3,6 +3,7 @@ package codegen
 import (
 	"fmt"
 	goast "go/ast"
+	"go/token"
 	"sort"
 	"strings"
 
@@ -23,6 +24,9 @@ func inferredTaskName(shape ast.TaskCallShape) string {
 	if arity := len(shape.TupleLayout); arity > 0 {
 		kind += fmt.Sprintf("Tuple%d", arity)
 	}
+	if shape.VariadicLiteral == ast.TaskEmptyVariadicSlice {
+		kind += "EmptySpread"
+	}
 	return fmt.Sprintf("__kinmokusei%s_%d_%t", kind, shape.Parameters, shape.Variadic)
 }
 
@@ -38,6 +42,17 @@ func generateInferredTask(expr *ast.TaskStartExpr) (goast.Expr, error) {
 	}
 	call := value.(*goast.CallExpr)
 	launcher := goast.NewIdent(inferredTaskName(*expr.Inferred))
+	if expr.Inferred.VariadicLiteral != ast.NoTaskVariadicLiteral {
+		// Go builds the fresh slice at this variadic call, using the
+		// parameter type inferred from the saved callee.
+		last := len(call.Args) - 1
+		literal, ok := call.Args[last].(*goast.CompositeLit)
+		if !ok {
+			return nil, fmt.Errorf("Task spread literal did not lower to a slice")
+		}
+		call.Args = append(call.Args[:last], literal.Elts...)
+		call.Ellipsis = token.NoPos
+	}
 	if layout := expr.Inferred.TupleLayout; layout != "" {
 		// The producer is the sole argument to the packer and runs before
 		// launch. No producer expression is copied into the worker.
@@ -182,7 +197,14 @@ func __kinmokuseiAwait[R any](task *__kinmokuseiTask[R]) R {
 				head += ", " + strings.Join(params[:n], ",")
 			}
 			closure := "func(" + strings.Join(params[n:], ",") + ") " + result
-			helpers = append(helpers, fmt.Sprintf("%s) %s { return %s { return %s } }\n", head, closure, closure, start))
+			setup := ""
+			if shape.VariadicLiteral == ast.TaskEmptyVariadicSlice {
+				// Supplying no variadic values normally passes nil. A spread
+				// empty literal passes a non-nil slice with zero capacity.
+				last := shape.Parameters - 1
+				setup = fmt.Sprintf("a%d = []P%d{}; ", last, last)
+			}
+			helpers = append(helpers, fmt.Sprintf("%s) %s { return %s { %sreturn %s } }\n", head, closure, closure, setup, start))
 		}
 	}
 	sort.Strings(helpers)

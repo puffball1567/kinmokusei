@@ -12,7 +12,7 @@ func (c *Checker) isTaskLaunch(call *ast.CallExpr) bool {
 	return c.taskLaunch != nil && c.taskLaunch.Call == call
 }
 
-func (c *Checker) needsPrivateTaskArgumentContext(call *ast.CallExpr, callable Type) bool {
+func (c *Checker) needsPrivateTaskShiftContext(call *ast.CallExpr, callable Type) bool {
 	for i, argument := range call.Arguments {
 		// An inferred local defaults an untyped shift to int or float64.
 		if c.hasDeferredShift(argument) && !typeNameableForEmission(genericArgumentParameter(callable, call, i)) {
@@ -20,6 +20,26 @@ func (c *Checker) needsPrivateTaskArgumentContext(call *ast.CallExpr, callable T
 		}
 	}
 	return false
+}
+
+func privateTaskVariadicLiteral(call *ast.CallExpr, callable Type) ast.TaskVariadicLiteral {
+	last := len(call.Arguments) - 1
+	if !call.Expanded || !callable.Variadic || last < 0 || len(call.Arguments) != len(callable.Parameters) {
+		return ast.NoTaskVariadicLiteral
+	}
+	literal, ok := call.Arguments[last].(*ast.ArrayLiteralExpr)
+	if !ok || !literal.ResolvedType.IsArray() {
+		return ast.NoTaskVariadicLiteral
+	}
+	element := callable.Parameters[last]
+	native, ok := goTypeOf(element)
+	if !ok || underlyingGoInterface(native) == nil || typeNameableForEmission(element) {
+		return ast.NoTaskVariadicLiteral
+	}
+	if len(literal.Elements) == 0 {
+		return ast.TaskEmptyVariadicSlice
+	}
+	return ast.TaskVariadicElements
 }
 
 func taskCallShape(call *ast.CallExpr, parameters int, variadic, void bool) ast.TaskCallShape {
