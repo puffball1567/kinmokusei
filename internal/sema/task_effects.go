@@ -22,35 +22,8 @@ func (c *Checker) needsPrivateTaskShiftContext(call *ast.CallExpr, callable Type
 	return false
 }
 
-func privateTaskVariadicLiteral(call *ast.CallExpr, callable Type) ast.TaskVariadicLiteral {
-	last := len(call.Arguments) - 1
-	if !call.Expanded || !callable.Variadic || last < 0 || len(call.Arguments) != len(callable.Parameters) {
-		return ast.NoTaskVariadicLiteral
-	}
-	literal, ok := call.Arguments[last].(*ast.ArrayLiteralExpr)
-	if !ok || !literal.ResolvedType.IsArray() {
-		return ast.NoTaskVariadicLiteral
-	}
-	element := callable.Parameters[last]
-	native, ok := goTypeOf(element)
-	if !ok || underlyingGoInterface(native) == nil || typeNameableForEmission(element) {
-		return ast.NoTaskVariadicLiteral
-	}
-	if len(literal.Elements) == 0 {
-		return ast.TaskEmptyVariadicSlice
-	}
-	return ast.TaskVariadicElements
-}
-
 func taskCallShape(call *ast.CallExpr, parameters int, variadic, void bool) ast.TaskCallShape {
-	for _, argument := range call.Arguments {
-		if index, ok := argument.(*ast.IndexExpr); ok && index.CallbackBinding != nil {
-			parameters -= index.CallbackBinding.Consumed
-		}
-	}
-	if variadic {
-		parameters = max(1, parameters)
-	}
+	parameters = remainingCallParameters(call, parameters, variadic)
 	return ast.TaskCallShape{Parameters: parameters, Variadic: variadic, Void: void}
 }
 

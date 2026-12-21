@@ -40,6 +40,7 @@ type Checker struct {
 	goTypeExpressionMethods    map[source.Span]map[string]ast.CallableSignature
 	callbackBindings           map[ast.CallbackBinding]bool
 	inferredTasks              map[ast.TaskCallShape]bool
+	goSpreadCalls              map[ast.GoSpreadCallShape]bool
 	nativeTypeMethodSets       map[source.Span]ast.NativeTypeMethodSet
 	inConstructor              bool
 	inFieldInitializer         bool
@@ -150,6 +151,7 @@ func CheckScopedWithGoImporterAndPolicy(program *ast.Program, allowed map[string
 		goTypeExpressionMethods: map[source.Span]map[string]ast.CallableSignature{},
 		callbackBindings:        map[ast.CallbackBinding]bool{},
 		inferredTasks:           map[ast.TaskCallShape]bool{},
+		goSpreadCalls:           map[ast.GoSpreadCallShape]bool{},
 		nativeTypeMethodSets:    map[source.Span]ast.NativeTypeMethodSet{},
 
 		nativeInterfaceDeclarations:  map[string]*ast.InterfaceDecl{},
@@ -254,6 +256,7 @@ func CheckScopedWithGoImporterAndPolicy(program *ast.Program, allowed map[string
 	program.GoTypeExpressionMethods = c.goTypeExpressionMethods
 	program.CallbackBindings = c.callbackBindings
 	program.InferredTasks = c.inferredTasks
+	program.GoSpreadCalls = c.goSpreadCalls
 	program.NativeTypeMethodSets = c.nativeTypeMethodSets
 	c.reportUnusedResultErrors()
 	program.UsesTasks = c.usesTasks

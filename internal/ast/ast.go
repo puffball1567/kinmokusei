@@ -36,6 +36,7 @@ type Program struct {
 	NativeTypeMethodSets map[source.Span]NativeTypeMethodSet
 	CallbackBindings     map[CallbackBinding]bool
 	InferredTasks        map[TaskCallShape]bool
+	GoSpreadCalls        map[GoSpreadCallShape]bool
 	// UnimportedReferences prevents aliases from exposing their runtime target's
 	// original source spelling after modules are flattened.
 	UnimportedReferences map[source.Span]bool
@@ -1058,18 +1059,27 @@ type TaskCallShape struct {
 	InferCallee     bool   // Pass the generic Go function and its arguments together.
 	BoundArguments  int    // Pass just these leading arguments with the callee.
 	TupleLayout     string // One byte per forwarded result: 'e' for explicit type, 'i' for inferred.
-	VariadicLiteral TaskVariadicLiteral
+	VariadicLiteral VariadicLiteral
 }
 
-// TaskVariadicLiteral describes a spread literal whose element type the
-// launcher must infer from the callee.
-type TaskVariadicLiteral uint8
+// VariadicLiteral describes a spread literal whose element type must be
+// inferred from the callee.
+type VariadicLiteral uint8
 
 const (
-	NoTaskVariadicLiteral TaskVariadicLiteral = iota
-	TaskVariadicElements
-	TaskEmptyVariadicSlice
+	NoVariadicLiteral VariadicLiteral = iota
+	VariadicElements
+	EmptyVariadicSlice
 )
+
+// GoSpreadCallShape describes a callable after any contextual callbacks
+// have captured their prefixes.
+type GoSpreadCallShape struct {
+	Parameters     int
+	Results        int
+	BoundArguments int
+	Empty          bool
+}
 
 type TaskStartExpr struct {
 	// InputTypes records assignment conversions in a generic launch, indexed by
@@ -1110,6 +1120,7 @@ type CallExpr struct {
 	// MultipleArgumentCount records sole-call result expansion for capture lowering.
 	MultipleArgumentCount  int
 	MultipleArgumentResult *TypeRef
+	GoSpread               *GoSpreadCallShape
 	// CallbackResult is the result signature of a direct call that must save
 	// its dynamic callee. Statement and Task captures use their own scope.
 	CallbackResult       *TypeRef
