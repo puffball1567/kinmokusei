@@ -1,0 +1,299 @@
+package compiler
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+const privateVariadicValuesAPI = `
+type digit int8
+type octet uint8
+type flag bool
+type item struct{ value int }
+type reader func() int
+type PublicDigit = digit
+type small = uint16
+
+func Seed(n int) digit { return digit(n) }
+func Number(d digit) int { return int(d) }
+func Digits(n int) []digit { return []digit{digit(n), 2} }
+func Item(n int) *item { return &item{n} }
+func Value(n int) item { return item{n} }
+func Reader(n int) reader { return func() int { return n } }
+
+func Sum(vs ...digit) int {
+	if vs == nil { return -1 }
+	n := cap(vs)
+	for _, v := range vs { n = 3*n + int(v) }
+	return n
+}
+func Bytes(vs ...octet) int {
+	n := 0
+	for _, v := range vs { n += int(v) }
+	return n
+}
+func Flags(vs ...flag) int {
+	n := 0
+	for _, v := range vs { if v { n++ } }
+	return n
+}
+func Values(vs ...item) int {
+	n := 0
+	for _, v := range vs { n += v.value }
+	return n
+}
+func Readers(vs ...reader) int {
+	n := 0
+	for _, v := range vs { if v != nil { n += v() } }
+	return n
+}
+func Pointers(vs ...*item) int {
+	if vs == nil { return -1 }
+	n := cap(vs)
+	for _, v := range vs {
+		if v != nil { n = 3*n + v.value } else { n = 3*n - 7 }
+	}
+	return n
+}
+func Fold[T ~int8](x T, vs ...T) T {
+	for _, v := range vs { x = 3*x + v }
+	return x
+}
+func Partial[A ~int,B ~int8](x A, y B, vs ...B) int {
+	return int(x) + int(Fold(y,vs...))
+}
+func Send(dst chan<- int, vs ...digit) { dst <- Sum(vs...) }
+func Record(note func(int)int, vs ...digit) { note(Sum(vs...)+1000) }
+func Packed(vs ...digit) []digit { return vs }
+func PackedPointers(vs ...*item) []*item { return vs }
+func EmptyDigits() []digit { return []digit{} }
+func EmptyPointers() []*item { return []*item{} }
+func Total[T ~int8](vs ...T) T { return Fold(0, vs...) }
+func AliasSum(vs ...small) int {
+	n := 0
+	for _, v := range vs { n += int(v) }
+	return n
+}
+`
+
+func preparePrivateVariadicValuesModule(t *testing.T, root string) {
+	t.Helper()
+	if err := os.Mkdir(filepath.Join(root, "ops"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{
+		"go.mod":     "module private-variadic-values.test\n\ngo 1.23\n\nrequire example.com/variadic-values v0.0.0\nreplace example.com/variadic-values => ./ops\n",
+		"ops/go.mod": "module example.com/variadic-values\n\ngo 1.23\n",
+		"ops/api.go": "package ops\n" + privateVariadicValuesAPI,
+	}
+	for name, contents := range files {
+		if err := os.WriteFile(filepath.Join(root, filepath.FromSlash(name)), []byte(contents), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestUpstreamGo123PrivateVariadicValueLiterals(t *testing.T) {
+	t.Parallel()
+	runUpstreamGoTypeChecks(t, []upstreamGoTypeGroup{{
+		upstream:  "check/expr3.go",
+		topic:     "variadic literals with private Go value types",
+		goSetup:   privateVariadicValuesAPI + "\nvar n int; func note(n int) int {return n}",
+		kmSetup:   "import go ops from \"example.com/variadic-values\";\nlet n=0;function note(v:int):int{return v;}",
+		prepareKM: preparePrivateVariadicValuesModule,
+		cases: []upstreamGoTypeCase{
+			{"named numeric elements", `_=Sum([]digit{-128,127.0,Seed(2)}...)`, `_=ops.Sum([-128,127.0,ops.Seed(2)]...);`, "", ""},
+			{"unsigned boundary", `_=Bytes([]octet{0,255}...)`, `_=ops.Bytes([0,255]...);`, "", ""},
+			{"shift adopts private width", `_=Sum([]digit{127<<n,1.0<<n}...)`, `_=ops.Sum([127<<n,1.0<<n]...);`, "", ""},
+			{"boolean comparison adopts private type", `_=Flags([]flag{n>0,true}...)`, `_=ops.Flags([n>0,true]...);`, "", ""},
+			{"struct values", `_=Values([]item{Value(n)}...)`, `_=ops.Values([ops.Value(n)]...);`, "", ""},
+			{"function values and nil", `_=Readers([]reader{Reader(n),nil}...)`, `_=ops.Readers([ops.Reader(n),nil]...);`, "", ""},
+			{"pointers and nil", `_=Pointers([]*item{Item(n),nil}...)`, `_=ops.Pointers([ops.Item(n),nil]...);`, "", ""},
+			{"empty pointer literal", `_=Pointers([]*item{}...)`, `_=ops.Pointers([]...);`, "", ""},
+			{"stored private slice", `_=Sum(Digits(n)...)`, `_=ops.Sum(ops.Digits(n)...);`, "", ""},
+			{"generic rest contextualized by fixed input", `_=Fold(Seed(1),[]digit{1,127<<n}...)`, `_=ops.Fold(ops.Seed(1),[1,127<<n]...);`, "", ""},
+			{"partially instantiated generic", `_=Partial[int](1,Seed(2),[]digit{3}...)`, `_=ops.Partial<int>(1,ops.Seed(2),[3]...);`, "", ""},
+			{"exported alias supplies a generic variadic type", `_=Number(Total([]PublicDigit{4}...))`, `_=ops.Number(ops.Total([ops.PublicDigit(4)]...));`, "", ""},
+			{"unexported alias can infer a literal shape", `_=AliasSum([]small{4,65535}...)`, `_=ops.AliasSum([4,65535]...);`, "", ""},
+			{"Task captures private numeric results", `go Fold(Seed(2),[]digit{1,2}...)`, `_=ops.Number(await go ops.Fold(ops.Seed(2),[1,2]...));`, "", ""},
+			{"Task with empty pointer tail", `go Pointers([]*item{}...)`, `_=await go ops.Pointers([]...);`, "", ""},
+			{"go statement with a private shift", `go Send(make(chan int),[]digit{127<<n}...)`, `go ops.Send(goChannel<int>(0),[127<<n]...);`, "", ""},
+			{"defer with numeric literal", `defer Record(note,[]digit{127<<n}...)`, `defer ops.Record(note,[127<<n]...);`, "", ""},
+			{"defer in an exception frame", `defer Record(note,[]digit{}...)`, `try{defer ops.Record(note,[]...);}finally{}`, "", ""},
+			{"wrong typed number", `_=Sum([]digit{n}...) // want-error`, `_=ops.Sum([n]...); // want-error`, "cannot use", "cannot use"},
+			{"signed overflow", `_=Sum([]digit{128}...) // want-error`, `_=ops.Sum([128]...); // want-error`, "overflows", "cannot be represented"},
+			{"negative unsigned value", `_=Bytes([]octet{-1}...) // want-error`, `_=ops.Bytes([-1]...); // want-error`, "overflows", "cannot be represented"},
+			{"shift left operand overflows", `_=Sum([]digit{128<<n}...) // want-error`, `_=ops.Sum([128<<n]...); // want-error`, "overflows", "overflows"},
+			{"nonpointer element", `_=Pointers([]*item{Value(1)}...) // want-error`, `_=ops.Pointers([ops.Value(1)]...); // want-error`, "cannot use", "cannot use"},
+		},
+	}})
+}
+
+func TestPrivateVariadicValuesMatchIndependentGo(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	preparePrivateVariadicValuesModule(t, root)
+	const source = `import go ops from "example.com/variadic-values";
+export function Run(n:int,bits:int):int[] {
+  const seed=ops.Seed(n);
+  const dst=goChannel<int>(1);
+  go ops.Send(dst,[seed,127<<bits]...);
+  const first=<-dst;
+  await go ops.Send(dst,[]...);
+  return [first,<-dst,
+    ops.Sum([-128,127.0,127<<bits,seed]...),
+    ops.Sum([]...),
+    ops.Sum(),
+    ops.Sum(ops.Digits(n)...),
+    ops.Bytes([0,255]...),
+    ops.Flags([n>0,n===0,true]...),
+    ops.Values([ops.Value(n),ops.Value(2)]...),
+    ops.Readers([ops.Reader(n),nil]...),
+    ops.Pointers([ops.Item(n),nil,ops.Item(2)]...),
+    await go ops.Pointers([]...),
+    ops.Pointers(),
+    ops.Number(await go ops.Fold(seed,[1,127<<bits]...)),
+    ops.Partial<int>(n,seed,[1,127<<bits]...),
+    ops.Number(ops.Total([ops.PublicDigit(n)]...)),
+    ops.AliasSum([4,65535]...)
+  ];
+}
+export function Order(mode:int,bits:int,visit:(step:int)=>int):int {
+  if (mode===0) {
+    return ops.Sum([ops.Seed(visit(1)),127<<bits,ops.Seed(visit(2))]...);
+  }
+  if (mode===1) {
+    return await go ops.Sum([ops.Seed(visit(1)),127<<bits,ops.Seed(visit(2))]...);
+  }
+  if (mode===2) {
+    const dst=goChannel<int>(1);
+    go ops.Send(dst,[ops.Seed(visit(1)),127<<bits,ops.Seed(visit(2))]...);
+    return visit(3)+<-dst;
+  }
+  defer ops.Record(visit,[ops.Seed(visit(1)),127<<bits,ops.Seed(visit(2))]...);
+  return visit(3);
+}
+`
+	entry := filepath.Join(root, "entry.km")
+	if err := os.WriteFile(entry, []byte(source), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	generated, ds, err := EmitGo([]string{entry}, "variadics")
+	if err != nil || len(ds) != 0 {
+		t.Fatalf("emit: %v %v", err, ds)
+	}
+	mapped, ds, err := EmitGoWithSourceMap([]string{entry}, "variadics")
+	if err != nil || len(ds) != 0 || !bytes.Equal(generated, mapped.GoSource) {
+		t.Fatalf("source-mapped emit: %v %v", err, ds)
+	}
+	for _, private := range []string{"ops.digit", "ops.octet", "ops.flag", "ops.item", "ops.reader"} {
+		if bytes.Contains(generated, []byte(private)) {
+			t.Fatalf("generated code names private type %s", private)
+		}
+	}
+	const reference = `package reference
+
+import ops "example.com/variadic-values"
+
+func Run(n, bits int) []int {
+	seed := ops.Seed(n)
+	dst := make(chan int, 1)
+	go ops.Send(dst, ops.Packed(seed, 127<<bits)...)
+	first := <-dst
+	go ops.Send(dst, ops.EmptyDigits()...)
+	return []int{first, <-dst,
+		ops.Sum(ops.Packed(-128, 127.0, 127<<bits, seed)...),
+		ops.Sum(ops.EmptyDigits()...),
+		ops.Sum(),
+		ops.Sum(ops.Digits(n)...),
+		ops.Bytes(0, 255),
+		ops.Flags(n>0, n==0, true),
+		ops.Values(ops.Value(n), ops.Value(2)),
+		ops.Readers(ops.Reader(n), nil),
+		ops.Pointers(ops.PackedPointers(ops.Item(n), nil, ops.Item(2))...),
+		ops.Pointers(ops.EmptyPointers()...),
+		ops.Pointers(),
+		ops.Number(ops.Fold(seed, 1, 127<<bits)),
+		ops.Partial[int](n, seed, 1, 127<<bits),
+		ops.Number(ops.Total([]ops.PublicDigit{ops.PublicDigit(n)}...)),
+		ops.AliasSum(4, 65535),
+	}
+}
+func Order(mode, bits int, visit func(int) int) int {
+	first := ops.Seed(visit(1))
+	// Materialize the shift in its Go destination type before evaluating
+	// the last element, so a negative count stops evaluation at this point.
+	shifted := first
+	shifted = 127 << bits
+	values := ops.Packed(first, shifted, ops.Seed(visit(2)))
+	switch mode {
+	case 0:
+		return ops.Sum(values...)
+	case 1:
+		result := make(chan int, 1)
+		go ops.Send(result, values...)
+		return <-result
+	case 2:
+		result := make(chan int, 1)
+		go ops.Send(result, values...)
+		return visit(3) + <-result
+	default:
+		defer ops.Record(visit, values...)
+		return visit(3)
+	}
+}
+`
+	const comparison = `package variadics_test
+
+import (
+	"fmt"
+	"reflect"
+	"testing"
+
+	g "private-variadic-values.test"
+	r "private-variadic-values.test/reference"
+)
+
+type outcome struct {
+	value int
+	events []int
+	panicText string
+}
+
+func observe(run func(int,int,func(int)int) int, mode, bits, failAt int) (result outcome) {
+	defer func() {
+		if failure := recover(); failure != nil {
+			result.panicText = fmt.Sprint(failure)
+		}
+	}()
+	result.value = run(mode, bits, func(step int) int {
+		result.events = append(result.events, step)
+		if step == failAt { panic(step) }
+		return step
+	})
+	return result
+}
+
+func TestValues(t *testing.T) {
+	for n := -130; n <= 130; n++ {
+		for _, bits := range []int{0, 1, 7, 8} {
+			if got, want := g.Run(n,bits), r.Run(n,bits); !reflect.DeepEqual(got,want) {
+				t.Fatalf("n=%d bits=%d: %v want %v",n,bits,got,want)
+			}
+		}
+	}
+	for mode := 0; mode <= 3; mode++ {
+		for _, bits := range []int{-1,0,1,8} {
+			for failAt := 0; failAt <= 3; failAt++ {
+				if got, want := observe(g.Order,mode,bits,failAt), observe(r.Order,mode,bits,failAt); !reflect.DeepEqual(got,want) {
+					t.Fatalf("mode=%d bits=%d failAt=%d: %+v want %+v",mode,bits,failAt,got,want)
+				}
+			}
+		}
+	}
+}
+`
+	runGeneratedGoDifferentialTestInExistingModule(t, root, "private-variadic-values.test", generated, reference, comparison, nil, nil)
+}

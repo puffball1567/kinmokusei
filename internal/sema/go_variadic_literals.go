@@ -17,8 +17,7 @@ func privateGoVariadicLiteral(call *ast.CallExpr, callable Type) ast.VariadicLit
 		return ast.NoVariadicLiteral
 	}
 	element := callable.Parameters[last]
-	native, ok := goTypeOf(element)
-	if !ok || underlyingGoInterface(native) == nil || typeNameableForEmission(element) {
+	if _, ok := goTypeOf(element); !ok || typeNameableForEmission(element) {
 		return ast.NoVariadicLiteral
 	}
 	if len(literal.Elements) == 0 {
