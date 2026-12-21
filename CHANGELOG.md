@@ -11,6 +11,10 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Preserve a private integer type when the argument supplying it follows a
+  deferred runtime shift. Evaluate the shift in its original position and
+  restore the named type before registering the call.
+
 - Preserve the integer type of a runtime shift in a deferred generic Go call.
   Registration can infer a private integer type from an earlier argument
   with the same type, without evaluating that argument again.
