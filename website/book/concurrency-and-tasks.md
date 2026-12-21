@@ -45,6 +45,9 @@ during argument evaluation before the task starts.
 An imported generic Go call also applies the original assignment rules to
 direct and forwarded arguments. A named slice can supply an unnamed slice
 parameter, and a bidirectional channel can supply a directional parameter.
+Leading arguments can infer a private Go type while later arguments are
+assigned to a private Go interface. A typed nil pointer still has a dynamic
+type after assignment to an interface.
 
 The compiler rejects copying, reassigning, capturing, storing, escaping, returning, or multiply consuming a task.
 

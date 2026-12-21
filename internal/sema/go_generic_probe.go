@@ -18,6 +18,7 @@ type goGenericCallProbe struct {
 	numeric      []gotypes.TypeAndValue
 	callbacks    goCallbackProbes
 	captureTuple bool
+	boundPrefix  int
 }
 
 func (p goGenericCallProbe) matches(want gotypes.Instance, capture bool) bool {
@@ -173,9 +174,18 @@ func (p goGenericCallProbe) infer(capture bool) (gotypes.Instance, error) {
 			packageInfo.Scope().Insert(gotypes.NewVar(0, packageInfo, tuple, goTaskTupleType(tupleFields)))
 			arguments = []goast.Expr{goast.NewIdent(tuple)}
 		}
-		packageInfo.Scope().Insert(gotypes.NewFunc(gotoken.NoPos, packageInfo, name, goCaptureSignature(p.signature, tupleArity)))
-		arguments = append([]goast.Expr{functionExpression}, arguments...)
-		functionExpression = goast.NewIdent(name)
+		packageInfo.Scope().Insert(gotypes.NewFunc(gotoken.NoPos, packageInfo, name, goCaptureSignature(p.signature, tupleArity, p.boundPrefix)))
+		helper := goast.NewIdent(name)
+		if p.boundPrefix > 0 {
+			functionExpression = &goast.CallExpr{
+				Fun:  helper,
+				Args: append([]goast.Expr{functionExpression}, arguments[:p.boundPrefix]...),
+			}
+			arguments = arguments[p.boundPrefix:]
+		} else {
+			arguments = append([]goast.Expr{functionExpression}, arguments...)
+			functionExpression = helper
+		}
 	}
 	call := &goast.CallExpr{Fun: functionExpression, Args: arguments}
 	packageInfo.MarkComplete()
@@ -210,7 +220,7 @@ func (p goGenericCallProbe) infer(capture bool) (gotypes.Instance, error) {
 
 // Both Task launch and defer registration can pass the function and its
 // arguments to one helper. Model each parameter and result independently.
-func goCaptureSignature(signature *gotypes.Signature, tupleArity int) *gotypes.Signature {
+func goCaptureSignature(signature *gotypes.Signature, tupleArity, boundPrefix int) *gotypes.Signature {
 	args := make([]*gotypes.Var, signature.Params().Len())
 	results := make([]*gotypes.Var, signature.Results().Len())
 	parameters := make([]*gotypes.TypeParam, len(args)+len(results))
@@ -228,6 +238,14 @@ func goCaptureSignature(signature *gotypes.Signature, tupleArity int) *gotypes.S
 		}
 	}
 	fn := gotypes.NewSignatureType(nil, nil, nil, gotypes.NewTuple(args...), gotypes.NewTuple(results...), signature.Variadic())
+	var helperResults *gotypes.Tuple
+	variadic := signature.Variadic()
+	if boundPrefix > 0 {
+		tail := gotypes.NewSignatureType(nil, nil, nil, gotypes.NewTuple(args[boundPrefix:]...), nil, variadic)
+		helperResults = gotypes.NewTuple(gotypes.NewParam(0, nil, "", tail))
+		args = args[:boundPrefix]
+		variadic = false
+	}
 	if tupleArity > 0 {
 		fields := make([]gotypes.Type, tupleArity)
 		for i := range fields {
@@ -235,9 +253,10 @@ func goCaptureSignature(signature *gotypes.Signature, tupleArity int) *gotypes.S
 			fields[i] = parameters[min(i, len(args)-1)]
 		}
 		args = []*gotypes.Var{gotypes.NewParam(0, nil, "", goTaskTupleType(fields))}
+		variadic = false
 	}
 	all := append([]*gotypes.Var{gotypes.NewParam(0, nil, "", fn)}, args...)
-	return gotypes.NewSignatureType(nil, nil, parameters, gotypes.NewTuple(all...), nil, signature.Variadic() && tupleArity == 0)
+	return gotypes.NewSignatureType(nil, nil, parameters, gotypes.NewTuple(all...), helperResults, variadic)
 }
 
 func goTaskTupleType(types []gotypes.Type) *gotypes.Struct {

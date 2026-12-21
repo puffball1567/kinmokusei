@@ -14,6 +14,9 @@ func inferredTaskName(shape ast.TaskCallShape) string {
 	if shape.InferCallee {
 		kind = "TaskCall"
 	}
+	if shape.BoundArguments > 0 {
+		kind = fmt.Sprintf("TaskBind%d", shape.BoundArguments)
+	}
 	if shape.Void {
 		kind = "Void" + kind
 	}
@@ -27,7 +30,7 @@ func inferredTaskName(shape ast.TaskCallShape) string {
 // result from fn, and the second call retains the original parameter context
 // for untyped constants, nil, generic functions and variadic arguments.
 // If fn still needs argument context, sema has verified that taskCall(fn,
-// args...) infers the same instantiation as fn(args...).
+// args...) or taskBind(fn, prefix...)(suffix...) infers the same instantiation.
 func generateInferredTask(expr *ast.TaskStartExpr) (goast.Expr, error) {
 	value, err := generateExpression(expr.Call)
 	if err != nil {
@@ -60,7 +63,12 @@ func generateInferredTask(expr *ast.TaskStartExpr) (goast.Expr, error) {
 		call.Args = append([]goast.Expr{call.Fun}, call.Args...)
 		call.Fun = launcher
 	} else {
-		call.Fun = &goast.CallExpr{Fun: launcher, Args: []goast.Expr{call.Fun}}
+		n := expr.Inferred.BoundArguments
+		call.Fun = &goast.CallExpr{
+			Fun:  launcher,
+			Args: append([]goast.Expr{call.Fun}, call.Args[:n]...),
+		}
+		call.Args = call.Args[n:]
 	}
 	return call, nil
 }
@@ -169,7 +177,11 @@ func __kinmokuseiAwait[R any](task *__kinmokuseiTask[R]) R {
 		if shape.InferCallee {
 			helpers = append(helpers, fmt.Sprintf("%s, %s) %s { return %s }\n", head, launchParameters, result, start))
 		} else {
-			closure := "func(" + parameters + ") " + result
+			n := shape.BoundArguments
+			if n > 0 {
+				head += ", " + strings.Join(params[:n], ",")
+			}
+			closure := "func(" + strings.Join(params[n:], ",") + ") " + result
 			helpers = append(helpers, fmt.Sprintf("%s) %s { return %s { return %s } }\n", head, closure, closure, start))
 		}
 	}

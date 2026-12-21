@@ -11,6 +11,10 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Start a Task from a generic Go call when leading arguments infer a private
+  type and later concrete arguments are assigned to a private Go interface.
+  Preserve callback inference, variadic arguments and eager argument evaluation.
+
 - Preserve Go's default integer type when a deferred runtime shift is passed
   to an interface, including private interfaces and variadic arguments.
 
