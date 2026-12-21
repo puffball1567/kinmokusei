@@ -689,15 +689,8 @@ func (c *Checker) prepareGenericGoDefer(call *ast.CallExpr, probe goGenericCallP
 	// A package function can remain in the deferred invocation. Capturing
 	// typed inputs and preserving untyped constants, comparisons, and bare
 	// callback declarations lets Go infer the original call when it runs.
-	if !call.StaticCallee || !probe.matches(instance, false) {
+	if !call.StaticCallee || !c.prepareDeferredShiftCaptures(call, probe, instance) {
 		return false
-	}
-	for _, argument := range call.Arguments {
-		// A runtime shift may need the parameter's type before it can be
-		// evaluated into a temporary.
-		if c.hasDeferredShift(argument) {
-			return false
-		}
 	}
 	call.DeferCaptureArguments = true
 	return true

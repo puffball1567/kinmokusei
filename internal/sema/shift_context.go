@@ -3,9 +3,69 @@ package sema
 import (
 	goast "go/ast"
 	gotypes "go/types"
+	"slices"
 
 	"github.com/puffball1567/kinmokusei/internal/ast"
 )
+
+// A deferred shift must get its integer type at registration. For an
+// unexported type, a previous argument captured with that exact type can
+// initialize a temporary without naming the type or evaluating it again.
+func (c *Checker) prepareDeferredShiftCaptures(call *ast.CallExpr, probe goGenericCallProbe, instance gotypes.Instance) bool {
+	signature := instance.Type.(*gotypes.Signature)
+	var targets []Type
+	var witnesses []int
+	for i, argument := range call.Arguments {
+		actual, _ := goTypeOf(probe.actuals[i])
+		if !isUntypedCaptureInput(actual) || isUntypedBoolean(probe.actuals[i]) || !c.hasDeferredShift(argument) {
+			continue
+		}
+		formal := goGenericCallParameter(signature, i, probe.expanded)
+		target, err := kinmokuseiTypeFromGo(formal)
+		if err != nil || !target.IsInteger() {
+			return false
+		}
+		if targets == nil {
+			targets = make([]Type, len(call.Arguments))
+			witnesses = make([]int, len(call.Arguments))
+			probe.actuals = slices.Clone(probe.actuals)
+			probe.numeric = slices.Clone(probe.numeric)
+		}
+		if !typeNameableForEmission(target) {
+			witnesses[i] = earlierCapturedArgument(probe.actuals[:i], formal)
+			if witnesses[i] == 0 {
+				return false
+			}
+		}
+		targets[i] = target
+		probe.actuals[i] = target
+		probe.numeric[i] = gotypes.TypeAndValue{}
+	}
+	if !probe.matches(instance, false) {
+		return false
+	}
+	if targets != nil {
+		call.DeferArgumentWitnesses = witnesses
+		call.CaptureArgumentTypes = make([]ast.TypeRef, len(targets))
+		for i, target := range targets {
+			if target.Kind != Invalid && witnesses[i] == 0 {
+				span := call.Arguments[i].GetSpan()
+				c.prepareGoTypeForEmission(&target, span)
+				call.CaptureArgumentTypes[i] = typeRefFromType(target, span)
+			}
+		}
+	}
+	return true
+}
+
+func earlierCapturedArgument(arguments []Type, target gotypes.Type) int {
+	for i, argument := range arguments {
+		if typ, ok := goTypeOf(argument); ok && gotypes.Identical(typ, target) {
+			return i + 1
+		}
+	}
+	return 0
+}
 
 // A runtime shift of an untyped constant acquires its type from its context.
 // Preserve that expression until a destination or typed peer is available:

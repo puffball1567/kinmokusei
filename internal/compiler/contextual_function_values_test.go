@@ -156,6 +156,7 @@ func TestContextualFunctionValuePrivateMethodDiagnostics(t *testing.T) {
 		"native/go.mod": "module example.com/native\n\ngo 1.23\n",
 		"native/native.go": `package native
 type hidden int
+type hiddenShift int
 func Accept(f func(hidden)hidden)int{return int(f(7))}
 func Factory()func(func(hidden)hidden)int{return Accept}
 func Generic[T ~int](v T)hidden{return 7}
@@ -171,7 +172,7 @@ func MixedPair()(hidden,int){return 1,2}
 func TextPair[T ~string](x,y T)T{return x+y}
 func Identity[T any](v T)T{return v}
 func TextOnly[T ~string](v T)T{return v}
-func LogPrivate[T any](x T,f func(T)T,extra privateView,shift hidden){}
+func LogPrivate[T any](x T,f func(T)T,extra privateView,shift hiddenShift){}
 func Apply[T any](v T,f func(T)T)hidden{return 7}
 func Private()func(func(hidden)hidden)hidden{return func(f func(hidden)hidden)hidden{return f(1)}}
 `,

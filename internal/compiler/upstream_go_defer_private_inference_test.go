@@ -13,6 +13,7 @@ type flag bool
 type octet uint8
 type view interface { Count() int }
 type item struct { n int }
+const FixedDigit digit = -3
 
 func (i *item) Count() int {
  if i==nil {return -31}
@@ -47,15 +48,31 @@ func Prefix[A ~int,B ~int8](a A,b B,v view,note func(int)) int {
 func Catch[T ~int8](n T,v view,note func(int)){
  if value:=recover();value!=nil {note(value.(int));note(int(n)+measure(v))}
 }
+func Shift[T ~int8](n T,v view,x T,step func(T)T,end int,note func(int)) {
+ note(int(step(n)));note(measure(v));note(int(x));note(end)
+}
+func Offset[T ~int8](n T,v view,x int16,note func(int)) {note(int(n)+measure(v));note(int(x))}
+func ShiftUnsigned[T ~int8](n T,v view,witness,x octet,note func(int)) {
+ note(int(n)+measure(v));note(int(witness));note(int(x))
+}
+func ManyShift[T ~int8](n T,v view,note func(int),xs ...T) {
+ note(int(n)+measure(v))
+ for _,x:=range xs {note(int(x))}
+}
 `
 
 func preparePrivateDeferInferenceModule(t *testing.T, root string) {
+	t.Helper()
+	preparePrivateDeferModule(t, root, "defer-private-inference.test")
+}
+
+func preparePrivateDeferModule(t *testing.T, root, module string) {
 	t.Helper()
 	if err := os.Mkdir(filepath.Join(root, "ops"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	files := map[string]string{
-		"go.mod":     "module defer-private-inference.test\n\ngo 1.23\n\nrequire example.com/defer-private-inference v0.0.0\nreplace example.com/defer-private-inference => ./ops\n",
+		"go.mod":     "module " + module + "\n\ngo 1.23\n\nrequire example.com/defer-private-inference v0.0.0\nreplace example.com/defer-private-inference => ./ops\n",
 		"ops/go.mod": "module example.com/defer-private-inference\n\ngo 1.23\n",
 		"ops/api.go": "package ops\n" + privateDeferInferenceAPI,
 	}

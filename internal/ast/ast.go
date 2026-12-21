@@ -1115,7 +1115,10 @@ type CallExpr struct {
 	// DeferCaptureArguments snapshots inputs and preserves inference at the
 	// deferred invocation of a Go package function.
 	DeferCaptureArguments bool
-	Arguments             []Expression
+	// DeferArgumentWitnesses gives the one-based index of an earlier captured
+	// argument that supplies a private shift type. Zero means no witness.
+	DeferArgumentWitnesses []int
+	Arguments              []Expression
 	// IntegerSizeArguments marks untyped numeric sizes that need an integer
 	// context when lowering introduces evaluation-order temporaries.
 	IntegerSizeArguments   []bool
