@@ -41,9 +41,22 @@ func (c *Checker) prepareGenericGoTask(call *ast.CallExpr, probe goGenericCallPr
 		shape.TupleLayout = strings.Repeat("i", len(probe.actuals))
 		return
 	}
-	if !c.captureGoTaskAssignments(call, probe, instance) {
-		c.report(call.Span, "cannot preserve the inferred private Go type argument in this Task; use a non-generic wrapper")
+	if c.captureGoTaskAssignments(call, probe, instance) {
+		return
 	}
+	if !multiple {
+		// Bind the smallest prefix that infers the original Go function.
+		// The returned function supplies the original assignment context
+		// for later arguments whose parameter types may be inaccessible.
+		for n := 1; n <= min(len(probe.actuals), shape.Parameters-1); n++ {
+			probe.boundPrefix = n
+			if probe.matches(instance, true) {
+				shape.BoundArguments = n
+				return
+			}
+		}
+	}
+	c.report(call.Span, "cannot preserve the inferred private Go type argument in this Task; use a non-generic wrapper")
 }
 
 func (c *Checker) captureGoTaskAssignments(call *ast.CallExpr, probe goGenericCallProbe, instance gotypes.Instance) bool {

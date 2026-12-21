@@ -325,6 +325,7 @@ var differentialGoCompatibilityScenarios = map[string][]string{
 	"private-task-shift.test":             {implementedGoCompatibilityContracts[12], implementedGoCompatibilityContracts[23], implementedGoCompatibilityContracts[31], implementedGoCompatibilityContracts[53]},
 	"generic-private-callbacks.test":      {implementedGoCompatibilityContracts[19], implementedGoCompatibilityContracts[23], implementedGoCompatibilityContracts[25], implementedGoCompatibilityContracts[53]},
 	"task-interfaces.test":                {implementedGoCompatibilityContracts[19], implementedGoCompatibilityContracts[24], implementedGoCompatibilityContracts[25], implementedGoCompatibilityContracts[53]},
+	"private-task-interfaces.test":        {implementedGoCompatibilityContracts[19], implementedGoCompatibilityContracts[24], implementedGoCompatibilityContracts[25], implementedGoCompatibilityContracts[53]},
 	"task-tuples.test":                    {implementedGoCompatibilityContracts[25], implementedGoCompatibilityContracts[53]},
 	"generic-private-tasks.test":          {implementedGoCompatibilityContracts[25], implementedGoCompatibilityContracts[53]},
 	"callback-contracts.test":             {implementedGoCompatibilityContracts[19], implementedGoCompatibilityContracts[23], implementedGoCompatibilityContracts[50], implementedGoCompatibilityContracts[53], implementedGoCompatibilityContracts[59], implementedGoCompatibilityContracts[83], implementedGoCompatibilityContracts[104]},

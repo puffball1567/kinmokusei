@@ -1,0 +1,216 @@
+package compiler
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+const privateTaskInterfaceAPI = `
+type digit int8
+type item int
+type view interface{ Value() int }
+
+func (v *item) Value() int {
+	if v == nil {
+		return 7
+	}
+	return int(*v)
+}
+func Seed(n int) digit { return digit(n) }
+func Number(v digit) int { return int(v) }
+func Item(n int) *item { v := item(n); return &v }
+func Missing() *item { return nil }
+func Views(n int) []view { return []view{Item(n), Missing(), nil} }
+func Items(n int) []*item { return []*item{Item(n)} }
+func Read[T ~int8](x T, v view) T {
+	if v == nil {
+		return x - 1
+	}
+	return x + T(v.Value())
+}
+func Both[A, B ~int8](x A, y B, v view) B { return B(x) + Read(y, v) }
+func Fixed[A ~int, B ~int8](x A, y B, v view) B { return B(x) + Read(y, v) }
+func Twice[T ~int8](x T) T { return x*2 }
+func Apply[T ~int8](x T, f func(T) T, v view) T { return Read(f(x), v) }
+func ApplyFirst[T ~int8](f func(T) T, x T, v view) T { return Read(f(x), v) }
+func Many[T ~int8](x T, vs ...view) T {
+	for _, v := range vs {
+		x = Read(x, v)
+	}
+	return x
+}
+func WithTail[T ~int8](x T, head view, tail ...view) T {
+	return Many(Read(x, head), tail...)
+}
+func Send[T ~int8](x T, v view, dst chan<- int) { dst <- int(Read(x, v)) }
+func Trace[T ~int8](x T, offset T, v view, last int) T {
+	return Read(x+offset, v) + T(last)
+}
+`
+
+func preparePrivateTaskInterfaceModule(t *testing.T, root string) {
+	t.Helper()
+	if err := os.Mkdir(filepath.Join(root, "ops"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{
+		"go.mod":     "module private-task-interfaces.test\n\ngo 1.23\n\nrequire example.com/task-interface-ops v0.0.0\nreplace example.com/task-interface-ops => ./ops\n",
+		"ops/go.mod": "module example.com/task-interface-ops\n\ngo 1.23\n",
+		"ops/api.go": "package ops\n" + privateTaskInterfaceAPI,
+	}
+	for name, contents := range files {
+		if err := os.WriteFile(filepath.Join(root, filepath.FromSlash(name)), []byte(contents), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestUpstreamGo123PrivateTaskInterfaceTypeChecks(t *testing.T) {
+	t.Parallel()
+	runUpstreamGoTypeChecks(t, []upstreamGoTypeGroup{{
+		upstream:  "check/expr3.go",
+		topic:     "generic Task assignment to private interface parameters",
+		goSetup:   privateTaskInterfaceAPI + "\nvar bits int\n",
+		kmSetup:   "import go ops from \"example.com/task-interface-ops\";\nlet bits=0;",
+		prepareKM: preparePrivateTaskInterfaceModule,
+		cases: []upstreamGoTypeCase{
+			{"concrete pointer", `go Read(Seed(2), Item(3))`, `_=await go ops.Read(ops.Seed(2),ops.Item(3));`, "", ""},
+			{"typed nil in interface", `go Read(Seed(2), Missing())`, `_=await go ops.Read(ops.Seed(2),ops.Missing());`, "", ""},
+			{"nil interface", `go Read(Seed(2), nil)`, `_=await go ops.Read(ops.Seed(2),nil);`, "", ""},
+			{"two inference arguments", `go Both(Seed(2), Seed(3), Item(4))`, `_=await go ops.Both(ops.Seed(2),ops.Seed(3),ops.Item(4));`, "", ""},
+			{"partially explicit instantiation", `go Fixed[int](2, Seed(3), Item(4))`, `_=await go ops.Fixed<int>(2,ops.Seed(3),ops.Item(4));`, "", ""},
+			{"contextual generic callback", `go Apply(Seed(2), Twice, Item(3))`, `_=await go ops.Apply(ops.Seed(2),ops.Twice,ops.Item(3));`, "", ""},
+			{"callback and witness in the prefix", `go ApplyFirst(Twice, Seed(2), Item(3))`, `_=await go ops.ApplyFirst(ops.Twice,ops.Seed(2),ops.Item(3));`, "", ""},
+			{"mixed variadic arguments", `go Many(Seed(2), Item(3), Missing(), nil)`, `_=await go ops.Many(ops.Seed(2),ops.Item(3),ops.Missing(),nil);`, "", ""},
+			{"spread private interface slice", `go Many(Seed(2), Views(3)...)`, `_=await go ops.Many(ops.Seed(2),ops.Views(3)...);`, "", ""},
+			{"spread after a private interface assignment", `go WithTail(Seed(2), Item(3), Views(4)...)`, `_=await go ops.WithTail(ops.Seed(2),ops.Item(3),ops.Views(4)...);`, "", ""},
+			{"omitted variadic tail", `go Many(Seed(2))`, `_=await go ops.Many(ops.Seed(2));`, "", ""},
+			{"void call with directional channel", `go Send(Seed(2), Item(3), make(chan int, 1))`, `await go ops.Send(ops.Seed(2),ops.Item(3),goChannel<int>(1));`, "", ""},
+			{"private shift width after typed argument", `go Trace(Seed(2), 127<<bits, Item(3), 0)`, `_=await go ops.Trace(ops.Seed(2),127<<bits,ops.Item(3),0);`, "", ""},
+			{"missing interface method", `go Read(Seed(2), 3) // want-error`, `_=await go ops.Read(ops.Seed(2),3); // want-error`, "missing method Value", "missing method Value"},
+			{"pointer receiver is not a value method", `go Read(Seed(2), item(3)) // want-error`, `_=await go ops.Read(ops.Seed(2),*ops.Item(3)); // want-error`, "method Value has pointer receiver", "method Value has pointer receiver"},
+			{"invalid variadic argument", `go Many(Seed(2), Item(3), 4) // want-error`, `_=await go ops.Many(ops.Seed(2),ops.Item(3),4); // want-error`, "missing method Value", "missing method Value"},
+			{"spread concrete pointer slice", `go Many(Seed(2), Items(3)...) // want-error`, `_=await go ops.Many(ops.Seed(2),ops.Items(3)...); // want-error`, "cannot use", "cannot use"},
+			{"shift operand overflow", `go Trace(Seed(2), 128<<bits, Item(3), 0) // want-error`, `_=await go ops.Trace(ops.Seed(2),128<<bits,ops.Item(3),0); // want-error`, "overflows", "overflows"},
+		},
+	}})
+}
+
+func TestPrivateTaskInterfaceInputsMatchIndependentGo(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	preparePrivateTaskInterfaceModule(t, root)
+	const source = `import go ops from "example.com/task-interface-ops";
+export function Run(n:int):int[] {
+  const x=ops.Seed(n);
+  const y=ops.Seed(n+2);
+  const dst=goChannel<int>(1);
+  await go ops.Send(x,ops.Item(n),dst);
+  return [
+    ops.Number(await go ops.Read(x,ops.Item(n))),
+    ops.Number(await go ops.Read(x,ops.Missing())),
+    ops.Number(await go ops.Read(x,nil)),
+    ops.Number(await go ops.Both(x,y,ops.Item(n))),
+    ops.Number(await go ops.Fixed<int>(n,y,ops.Item(n))),
+    ops.Number(await go ops.Apply(x,ops.Twice,ops.Item(n))),
+    ops.Number(await go ops.ApplyFirst(ops.Twice,x,ops.Item(n))),
+    ops.Number(await go ops.Many(x,ops.Item(n),ops.Missing(),nil)),
+    ops.Number(await go ops.Many(x,ops.Views(n)...)),
+    ops.Number(await go ops.WithTail(x,ops.Item(n+1),ops.Views(n)...)),
+    <-dst,
+  ];
+}
+export function Order(bits:int,visit:(step:int)=>int):int {
+  return ops.Number(await go ops.Trace(ops.Seed(visit(1)),127<<bits,ops.Item(visit(2)),visit(3)));
+}
+`
+	entry := filepath.Join(root, "entry.km")
+	if err := os.WriteFile(entry, []byte(source), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	generated, ds, err := EmitGoWithSourceMap([]string{entry}, "taskinputs")
+	if err != nil || len(ds) != 0 {
+		t.Fatalf("emit: %v %v", err, ds)
+	}
+	if bytes.Contains(generated.GoSource, []byte("ops.view")) || bytes.Contains(generated.GoSource, []byte("ops.digit")) {
+		t.Fatalf("private type leaked into generated Go:\n%s", generated.GoSource)
+	}
+	const reference = `package reference
+
+import ops "example.com/task-interface-ops"
+
+func Run(n int) []int {
+	x, y := ops.Seed(n), ops.Seed(n+2)
+	dst := make(chan int, 1)
+	go ops.Send(x, ops.Item(n), dst)
+	return []int{
+		ops.Number(ops.Read(x, ops.Item(n))),
+		ops.Number(ops.Read(x, ops.Missing())),
+		ops.Number(ops.Read(x, nil)),
+		ops.Number(ops.Both(x, y, ops.Item(n))),
+		ops.Number(ops.Fixed[int](n, y, ops.Item(n))),
+		ops.Number(ops.Apply(x, ops.Twice, ops.Item(n))),
+		ops.Number(ops.ApplyFirst(ops.Twice, x, ops.Item(n))),
+		ops.Number(ops.Many(x, ops.Item(n), ops.Missing(), nil)),
+		ops.Number(ops.Many(x, ops.Views(n)...)),
+		ops.Number(ops.WithTail(x, ops.Item(n+1), ops.Views(n)...)),
+		<-dst,
+	}
+}
+func Order(bits int, visit func(int) int) int {
+	x := ops.Seed(visit(1))
+	offset := x
+	offset = 127 << bits
+	return ops.Number(ops.Trace(x, offset, ops.Item(visit(2)), visit(3)))
+}
+`
+	const comparison = `package taskinputs_test
+
+import (
+	"fmt"
+	"reflect"
+	"testing"
+
+	g "private-task-interfaces.test"
+	r "private-task-interfaces.test/reference"
+)
+
+type outcome struct {
+	value int
+	trace []int
+	panicText string
+}
+
+func observe(run func(int, func(int) int) int, bits, panicAt int) (result outcome) {
+	defer func() {
+		if p := recover(); p != nil {
+			result.panicText = fmt.Sprint(p)
+		}
+	}()
+	result.value = run(bits, func(step int) int {
+		result.trace = append(result.trace, step)
+		if step == panicAt { panic(step) }
+		return step
+	})
+	return result
+}
+
+func TestInputs(t *testing.T) {
+	for n := -130; n <= 130; n++ {
+		if got, want := g.Run(n), r.Run(n); !reflect.DeepEqual(got, want) {
+			t.Fatalf("n=%d: %v want %v", n, got, want)
+		}
+	}
+	for _, bits := range []int{-1, 0, 1, 7, 8, 64} {
+		for panicAt := 0; panicAt <= 3; panicAt++ {
+			if got, want := observe(g.Order, bits, panicAt), observe(r.Order, bits, panicAt); !reflect.DeepEqual(got, want) {
+				t.Fatalf("bits=%d panicAt=%d: %+v want %+v", bits, panicAt, got, want)
+			}
+		}
+	}
+}
+`
+	runGeneratedGoDifferentialTestInExistingModule(t, root, "private-task-interfaces.test", generated.GoSource, reference, comparison, nil, nil)
+}
