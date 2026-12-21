@@ -22,6 +22,11 @@ func (c *Checker) prepareDeferredShiftCaptures(call *ast.CallExpr, probe goGener
 			continue
 		}
 		formal := goGenericCallParameter(signature, i, probe.expanded)
+		if _, parameter := gotypes.Unalias(formal).(*gotypes.TypeParam); !parameter && underlyingGoInterface(formal) != nil {
+			// Go boxes an untyped shift using its default concrete type.
+			// Keep that value in the temporary even when the interface is private.
+			formal = gotypes.Default(actual)
+		}
 		target, err := kinmokuseiTypeFromGo(formal)
 		if err != nil || !target.IsInteger() {
 			return false

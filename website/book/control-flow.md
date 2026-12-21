@@ -541,6 +541,9 @@ of another argument, including an unexported type. The shift still evaluates
 in argument order. If the shift needs an unexported type and no other argument
 has that type, the call must supply the type through its callable signature
 or pass an already typed value.
+A shift passed to an interface keeps Go's concrete value type. For example,
+`1 << count` has dynamic type `int`, and a shift of an untyped Go rune
+constant has dynamic type `rune`.
 The [exception-block example](../examples/control-flow-boundaries#defer-inside-exception-blocks)
 shows the difference between leaving a block and returning from a function.
 

@@ -177,7 +177,7 @@ source line and the reason for the rejection in both implementations.
 | [conversions.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/spec/conversions.go) | 78 | Constant representability, named records and pointers, numeric type sets, text and slices, slice-to-array conversion, and opt-in unsafe pointer conversions |
 | [builtins0.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/builtins0.go) | 147 | Contextual delete keys, nil spread, contextual slice literals, complex construction and projection, typed and untyped components, built-in arity, named types, spread, multiple-result forwarding, constant and runtime lengths, collection mutation, capacity, and ordered operands |
 | [const1.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/const1.go) | 22 | Typed Go constants compared with integer enum members, exact numeric expressions, explicit conversions, rounding and representability |
-| [shifts.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/shifts.go) | 65 | Constant operands, signed shift counts, contextual types including private Go Task and defer parameters, width overflow, and rejection of floating runtime shifts |
+| [shifts.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/shifts.go) | 74 | Constant operands, signed shift counts, contextual types including private Go Task and defer parameters, width overflow, and rejection of floating runtime shifts |
 | [expr3.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/expr3.go) | 261 | Computed keys, map literal typing and duplicate keys, named class and interface collections, named collection literals, fixed-array map keys, interface arguments, slice expansion, generic Task and defer assignment conversions, generic Task calls with fixed and variadic parameters, multiple results and explicit type arguments, array and pointer indexing, raw string byte offsets, array addressability, slice type identity, indexed writes and static bounds |
 | [stmt0.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/stmt0.go) | 373 | Type switch scopes and case identity, bound defaults, write-only headers, switch operands, duplicate constants, labeled fallthrough, array, pointer, slice and string range bindings, map-slot assignment, stores through map pointer payloads, direct and promoted field stores, addressability, typed keys and values, contextual comma-ok status, checked channel receives, direction checks, channel range, select cases and single or paired receive stores, multiple assignment to names, fields, indices and pointers, return and argument forwarding, and `go`/`defer` call and argument context rules |
 | [stmt1.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/stmt1.go) | 64 | Final statements, conditional returns, loops, nested breaks, switch fallthrough, type switches and select |
@@ -194,7 +194,7 @@ source line and the reason for the rejection in both implementations.
 | [issues1.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/issues1.go) | 17 | Pointer-constrained reads, writes and address-taking, dependent and exact bounds, and rejection of nonpointer or differing pointee alternatives |
 | [expr0.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/expr0.go) | 5 | Invalid concrete dereferences, address-taking and pointer writes |
 
-The matrices contain 1,574 pairs, with 898 accepted and 676 rejected.
+The matrices contain 1,583 pairs, with 904 accepted and 679 rejected.
 Each pair checks one type-checking decision. The runtime comparisons below
 count input combinations separately.
 
@@ -224,10 +224,12 @@ covers inference when both a type argument and an interface parameter are
 unexported. It checks 40 runtime inputs across argument capture, variadic
 packing, callback invocation, and recovery from a panic during registration.
 The [deferred shift comparison](../internal/compiler/upstream_go_defer_shift_captures_test.go)
-checks 130 runtime cases across signed, unsigned and public-width shifts.
-A private type can come from an earlier or later argument. The comparison
-checks single evaluation, left-to-right evaluation order, and that a negative
-shift skips later arguments while earlier defers still run.
+checks 195 runtime cases across signed, unsigned, public-width and boxed
+shifts. A private type can come from an earlier or later argument. An interface
+receives the shifted value with Go's concrete type, including the default
+`int` and `rune` types. The comparison checks single evaluation, left-to-right
+evaluation order, and that a negative shift skips later arguments while
+earlier defers still run.
 
 ### Go comma-ok status requirements
 
