@@ -62,7 +62,12 @@ func typeNameableForEmission(value Type) bool {
 		}
 		seen[t] = true
 		switch t := t.(type) {
-		case *gotypes.Named:
+		case interface {
+			Obj() *gotypes.TypeName
+			TypeArgs() *gotypes.TypeList
+		}:
+			// Both defined types and aliases are emitted by their declared
+			// names. An exported alias can hide an unexported target.
 			if t.Obj().Pkg() != nil && !t.Obj().Exported() {
 				return false
 			}
@@ -71,8 +76,6 @@ func typeNameableForEmission(value Type) bool {
 					return false
 				}
 			}
-		case *gotypes.Alias:
-			return named(gotypes.Unalias(t), depth+1)
 		case *gotypes.Pointer:
 			return named(t.Elem(), depth+1)
 		case *gotypes.Array:

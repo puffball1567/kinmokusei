@@ -239,12 +239,14 @@ Expanding a slice still requires an assignable slice type. For example,
 `[]int` cannot expand into `...any`.
 
 In ordinary calls, `go` statements, Tasks, and `defer`, a fresh spread
-literal uses the Go variadic element type even when that interface is
-private. For example, `lib.Inspect([lib.Item(3), nil]...)` evaluates both elements in
-the parameter's type context. Spreading `[]...` passes a non-nil empty
-slice with zero capacity. A `defer` evaluates the callee and literal elements
-when it registers the call, and the deferred Go function can call `recover()`
-directly during unwinding.
+literal uses the Go variadic element type. The type can be private to the
+Go package when the callable signature supplies it, including a signature
+inferred from fixed arguments. For example, `lib.Inspect([lib.Item(3), nil]...)`
+can supply pointers to a private type, and `lib.Sum([1, 127 << bits]...)`
+uses the width of the Go numeric element type. Spreading `[]...` passes
+a non-nil empty slice with zero capacity. A `defer` evaluates the callee
+and literal elements when it registers the call, and the deferred Go
+function can call `recover()` directly during unwinding.
 
 When a public Go bound uses `comparable` to filter array or struct types,
 declare the element type parameters before the bound that depends on them.

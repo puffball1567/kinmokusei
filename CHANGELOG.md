@@ -11,6 +11,10 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Expand variadic slice literals with private Go value types, including
+  named numbers, pointers, structs, and function values. Retain Go's
+  numeric context and recognize the visibility of a Go alias by its name.
+
 - Expand slice literals into private Go variadic interface parameters in
   `defer`. Evaluate arguments at registration and preserve direct Go
   `recover()` during unwinding, including across `try/finally`.
