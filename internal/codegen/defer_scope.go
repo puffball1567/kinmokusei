@@ -72,6 +72,9 @@ func markSourceDefer(source *ast.CallExpr, call *goast.CallExpr) goast.Stmt {
 		if index >= 0 && index < len(source.DeferArgumentWitnesses) && source.DeferArgumentWitnesses[index] != 0 {
 			witness := offset + source.DeferArgumentWitnesses[index] - 1
 			context = &goast.BasicLit{Kind: token.INT, Value: strconv.Itoa(witness)}
+			if witness > i {
+				context = &goast.KeyValueExpr{Key: context, Value: goType(source.CaptureArgumentTypes[index])}
+			}
 		} else if index >= 0 && index < len(source.CaptureArgumentTypes) {
 			ref := source.CaptureArgumentTypes[index]
 			if ref.Name != "" || ref.IsArray() || ref.IsPointer() || ref.IsFunction() {
@@ -106,9 +109,23 @@ func markedSourceCallable(body *goast.BlockStmt) bool {
 	return len(body.List) != 0 && sourceMarker(body.List[0], sourceCallableName) != nil
 }
 
+type deferContexts struct {
+	functions     map[string]*goast.FuncDecl
+	importAliases map[string]bool
+}
+
 func lowerSourceDefers(file *goast.File) ([]goast.Decl, error) {
 	needed := false
-	contexts := map[string]*goast.FuncDecl{}
+	contexts := deferContexts{functions: map[string]*goast.FuncDecl{}, importAliases: map[string]bool{}}
+	for _, decl := range file.Decls {
+		if imports, ok := decl.(*goast.GenDecl); ok && imports.Tok == token.IMPORT {
+			for _, spec := range imports.Specs {
+				if imported := spec.(*goast.ImportSpec); imported.Name != nil {
+					contexts.importAliases[imported.Name.Name] = true
+				}
+			}
+		}
+	}
 	goast.Inspect(file, func(node goast.Node) bool {
 		switch fn := node.(type) {
 		case *goast.FuncDecl:
@@ -133,18 +150,18 @@ func lowerSourceDefers(file *goast.File) ([]goast.Decl, error) {
 	if err != nil {
 		return nil, err
 	}
-	names := make([]string, 0, len(contexts))
-	for name := range contexts {
+	names := make([]string, 0, len(contexts.functions))
+	for name := range contexts.functions {
 		names = append(names, name)
 	}
 	sort.Strings(names)
 	for _, name := range names {
-		declarations = append(declarations, contexts[name])
+		declarations = append(declarations, contexts.functions[name])
 	}
 	return declarations, nil
 }
 
-func lowerCallableDefers(signature *goast.FuncType, body *goast.BlockStmt, contexts map[string]*goast.FuncDecl) bool {
+func lowerCallableDefers(signature *goast.FuncType, body *goast.BlockStmt, contexts deferContexts) bool {
 	if markedSourceCallable(body) {
 		body.List = body.List[1:]
 	}

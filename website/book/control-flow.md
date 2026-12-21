@@ -537,9 +537,10 @@ its signature can also supply an unexported interface or integer parameter
 type. Callback inference, spread and shift expressions use that context.
 Calls that infer an unexported type argument can capture typed values and
 preserve the original Go call. A runtime shift can use the exact integer type
-of an earlier argument, including an unexported type. If the shift needs an
-unexported type and no earlier argument has that type, the call must supply
-the type through its callable signature or pass an already typed value.
+of another argument, including an unexported type. The shift still evaluates
+in argument order. If the shift needs an unexported type and no other argument
+has that type, the call must supply the type through its callable signature
+or pass an already typed value.
 The [exception-block example](../examples/control-flow-boundaries#defer-inside-exception-blocks)
 shows the difference between leaving a block and returning from a function.
 

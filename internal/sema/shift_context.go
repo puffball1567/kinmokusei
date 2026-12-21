@@ -8,9 +8,10 @@ import (
 	"github.com/puffball1567/kinmokusei/internal/ast"
 )
 
-// A deferred shift must get its integer type at registration. For an
-// unexported type, a previous argument captured with that exact type can
-// initialize a temporary without naming the type or evaluating it again.
+// A deferred shift must get its integer width at registration. An earlier
+// argument can supply the exact type of its temporary. If only a later
+// argument has that type, capture in the underlying integer type first and
+// restore the named type after the later argument has been evaluated.
 func (c *Checker) prepareDeferredShiftCaptures(call *ast.CallExpr, probe goGenericCallProbe, instance gotypes.Instance) bool {
 	signature := instance.Type.(*gotypes.Signature)
 	var targets []Type
@@ -31,13 +32,20 @@ func (c *Checker) prepareDeferredShiftCaptures(call *ast.CallExpr, probe goGener
 			probe.actuals = slices.Clone(probe.actuals)
 			probe.numeric = slices.Clone(probe.numeric)
 		}
+		storage := target
 		if !typeNameableForEmission(target) {
-			witnesses[i] = earlierCapturedArgument(probe.actuals[:i], formal)
+			witnesses[i] = deferredShiftTypeWitness(probe.actuals, witnesses, i, formal)
 			if witnesses[i] == 0 {
 				return false
 			}
+			if witnesses[i] > i+1 {
+				storage, err = kinmokuseiTypeFromGo(formal.Underlying())
+				if err != nil || !storage.IsInteger() {
+					return false
+				}
+			}
 		}
-		targets[i] = target
+		targets[i] = storage
 		probe.actuals[i] = target
 		probe.numeric[i] = gotypes.TypeAndValue{}
 	}
@@ -48,7 +56,7 @@ func (c *Checker) prepareDeferredShiftCaptures(call *ast.CallExpr, probe goGener
 		call.DeferArgumentWitnesses = witnesses
 		call.CaptureArgumentTypes = make([]ast.TypeRef, len(targets))
 		for i, target := range targets {
-			if target.Kind != Invalid && witnesses[i] == 0 {
+			if target.Kind != Invalid && (witnesses[i] == 0 || witnesses[i] > i+1) {
 				span := call.Arguments[i].GetSpan()
 				c.prepareGoTypeForEmission(&target, span)
 				call.CaptureArgumentTypes[i] = typeRefFromType(target, span)
@@ -58,8 +66,12 @@ func (c *Checker) prepareDeferredShiftCaptures(call *ast.CallExpr, probe goGener
 	return true
 }
 
-func earlierCapturedArgument(arguments []Type, target gotypes.Type) int {
+func deferredShiftTypeWitness(arguments []Type, witnesses []int, shift int, target gotypes.Type) int {
 	for i, argument := range arguments {
+		// A shift waiting for a later argument still holds its underlying type.
+		if i == shift || witnesses[i] > i+1 {
+			continue
+		}
 		if typ, ok := goTypeOf(argument); ok && gotypes.Identical(typ, target) {
 			return i + 1
 		}

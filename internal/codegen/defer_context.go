@@ -6,6 +6,37 @@ import (
 	"go/token"
 )
 
+// The checked shift has already been evaluated in storage's integer width.
+// Infer the private named type from the saved argument and restore it by
+// converting between identical underlying integer types.
+func restoreDeferredShiftType(storage *goast.Ident, witness, value goast.Expr, contexts deferContexts) goast.Expr {
+	name := "__kinmokuseiDeferShiftType_" + storage.Name
+	for contexts.importAliases[name] {
+		name += "_"
+	}
+	if contexts.functions[name] == nil {
+		target := goast.NewIdent("T")
+		input := goast.NewIdent("value")
+		contexts.functions[name] = &goast.FuncDecl{
+			Name: goast.NewIdent(name),
+			Type: &goast.FuncType{
+				TypeParams: &goast.FieldList{List: []*goast.Field{{
+					Names: []*goast.Ident{target}, Type: &goast.UnaryExpr{Op: token.TILDE, X: storage},
+				}}},
+				Params: &goast.FieldList{List: []*goast.Field{
+					{Names: []*goast.Ident{goast.NewIdent("_")}, Type: target},
+					{Names: []*goast.Ident{input}, Type: storage},
+				}},
+				Results: &goast.FieldList{List: []*goast.Field{{Type: target}}},
+			},
+			Body: &goast.BlockStmt{List: []goast.Stmt{&goast.ReturnStmt{
+				Results: []goast.Expr{&goast.CallExpr{Fun: target, Args: []goast.Expr{input}}},
+			}}},
+		}
+	}
+	return &goast.CallExpr{Fun: goast.NewIdent(name), Args: []goast.Expr{witness, value}}
+}
+
 // Infer the context from the saved callee, instead of spelling its parameter
 // types. This also works when a Go API accepts an unexported numeric type.
 func contextualDeferArgument(signature *goast.FuncType, arguments, index int, expanded bool, callee, value goast.Expr, helpers map[string]*goast.FuncDecl) goast.Expr {

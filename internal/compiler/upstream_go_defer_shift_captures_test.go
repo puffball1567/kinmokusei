@@ -28,6 +28,16 @@ func TestUpstreamGo123DeferShiftCapturesTypeChecks(t *testing.T) {
 			{"unsigned operand overflow", `defer ShiftUnsigned(Seed(n),Item(n),Octet(n),256<<count,note) // want-error`, `try{defer ops.ShiftUnsigned(ops.Seed(n),ops.Item(n),ops.Octet(n),256<<count,note);}finally{} // want-error`, "overflows", "overflows"},
 			{"public operand overflow", `defer Offset(Seed(n),Item(n),32768<<count,note) // want-error`, `try{defer ops.Offset(ops.Seed(n),ops.Item(n),32768<<count,note);}finally{} // want-error`, "overflows", "overflows"},
 			{"floating count is invalid", `defer Shift(Seed(n),Item(n),1<<f,Step,n,note) // want-error`, `try{defer ops.Shift(ops.Seed(n),ops.Item(n),1<<f,ops.Step,n,note);}finally{} // want-error`, "must be integer", "requires integer operands"},
+			{"later argument supplies the private type", `defer ShiftFirst(1.0<<count,Item(n),Seed(n),Step,note)`, `try{defer ops.ShiftFirst(1.0<<count,ops.Item(n),ops.Seed(n),ops.Step,note);}finally{}`, "", ""},
+			{"later typed constant supplies the context", `defer ShiftFirst(-128<<count,Missing(),FixedDigit,Step,note)`, `try{defer ops.ShiftFirst(-128<<count,ops.Missing(),ops.FixedDigit,ops.Step,note);}finally{}`, "", ""},
+			{"plain defer with a later type source", `defer ShiftFirst(127<<count,Missing(),Seed(n),Step,note)`, `defer ops.ShiftFirst(127<<count,ops.Missing(),ops.Seed(n),ops.Step,note);`, "", ""},
+			{"two early shifts share one later type source", `defer ShiftPair(1.0<<count,2<<count,Item(n),Seed(n),note)`, `try{defer ops.ShiftPair(1.0<<count,2<<count,ops.Item(n),ops.Seed(n),note);}finally{}`, "", ""},
+			{"shift inside an integer expression", `defer ShiftFirst((1<<count)|(2<<count),Item(n),Seed(n),Step,note)`, `try{defer ops.ShiftFirst((1<<count)|(2<<count),ops.Item(n),ops.Seed(n),ops.Step,note);}finally{}`, "", ""},
+			{"later unsigned private argument", `defer ShiftUnsignedFirst(Seed(n),Item(n),255<<count,Octet(n),note)`, `try{defer ops.ShiftUnsignedFirst(ops.Seed(n),ops.Item(n),255<<count,ops.Octet(n),note);}finally{}`, "", ""},
+			{"later variadic type source", `defer ShiftTail(1<<count,Item(n),note,Seed(n),2<<count)`, `try{defer ops.ShiftTail(1<<count,ops.Item(n),note,ops.Seed(n),2<<count);}finally{}`, "", ""},
+			{"signed overflow with a later type source", `defer ShiftFirst(128<<count,Item(n),Seed(n),Step,note) // want-error`, `try{defer ops.ShiftFirst(128<<count,ops.Item(n),ops.Seed(n),ops.Step,note);}finally{} // want-error`, "overflows", "overflows"},
+			{"unsigned overflow with a later type source", `defer ShiftUnsignedFirst(Seed(n),Item(n),256<<count,Octet(n),note) // want-error`, `try{defer ops.ShiftUnsignedFirst(ops.Seed(n),ops.Item(n),256<<count,ops.Octet(n),note);}finally{} // want-error`, "overflows", "overflows"},
+			{"mismatched interface with a later type source", `defer ShiftFirst(1<<count,n,Seed(n),Step,note) // want-error`, `try{defer ops.ShiftFirst(1<<count,n,ops.Seed(n),ops.Step,note);}finally{} // want-error`, "missing method Count", "missing method Count"},
 		},
 	}})
 }
@@ -38,6 +48,7 @@ func TestUpstreamGo123DeferShiftCapturesRuntime(t *testing.T) {
 	preparePrivateDeferModule(t, root, "defer-shift-captures.test")
 	const source = `
 import go ops from "example.com/defer-private-inference";
+import go __kinmokuseiDeferShiftType_int8 from "strconv";
 export function Run(n:int,bits:int,note:(v:int)=>void):void {
  let count=bits;
  const stableBits=max(bits,0);
@@ -50,6 +61,21 @@ export function Run(n:int,bits:int,note:(v:int)=>void):void {
   defer ops.ShiftUnsigned(ops.Seed(n),ops.Missing(),ops.Octet(n),255<<stableBits,note);
   note(10);
   defer ops.Shift(ops.Seed(seed()),ops.Item(n),1.0<<read(),ops.Step,after(),note);
+ } finally {note(40);}
+ note(50);
+}
+export function RunLater(n:int,bits:int,note:(v:int)=>void):void {
+ note(len(__kinmokuseiDeferShiftType_int8.Itoa(n)));
+ let count=bits;
+ const stableBits=max(bits,0);
+ const read=():int=>{note(20);return count;};
+ const later=():int=>{count=4;note(30);return n;};
+ try {
+  defer ops.ShiftPair(1.0<<stableBits,2<<stableBits,ops.Item(n),ops.Seed(n),note);
+  defer ops.ShiftUnsignedFirst(ops.Seed(n),ops.Missing(),255<<stableBits,ops.Octet(n),note);
+  defer ops.ShiftTail(1<<stableBits,ops.Item(n),note,ops.Seed(n),2<<stableBits);
+  note(10);
+  defer ops.ShiftFirst(1.0<<read(),ops.Item(n),ops.Seed(later()),ops.Step,note);
  } finally {note(40);}
  note(50);
 }
@@ -73,6 +99,7 @@ export function Run(n:int,bits:int,note:(v:int)=>void):void {
 	}
 	const reference = `package reference
 import ops "example.com/defer-private-inference"
+import "strconv"
 func Run(n,bits int,note func(int)){
  count:=bits
  stableBits:=max(bits,0)
@@ -89,6 +116,27 @@ func Run(n,bits int,note func(int)){
  shift:=witness
  shift=1.0<<read()
  defer ops.Shift(witness,ops.Item(n),shift,ops.Step,after(),note)
+ note(40)
+ unfinished=false
+ note(50)
+}
+func RunLater(n,bits int,note func(int)){
+ note(len(strconv.Itoa(n)))
+ count:=bits
+ stableBits:=max(bits,0)
+ read:=func()int{note(20);return count}
+ later:=func()int{count=4;note(30);return n}
+ unfinished:=true
+ defer ops.ShiftPair(1.0<<stableBits,2<<stableBits,ops.Item(n),ops.Seed(n),note)
+ defer ops.ShiftUnsignedFirst(ops.Seed(n),ops.Missing(),255<<stableBits,ops.Octet(n),note)
+ defer ops.ShiftTail(1<<stableBits,ops.Item(n),note,ops.Seed(n),2<<stableBits)
+ defer func(){if unfinished{note(40)}}()
+ note(10)
+ // Sequence the shift's panic before the later callback. The earlier
+ // arithmetic itself has no lexical order guarantee relative to calls in Go.
+ checkedBits:=read()
+ _=uint(1)<<checkedBits
+ defer ops.ShiftFirst(1.0<<checkedBits,ops.Item(n),ops.Seed(later()),ops.Step,note)
  note(40)
  unfinished=false
  note(50)
@@ -113,6 +161,9 @@ func TestRun(t *testing.T){
    gt,gp:=collect(g.Run,n,bits)
    wt,wp:=collect(r.Run,n,bits)
    if gp!=wp||!reflect.DeepEqual(gt,wt){t.Errorf("n=%d bits=%d: %v (%q), want %v (%q)",n,bits,gt,gp,wt,wp)}
+   gt,gp=collect(g.RunLater,n,bits)
+   wt,wp=collect(r.RunLater,n,bits)
+   if gp!=wp||!reflect.DeepEqual(gt,wt){t.Errorf("later n=%d bits=%d: %v (%q), want %v (%q)",n,bits,gt,gp,wt,wp)}
   }
  }
 }

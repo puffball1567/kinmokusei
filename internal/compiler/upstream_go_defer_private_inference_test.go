@@ -59,6 +59,19 @@ func ManyShift[T ~int8](n T,v view,note func(int),xs ...T) {
  note(int(n)+measure(v))
  for _,x:=range xs {note(int(x))}
 }
+func ShiftFirst[T ~int8](x T,v view,n T,step func(T)T,note func(int)) {
+ note(int(x));note(measure(v));note(int(step(n)))
+}
+func ShiftPair[T ~int8](x,y T,v view,n T,note func(int)) {
+ note(int(x));note(int(y));note(measure(v));note(int(n))
+}
+func ShiftUnsignedFirst[T ~int8](n T,v view,x,witness octet,note func(int)) {
+ note(int(n)+measure(v));note(int(x));note(int(witness))
+}
+func ShiftTail[T ~int8](x T,v view,note func(int),rest ...T) {
+ note(int(x));note(measure(v))
+ for _,v:=range rest {note(int(v))}
+}
 `
 
 func preparePrivateDeferInferenceModule(t *testing.T, root string) {
