@@ -12,7 +12,11 @@ import (
 )
 
 func goSpreadBinderName(shape ast.GoSpreadCallShape) string {
-	return fmt.Sprintf("__kinmokuseiSpreadGo_%d_%d_%d_%t", shape.Parameters, shape.Results, shape.BoundArguments, shape.Empty)
+	kind := "SpreadGo"
+	if shape.Deferred {
+		kind = "SpreadDefer"
+	}
+	return fmt.Sprintf("__kinmokusei%s_%d_%d_%d_%t", kind, shape.Parameters, shape.Results, shape.BoundArguments, shape.Empty)
 }
 
 // The variadic call builds the fresh slice and assigns each element in the
@@ -67,6 +71,18 @@ func goCallBinder(name string, types, params []string, prefix int, signature, re
 	return fmt.Sprintf("%s) %s { return %s { %s } }\n", head, closure, closure, body)
 }
 
+// A native defer must invoke the saved function itself. Save its fully typed
+// inputs so neither registration nor unwinding needs to name the Go types.
+func deferSpreadStorage(signature string, params, args []string) (string, string) {
+	last := len(params) - 1
+	fields := append([]string{"callee " + signature}, params[:last]...)
+	fields = append(fields, fmt.Sprintf("a%d []P%d", last, last))
+	values := append([]string{"fn"}, args[:last]...)
+	values = append(values, fmt.Sprintf("a%d", last))
+	storage := "struct{" + strings.Join(fields, ";") + "}"
+	return " " + storage, "return " + storage + "{" + strings.Join(values, ",") + "}"
+}
+
 func goSpreadDeclarations(shapes map[ast.GoSpreadCallShape]bool) ([]goast.Decl, error) {
 	helpers := make([]string, 0, len(shapes))
 	for shape := range shapes {
@@ -89,10 +105,16 @@ func goSpreadDeclarations(shapes map[ast.GoSpreadCallShape]bool) ([]goast.Decl, 
 		if shape.Empty {
 			body = emptyGoVariadicSlice(shape.Parameters - 1)
 		}
-		if shape.Results != 0 {
-			body += "return "
+		if shape.Deferred {
+			var capture string
+			output, capture = deferSpreadStorage(signature, params, args)
+			body += capture
+		} else {
+			if shape.Results != 0 {
+				body += "return "
+			}
+			body += "fn(" + strings.Join(args, ",") + ")"
 		}
-		body += "fn(" + strings.Join(args, ",") + ")"
 		helpers = append(helpers, goCallBinder(goSpreadBinderName(shape), types, params, shape.BoundArguments, signature, output, body))
 	}
 	sort.Strings(helpers)

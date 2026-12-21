@@ -118,12 +118,21 @@ func captureSourceDefer(block *goast.BlockStmt, contexts deferContexts) {
 	for used[next.Name] {
 		next.Name += "_"
 	}
-	thunk := &goast.FuncLit{Type: &goast.FuncType{Params: &goast.FieldList{List: []*goast.Field{{
+	block.List = append(block.List, appendDeferredThunk(deferredCallThunk(call, next)))
+}
+
+func captureSourceSpreadDefer(block *goast.BlockStmt) {
+	call := block.List[2].(*goast.DeferStmt).Call
+	thunk := deferredCallThunk(call, goast.NewIdent("__kinmokuseiDeferNext"))
+	block.List = []goast.Stmt{block.List[1], appendDeferredThunk(thunk)}
+}
+
+func deferredCallThunk(call *goast.CallExpr, next *goast.Ident) *goast.FuncLit {
+	return &goast.FuncLit{Type: &goast.FuncType{Params: &goast.FieldList{List: []*goast.Field{{
 		Names: []*goast.Ident{next}, Type: &goast.FuncType{Params: &goast.FieldList{}},
 	}}}}, Body: &goast.BlockStmt{List: []goast.Stmt{
 		&goast.DeferStmt{Call: call}, &goast.ExprStmt{X: &goast.CallExpr{Fun: next}},
 	}}}
-	block.List = append(block.List, appendDeferredThunk(thunk))
 }
 
 func appendDeferredThunk(thunk goast.Expr) goast.Stmt {

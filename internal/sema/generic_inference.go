@@ -603,16 +603,6 @@ func (c *Checker) checkImportedGenericCall(expr *ast.CallExpr, callableName stri
 		signature: signature, actuals: actualTypes, explicit: typeArguments,
 		expanded: expr.Expanded, numeric: numericArguments, callbacks: callbacks,
 	}
-	deferred := c.callControl != nil && c.callControl.Value == expr && c.callControl.Kind == ast.DeferCall
-	if (deferred && !multiple || len(callbacks) != 0) && !probe.matches(instance, deferred) {
-		// Unlike the original Go call, the registration helper infers each
-		// parameter from the callee and the corresponding argument.
-		preserved := deferred && !multiple && c.prepareGenericGoDefer(expr, probe, instance)
-		if len(callbacks) != 0 && !preserved {
-			c.report(expr.Span, "cannot preserve private callback inference in this generic Go call; use a non-generic Go wrapper")
-			return Type{Kind: Invalid, Name: "<invalid>"}
-		}
-	}
 	converted, err := kinmokuseiFunctionFromGo(instance.Type.(*gotypes.Signature))
 	if err != nil {
 		kind := "instantiated"
@@ -628,12 +618,22 @@ func (c *Checker) checkImportedGenericCall(expr *ast.CallExpr, callableName stri
 		return Type{Kind: Invalid, Name: "<invalid>"}
 	}
 	literal := privateGoVariadicLiteral(expr, converted)
+	ordinaryDefer := c.isDeferredCall(expr) && literal == ast.NoVariadicLiteral
+	if (ordinaryDefer && !multiple || len(callbacks) != 0) && !probe.matches(instance, ordinaryDefer) {
+		// Unlike the original Go call, the registration helper infers each
+		// parameter from the callee and the corresponding argument.
+		preserved := ordinaryDefer && !multiple && c.prepareGenericGoDefer(expr, probe, instance)
+		if len(callbacks) != 0 && !preserved {
+			c.report(expr.Span, "cannot preserve private callback inference in this generic Go call; use a non-generic Go wrapper")
+			return Type{Kind: Invalid, Name: "<invalid>"}
+		}
+	}
 	if c.isTaskLaunch(expr) {
 		if converted.Result.Kind != MultiValue && (literal != ast.NoVariadicLiteral ||
 			!typeNameableForEmission(*converted.Result) || c.needsPrivateTaskShiftContext(expr, converted)) {
 			c.prepareGenericGoTask(expr, probe, instance, multiple, literal)
 		}
-	} else if literal != ast.NoVariadicLiteral && c.usesGoSpreadBinder(expr) {
+	} else if literal != ast.NoVariadicLiteral {
 		c.prepareGenericGoSpread(expr, converted, probe, instance, literal)
 	}
 	c.recordCallSignature(expr, converted)

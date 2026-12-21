@@ -39,10 +39,8 @@ func remainingCallParameters(call *ast.CallExpr, parameters int, variadic bool) 
 	return parameters
 }
 
-func (c *Checker) usesGoSpreadBinder(call *ast.CallExpr) bool {
-	// A deferred function must remain the direct caller of recover.
-	return !c.isTaskLaunch(call) &&
-		(c.callControl == nil || c.callControl.Value != call || c.callControl.Kind != ast.DeferCall)
+func (c *Checker) isDeferredCall(call *ast.CallExpr) bool {
+	return c.callControl != nil && c.callControl.Value == call && c.callControl.Kind == ast.DeferCall
 }
 
 func (c *Checker) prepareGenericGoSpread(call *ast.CallExpr, callable Type, probe goGenericCallProbe, instance gotypes.Instance, literal ast.VariadicLiteral) {
@@ -77,6 +75,7 @@ func (c *Checker) recordGoSpreadCall(call *ast.CallExpr, callable Type, literal 
 	shape := ast.GoSpreadCallShape{
 		Parameters: remainingCallParameters(call, len(callable.Parameters), true),
 		Results:    results, BoundArguments: bound, Empty: literal == ast.EmptyVariadicSlice,
+		Deferred: c.isDeferredCall(call),
 	}
 	call.GoSpread = &shape
 	c.goSpreadCalls[shape] = true
