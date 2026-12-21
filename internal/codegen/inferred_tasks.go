@@ -3,7 +3,6 @@ package codegen
 import (
 	"fmt"
 	goast "go/ast"
-	"go/token"
 	"sort"
 	"strings"
 
@@ -24,7 +23,7 @@ func inferredTaskName(shape ast.TaskCallShape) string {
 	if arity := len(shape.TupleLayout); arity > 0 {
 		kind += fmt.Sprintf("Tuple%d", arity)
 	}
-	if shape.VariadicLiteral == ast.TaskEmptyVariadicSlice {
+	if shape.VariadicLiteral == ast.EmptyVariadicSlice {
 		kind += "EmptySpread"
 	}
 	return fmt.Sprintf("__kinmokusei%s_%d_%t", kind, shape.Parameters, shape.Variadic)
@@ -42,16 +41,10 @@ func generateInferredTask(expr *ast.TaskStartExpr) (goast.Expr, error) {
 	}
 	call := value.(*goast.CallExpr)
 	launcher := goast.NewIdent(inferredTaskName(*expr.Inferred))
-	if expr.Inferred.VariadicLiteral != ast.NoTaskVariadicLiteral {
-		// Go builds the fresh slice at this variadic call, using the
-		// parameter type inferred from the saved callee.
-		last := len(call.Args) - 1
-		literal, ok := call.Args[last].(*goast.CompositeLit)
-		if !ok {
-			return nil, fmt.Errorf("Task spread literal did not lower to a slice")
+	if expr.Inferred.VariadicLiteral != ast.NoVariadicLiteral {
+		if err := expandGoVariadicLiteral(call); err != nil {
+			return nil, err
 		}
-		call.Args = append(call.Args[:last], literal.Elts...)
-		call.Ellipsis = token.NoPos
 	}
 	if layout := expr.Inferred.TupleLayout; layout != "" {
 		// The producer is the sole argument to the packer and runs before
@@ -78,12 +71,7 @@ func generateInferredTask(expr *ast.TaskStartExpr) (goast.Expr, error) {
 		call.Args = append([]goast.Expr{call.Fun}, call.Args...)
 		call.Fun = launcher
 	} else {
-		n := expr.Inferred.BoundArguments
-		call.Fun = &goast.CallExpr{
-			Fun:  launcher,
-			Args: append([]goast.Expr{call.Fun}, call.Args[:n]...),
-		}
-		call.Args = call.Args[n:]
+		bindGoCall(call, launcher, expr.Inferred.BoundArguments)
 	}
 	return call, nil
 }
@@ -157,16 +145,7 @@ func __kinmokuseiAwait[R any](task *__kinmokuseiTask[R]) R {
 			continue
 		}
 		launched[name] = true
-		var types, params, args []string
-		for i := 0; i < shape.Parameters; i++ {
-			typ, arg := fmt.Sprintf("P%d", i), fmt.Sprintf("a%d", i)
-			types = append(types, typ)
-			if shape.Variadic && i == shape.Parameters-1 {
-				typ, arg = "..."+typ, arg+"..."
-			}
-			params = append(params, fmt.Sprintf("a%d %s", i, typ))
-			args = append(args, arg)
-		}
+		types, params, args := goCallParameters(shape.Parameters, shape.Variadic)
 		parameters := strings.Join(params, ",")
 		fn := "func(" + parameters + ") R"
 		launchParameters := parameters
@@ -188,23 +167,15 @@ func __kinmokuseiAwait[R any](task *__kinmokuseiTask[R]) R {
 		} else {
 			types = append(types, "R")
 		}
-		head := fmt.Sprintf("func %s[%s any](fn %s", name, strings.Join(types, ","), fn)
 		if shape.InferCallee {
+			head := fmt.Sprintf("func %s[%s any](fn %s", name, strings.Join(types, ","), fn)
 			helpers = append(helpers, fmt.Sprintf("%s, %s) %s { return %s }\n", head, launchParameters, result, start))
 		} else {
-			n := shape.BoundArguments
-			if n > 0 {
-				head += ", " + strings.Join(params[:n], ",")
-			}
-			closure := "func(" + strings.Join(params[n:], ",") + ") " + result
 			setup := ""
-			if shape.VariadicLiteral == ast.TaskEmptyVariadicSlice {
-				// Supplying no variadic values normally passes nil. A spread
-				// empty literal passes a non-nil slice with zero capacity.
-				last := shape.Parameters - 1
-				setup = fmt.Sprintf("a%d = []P%d{}; ", last, last)
+			if shape.VariadicLiteral == ast.EmptyVariadicSlice {
+				setup = emptyGoVariadicSlice(shape.Parameters - 1)
 			}
-			helpers = append(helpers, fmt.Sprintf("%s) %s { return %s { %sreturn %s } }\n", head, closure, closure, setup, start))
+			helpers = append(helpers, goCallBinder(name, types, params, shape.BoundArguments, fn, " "+result, setup+"return "+start))
 		}
 	}
 	sort.Strings(helpers)

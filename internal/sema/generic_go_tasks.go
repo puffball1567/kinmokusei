@@ -12,7 +12,7 @@ import (
 // inferred its type arguments. Probe launch(fn, args...) with the same inputs
 // as the original call and require the same instantiation. This path also
 // works when the inferred arguments themselves are inaccessible.
-func (c *Checker) prepareGenericGoTask(call *ast.CallExpr, probe goGenericCallProbe, instance gotypes.Instance, multiple bool, literal ast.TaskVariadicLiteral) {
+func (c *Checker) prepareGenericGoTask(call *ast.CallExpr, probe goGenericCallProbe, instance gotypes.Instance, multiple bool, literal ast.VariadicLiteral) {
 	shape := &ast.TaskCallShape{
 		Parameters: probe.signature.Params().Len(), Variadic: probe.signature.Variadic(),
 		Void: probe.signature.Results().Len() == 0, VariadicLiteral: literal,
@@ -24,7 +24,7 @@ func (c *Checker) prepareGenericGoTask(call *ast.CallExpr, probe goGenericCallPr
 	}
 	// A spread literal needs a launcher with a known element type. Passing
 	// its elements to the inference call can infer a different type.
-	if !multiple && literal == ast.NoTaskVariadicLiteral && probe.matches(instance, true) {
+	if !multiple && literal == ast.NoVariadicLiteral && probe.matches(instance, true) {
 		shape.InferCallee = true
 		return
 	}
@@ -46,19 +46,13 @@ func (c *Checker) prepareGenericGoTask(call *ast.CallExpr, probe goGenericCallPr
 		shape.TupleLayout = strings.Repeat("i", len(probe.actuals))
 		return
 	}
-	if literal == ast.NoTaskVariadicLiteral && c.captureGoTaskAssignments(call, probe, instance) {
+	if literal == ast.NoVariadicLiteral && c.captureGoTaskAssignments(call, probe, instance) {
 		return
 	}
 	if !multiple {
-		// Bind the smallest prefix that infers the original Go function.
-		// The returned function supplies the original assignment context
-		// for later arguments whose parameter types may be inaccessible.
-		for n := 1; n <= min(len(probe.actuals), shape.Parameters-1); n++ {
-			probe.boundPrefix = n
-			if probe.matches(instance, true) {
-				shape.BoundArguments = n
-				return
-			}
+		if n := probe.matchingBoundPrefix(instance); n != 0 {
+			shape.BoundArguments = n
+			return
 		}
 	}
 	c.report(call.Span, "cannot preserve the inferred private Go type argument in this Task; use a non-generic wrapper")

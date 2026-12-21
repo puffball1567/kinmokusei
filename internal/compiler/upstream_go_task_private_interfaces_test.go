@@ -76,6 +76,9 @@ func Inspector(visit func(int) int) func(...view) int {
 	visit(1)
 	return Inspect
 }
+func InspectPair[T ~int8](x T, vs ...view) (T, int) { return x, Inspect(vs...) }
+func NilInspector() func(...view) int { return nil }
+func WithReader(f func(digit) digit, vs ...view) int { return int(f(3)) + Inspect(vs...) }
 func Send[T ~int8](x T, v view, dst chan<- int) { dst <- int(Read(x, v)) }
 func Trace[T ~int8](x T, offset T, v view, last int) T {
 	return Read(x+offset, v) + T(last)
@@ -141,11 +144,41 @@ func TestUpstreamGo123PrivateTaskInterfaceTypeChecks(t *testing.T) {
 	}})
 }
 
+func TestUpstreamGo123PrivateVariadicLiteralCalls(t *testing.T) {
+	t.Parallel()
+	runUpstreamGoTypeChecks(t, []upstreamGoTypeGroup{{
+		upstream:  "check/expr3.go",
+		topic:     "Go calls with a private interface variadic literal",
+		goSetup:   privateTaskInterfaceAPI + "\nfunc identity[T any](v T) T { return v }",
+		kmSetup:   "import go ops from \"example.com/task-interface-ops\";\nclass Keeper { public function keep<T>(v:T):T{return v;} }",
+		prepareKM: preparePrivateTaskInterfaceModule,
+		cases: []upstreamGoTypeCase{
+			{"concrete and nil elements", `_=Inspect([]view{Item(3),Missing(),nil}...)`, `_=ops.Inspect([ops.Item(3),ops.Missing(),nil]...);`, "", ""},
+			{"empty literal", `_=Inspect([]view{}...)`, `_=ops.Inspect([]...);`, "", ""},
+			{"omitted tail", `_=Inspect()`, `_=ops.Inspect();`, "", ""},
+			{"existing slice", `_=Inspect(Views(3)...)`, `_=ops.Inspect(ops.Views(3)...);`, "", ""},
+			{"private generic type argument", `_=Number(Many(Seed(2),[]view{Item(3)}...))`, `_=ops.Number(ops.Many(ops.Seed(2),[ops.Item(3)]...));`, "", ""},
+			{"fixed argument assigned to the private interface", `_=InspectHead(Seed(2),Item(3),[]view{nil}...)`, `_=ops.InspectHead(ops.Seed(2),ops.Item(3),[nil]...);`, "", ""},
+			{"partial specialization", `_=InspectFixed[int](2,Seed(3),[]view{}...)`, `_=ops.InspectFixed<int>(2,ops.Seed(3),[]...);`, "", ""},
+			{"inferred public specialization", `_=InspectPublic(2,[]view{Item(3)}...)`, `_=ops.InspectPublic(2,[ops.Item(3)]...);`, "", ""},
+			{"generic callback before literal", `_=InspectCallback(Twice,Seed(2),[]view{}...)`, `_=ops.InspectCallback(ops.Twice,ops.Seed(2),[]...);`, "", ""},
+			{"bound source generic method before literal", `_=WithReader(identity,[]view{nil}...)`, `const k=new Keeper();_=ops.WithReader(k.keep,[nil]...);`, "", ""},
+			{"private and public tuple results", `x,n:=InspectPair(Seed(2),[]view{Item(3)}...);_,_=Number(x),n`, `const [x,n]=ops.InspectPair(ops.Seed(2),[ops.Item(3)]...);_=ops.Number(x);_=n;`, "", ""},
+			{"ordinary void call", `InspectInto(make(chan int,1),[]view{Item(3)}...)`, `ops.InspectInto(goChannel<int>(1),[ops.Item(3)]...);`, "", ""},
+			{"goroutine with an empty spread", `go InspectInto(make(chan int,1),[]view{}...)`, `go ops.InspectInto(goChannel<int>(1),[]...);`, "", ""},
+			{"literal rejects a nonimplementing value", `_=Inspect([]view{true}...) // want-error`, `_=ops.Inspect([true]...); // want-error`, "cannot use", "cannot use"},
+			{"stored slice is invariant", `_=Inspect(Items(3)...) // want-error`, `_=ops.Inspect(ops.Items(3)...); // want-error`, "cannot use", "cannot use"},
+			{"invalid fixed argument alongside literal", `_=InspectHead(Seed(2),2,[]view{}...) // want-error`, `_=ops.InspectHead(ops.Seed(2),2,[]...); // want-error`, "missing method Value", "missing method Value"},
+		},
+	}})
+}
+
 func TestPrivateTaskInterfaceInputsMatchIndependentGo(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	preparePrivateTaskInterfaceModule(t, root)
 	const source = `import go ops from "example.com/task-interface-ops";
+class Keeper {public function keep<T>(v:T):T{return v;}}
 export function Run(n:int):int[] {
   const x=ops.Seed(n);
   const y=ops.Seed(n+2);
@@ -187,6 +220,41 @@ export function LiteralOrder(mode:int,visit:(step:int)=>int):int {
   }
   return await go ops.InspectHead(ops.Seed(visit(1)),ops.Item(visit(2)),[ops.Item(visit(3)),ops.Item(visit(4))]...);
 }
+export function Direct(n:int):int[] {
+  const k=new Keeper();
+  const x=ops.Seed(n);
+  const [first,second]=ops.InspectPair(x,[ops.Item(n),nil]...);
+  const dst=goChannel<int>(1);
+  ops.InspectInto(dst,[ops.Item(n),ops.Missing()]...);
+  return [ops.Number(first),second,<-dst,
+    ops.Inspect([ops.Item(n),ops.Missing(),nil]...),
+    ops.Inspect([]...),
+    ops.Inspect(),
+    ops.Inspect(ops.Packed()...),
+    ops.Inspect(ops.Views(n)...),
+    ops.Number(ops.Many(x,[ops.Item(n),nil]...)),
+    ops.InspectHead(x,ops.Item(n+1),[]...),
+    ops.InspectFixed<int>(n,x,[ops.Item(n)]...),
+    ops.InspectPublic(n,[ops.Item(n)]...),
+    ops.InspectCallback(ops.Twice,x,[]...),
+    ops.WithReader(k.keep,[ops.Item(n)]...)
+  ];
+}
+export function DirectOrder(mode:int,visit:(step:int)=>int):int {
+  if (mode===0) {
+    return ops.Inspector(visit)([ops.Item(visit(2)),ops.Missing(),ops.Item(visit(3))]...);
+  }
+  if (mode===1) {
+    return ops.NilInspector()([ops.Item(visit(1)),ops.Item(visit(2))]...);
+  }
+  if (mode===2) {
+    return ops.Inspector(visit)([]...);
+  }
+  const dst=goChannel<int>(1);
+  go ops.InspectInto(dst,[ops.Item(visit(1)),ops.Item(visit(2))]...);
+  const snapshot=visit(3);
+  return snapshot + <-dst;
+}
 `
 	entry := filepath.Join(root, "entry.km")
 	if err := os.WriteFile(entry, []byte(source), 0o644); err != nil {
@@ -202,6 +270,8 @@ export function LiteralOrder(mode:int,visit:(step:int)=>int):int {
 	const reference = `package reference
 
 import ops "example.com/task-interface-ops"
+
+func identity[T any](v T) T { return v }
 
 func Run(n int) []int {
 	x, y := ops.Seed(n), ops.Seed(n+2)
@@ -249,6 +319,40 @@ func LiteralOrder(mode int, visit func(int) int) int {
 	}
 	return ops.InspectHead(ops.Seed(visit(1)), ops.Item(visit(2)), ops.Packed(ops.Item(visit(3)), ops.Item(visit(4)))...)
 }
+func Direct(n int) []int {
+	x := ops.Seed(n)
+	first, second := ops.InspectPair(x, ops.Packed(ops.Item(n), nil)...)
+	dst := make(chan int, 1)
+	ops.InspectInto(dst, ops.Packed(ops.Item(n), ops.Missing())...)
+	empty := ops.EmptyViews()
+	return []int{ops.Number(first), second, <-dst,
+		ops.Inspect(ops.Packed(ops.Item(n), ops.Missing(), nil)...),
+		ops.Inspect(empty...),
+		ops.Inspect(),
+		ops.Inspect(ops.Packed()...),
+		ops.Inspect(ops.Views(n)...),
+		ops.Number(ops.Many(x, ops.Packed(ops.Item(n), nil)...)),
+		ops.InspectHead(x, ops.Item(n+1), empty...),
+		ops.InspectFixed[int](n, x, ops.Packed(ops.Item(n))...),
+		ops.InspectPublic(n, ops.Packed(ops.Item(n))...),
+		ops.InspectCallback(ops.Twice, x, empty...),
+		ops.WithReader(identity, ops.Packed(ops.Item(n))...),
+	}
+}
+func DirectOrder(mode int, visit func(int) int) int {
+	switch mode {
+	case 0:
+		return ops.Inspector(visit)(ops.Packed(ops.Item(visit(2)), ops.Missing(), ops.Item(visit(3)))...)
+	case 1:
+		return ops.NilInspector()(ops.Packed(ops.Item(visit(1)), ops.Item(visit(2)))...)
+	case 2:
+		return ops.Inspector(visit)(ops.EmptyViews()...)
+	}
+	dst := make(chan int, 1)
+	go ops.InspectInto(dst, ops.Packed(ops.Item(visit(1)), ops.Item(visit(2)))...)
+	snapshot := visit(3)
+	return snapshot + <-dst
+}
 `
 	const comparison = `package taskinputs_test
 
@@ -286,6 +390,9 @@ func TestInputs(t *testing.T) {
 		if got, want := g.Run(n), r.Run(n); !reflect.DeepEqual(got, want) {
 			t.Fatalf("n=%d: %v want %v", n, got, want)
 		}
+		if got, want := g.Direct(n), r.Direct(n); !reflect.DeepEqual(got, want) {
+			t.Fatalf("direct n=%d: %v want %v", n, got, want)
+		}
 	}
 	for _, bits := range []int{-1, 0, 1, 7, 8, 64} {
 		for panicAt := 0; panicAt <= 3; panicAt++ {
@@ -298,6 +405,13 @@ func TestInputs(t *testing.T) {
 		for panicAt := 0; panicAt <= 4; panicAt++ {
 			if got, want := observe(g.LiteralOrder, mode, panicAt), observe(r.LiteralOrder, mode, panicAt); !reflect.DeepEqual(got, want) {
 				t.Fatalf("literal mode=%d panicAt=%d: %+v want %+v", mode, panicAt, got, want)
+			}
+		}
+	}
+	for mode := 0; mode <= 3; mode++ {
+		for panicAt := 0; panicAt <= 3; panicAt++ {
+			if got, want := observe(g.DirectOrder, mode, panicAt), observe(r.DirectOrder, mode, panicAt); !reflect.DeepEqual(got, want) {
+				t.Fatalf("direct mode=%d panicAt=%d: %+v want %+v", mode, panicAt, got, want)
 			}
 		}
 	}

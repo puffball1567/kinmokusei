@@ -362,15 +362,19 @@ func (c *Checker) recordCallSignature(expr *ast.CallExpr, callable Type) {
 	}
 	expr.GenericCall = expr.GenericCall || callable.Generic
 	controlled := c.callControl != nil && c.callControl.Value == expr
-	var literal ast.TaskVariadicLiteral
+	var literal ast.VariadicLiteral
 	inferTaskCapture := false
+	inferSpread := false
 	if c.isTaskLaunch(expr) && c.taskLaunch.Inferred == nil && !expr.GenericCall &&
 		callable.Result.Kind != Result && callable.Result.Kind != MultiValue {
-		literal = privateTaskVariadicLiteral(expr, callable)
-		inferTaskCapture = literal != ast.NoTaskVariadicLiteral || c.needsPrivateTaskShiftContext(expr, callable)
+		literal = privateGoVariadicLiteral(expr, callable)
+		inferTaskCapture = literal != ast.NoVariadicLiteral || c.needsPrivateTaskShiftContext(expr, callable)
+	} else if !expr.GenericCall && c.usesGoSpreadBinder(expr) && callable.Result.Kind != Result {
+		literal = privateGoVariadicLiteral(expr, callable)
+		inferSpread = literal != ast.NoVariadicLiteral
 	}
-	partial := inferTaskCapture
-	if !controlled && expr.CapturesCallbackCallee() {
+	partial := inferTaskCapture || inferSpread
+	if !controlled && !partial && expr.CapturesCallbackCallee() {
 		result := *callable.Result
 		if !typeNameableForEmission(result) {
 			partial = true
@@ -382,6 +386,9 @@ func (c *Checker) recordCallSignature(expr *ast.CallExpr, callable Type) {
 	}
 	if !callable.Generic {
 		c.registerCallbackBindings(expr, partial)
+	}
+	if inferSpread {
+		c.recordGoSpreadCall(expr, callable, literal, 0)
 	}
 	if inferTaskCapture {
 		// Infer the callable first so the launch arguments retain its

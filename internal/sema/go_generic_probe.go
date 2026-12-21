@@ -26,6 +26,18 @@ func (p goGenericCallProbe) matches(want gotypes.Instance, capture bool) bool {
 	return err == nil && sameGoInstantiation(got, want)
 }
 
+// Bind the shortest prefix that infers the original function. The returned
+// function supplies the original assignment context for the remaining arguments.
+func (p goGenericCallProbe) matchingBoundPrefix(want gotypes.Instance) int {
+	for n := 1; n <= min(len(p.actuals), p.signature.Params().Len()-1); n++ {
+		p.boundPrefix = n
+		if p.matches(want, true) {
+			return n
+		}
+	}
+	return 0
+}
+
 // A generic capture helper infers each parameter from both fn and its input.
 // Ordinary assignment can admit different types, such as a named slice for
 // an unnamed parameter or a bidirectional channel for a send-only parameter.

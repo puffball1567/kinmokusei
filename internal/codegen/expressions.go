@@ -411,6 +411,12 @@ func generateUncheckedExpression(expr kinmokuseiAST.Expression, storePath bool) 
 		if expr.Expanded {
 			call.Ellipsis = token.Pos(1)
 		}
+		if spread := expr.GoSpread; spread != nil {
+			if err := expandGoVariadicLiteral(call); err != nil {
+				return nil, err
+			}
+			bindGoCall(call, goast.NewIdent(goSpreadBinderName(*spread)), spread.BoundArguments)
+		}
 		if expr.CallbackResult != nil {
 			return scopedCallbackCall(call, *expr.CallbackResult), nil
 		}

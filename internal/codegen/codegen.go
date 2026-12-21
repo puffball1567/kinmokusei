@@ -158,6 +158,13 @@ func generateWithTarget(program *kinmokuseiAST.Program, packageName string, goIm
 		}
 		file.Decls = append(file.Decls, runtimeDeclarations...)
 	}
+	if len(program.GoSpreadCalls) != 0 {
+		declarations, err := goSpreadDeclarations(program.GoSpreadCalls)
+		if err != nil {
+			return nil, nil, err
+		}
+		file.Decls = append(file.Decls, declarations...)
+	}
 	if program.UsesNonNullKinds {
 		declarations, err := nonNullKindsRuntimeDeclarations(nonNullAlias)
 		if err != nil {
