@@ -79,6 +79,28 @@ func Inspector(visit func(int) int) func(...view) int {
 func InspectPair[T ~int8](x T, vs ...view) (T, int) { return x, Inspect(vs...) }
 func NilInspector() func(...view) int { return nil }
 func WithReader(f func(digit) digit, vs ...view) int { return int(f(3)) + Inspect(vs...) }
+func Raise(n int) { panic(n) }
+func RecoverViews(note func(int) int, vs ...view) {
+	recovered := recover()
+	note(1000 + Inspect(vs...))
+	switch value := recovered.(type) {
+	case nil:
+		note(70)
+	case int:
+		note(2000 + value)
+	default:
+		note(79)
+	}
+}
+func RecoveryFactory(note func(int) int) func(func(int) int, ...view) {
+	note(1)
+	return RecoverViews
+}
+func DeferredGeneric[T ~int8](note func(int) int, x T, head view, f func(T)T, vs ...view) (T, int) {
+	n := Inspect(vs...)
+	note(1000 + int(Read(f(x), head)) + n)
+	return x, n
+}
 func Send[T ~int8](x T, v view, dst chan<- int) { dst <- int(Read(x, v)) }
 func Trace[T ~int8](x T, offset T, v view, last int) T {
 	return Read(x+offset, v) + T(last)
@@ -173,6 +195,32 @@ func TestUpstreamGo123PrivateVariadicLiteralCalls(t *testing.T) {
 	}})
 }
 
+func TestUpstreamGo123PrivateVariadicLiteralDefers(t *testing.T) {
+	t.Parallel()
+	runUpstreamGoTypeChecks(t, []upstreamGoTypeGroup{{
+		upstream:  "check/stmt0.go",
+		topic:     "Go defer with a private interface variadic literal",
+		goSetup:   privateTaskInterfaceAPI + "\nfunc note(v int) int { return v }; func id[T any](v T) T {return v}",
+		kmSetup:   "import go ops from \"example.com/task-interface-ops\";\nfunction note(v:int):int{return v;}\nclass Keeper{public function keep<T>(v:T):T{return v;}}",
+		prepareKM: preparePrivateTaskInterfaceModule,
+		cases: []upstreamGoTypeCase{
+			{"mixed concrete and nil literal", `defer Inspect([]view{Item(3),Missing(),nil}...)`, `defer ops.Inspect([ops.Item(3),ops.Missing(),nil]...);`, "", ""},
+			{"empty literal", `defer Inspect([]view{}...)`, `defer ops.Inspect([]...);`, "", ""},
+			{"dynamic callee", `defer RecoveryFactory(note)(note,[]view{Item(3)}...)`, `defer ops.RecoveryFactory(note)(note,[ops.Item(3)]...);`, "", ""},
+			{"inside exception frame", `defer RecoverViews(note,[]view{}...)`, `try{defer ops.RecoverViews(note,[]...);}finally{}`, "", ""},
+			{"generic discards tuple results", `defer DeferredGeneric(note,Seed(2),Item(3),Twice,[]view{Item(4)}...)`, `defer ops.DeferredGeneric(note,ops.Seed(2),ops.Item(3),ops.Twice,[ops.Item(4)]...);`, "", ""},
+			{"partially explicit generic", `defer InspectFixed[int](2,Seed(3),[]view{}...)`, `defer ops.InspectFixed<int>(2,ops.Seed(3),[]...);`, "", ""},
+			{"inferred public type argument", `defer InspectPublic(2,[]view{Item(3)}...)`, `defer ops.InspectPublic(2,[ops.Item(3)]...);`, "", ""},
+			{"generic callback in bound prefix", `defer InspectCallback(Twice,Seed(2),[]view{}...)`, `defer ops.InspectCallback(ops.Twice,ops.Seed(2),[]...);`, "", ""},
+			{"native method callback", `defer WithReader(id,[]view{nil}...)`, `const k=new Keeper();defer ops.WithReader(k.keep,[nil]...);`, "", ""},
+			{"existing slice", `defer Inspect(Views(3)...)`, `defer ops.Inspect(ops.Views(3)...);`, "", ""},
+			{"invalid interface element", `defer Inspect([]view{true}...) // want-error`, `defer ops.Inspect([true]...); // want-error`, "cannot use", "cannot use"},
+			{"invariant stored slice", `defer Inspect(Items(3)...) // want-error`, `defer ops.Inspect(ops.Items(3)...); // want-error`, "cannot use", "cannot use"},
+			{"invalid fixed argument", `defer InspectHead(Seed(2),2,[]view{}...) // want-error`, `defer ops.InspectHead(ops.Seed(2),2,[]...); // want-error`, "missing method Value", "missing method Value"},
+		},
+	}})
+}
+
 func TestPrivateTaskInterfaceInputsMatchIndependentGo(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -255,6 +303,36 @@ export function DirectOrder(mode:int,visit:(step:int)=>int):int {
   const snapshot=visit(3);
   return snapshot + <-dst;
 }
+export function DeferredOrder(mode:int,visit:(step:int)=>int):int {
+  defer visit(90);
+  if (mode===0) {
+    defer ops.RecoverViews(visit);
+    defer ops.RecoverViews(visit,[]...);
+    defer ops.RecoverViews(visit,[ops.Item(visit(2)),ops.Missing(),nil]...);
+    visit(3);
+    return 4;
+  }
+  if (mode===1) {
+    defer ops.RecoveryFactory(visit)(visit,[ops.Item(visit(2))]...);
+    visit(3);
+    ops.Raise(41);
+  }
+  defer ops.RecoverViews(visit,[]...);
+  defer ops.NilInspector()([]...);
+  visit(4);
+  return 6;
+}
+export function FramedDefer(mode:int,visit:(step:int)=>int):int {
+  defer visit(90);
+  try {
+    defer ops.RecoverViews(visit,[]...);
+    defer visit(85);
+  } finally {visit(80);}
+  defer ops.DeferredGeneric(visit,ops.Seed(visit(1)),ops.Item(visit(2)),ops.Twice,[ops.Item(visit(3)),nil]...);
+  visit(4);
+  if (mode===1) {ops.Raise(42);}
+  return 8;
+}
 `
 	entry := filepath.Join(root, "entry.km")
 	if err := os.WriteFile(entry, []byte(source), 0o644); err != nil {
@@ -263,6 +341,10 @@ export function DirectOrder(mode:int,visit:(step:int)=>int):int {
 	generated, ds, err := EmitGoWithSourceMap([]string{entry}, "taskinputs")
 	if err != nil || len(ds) != 0 {
 		t.Fatalf("emit: %v %v", err, ds)
+	}
+	plain, ds, err := EmitGo([]string{entry}, "taskinputs")
+	if err != nil || len(ds) != 0 || !bytes.Equal(plain, generated.GoSource) {
+		t.Fatalf("ordinary emit: %v %v", err, ds)
 	}
 	if bytes.Contains(generated.GoSource, []byte("ops.view")) || bytes.Contains(generated.GoSource, []byte("ops.digit")) {
 		t.Fatalf("private type leaked into generated Go:\n%s", generated.GoSource)
@@ -353,6 +435,35 @@ func DirectOrder(mode int, visit func(int) int) int {
 	snapshot := visit(3)
 	return snapshot + <-dst
 }
+func DeferredOrder(mode int, visit func(int) int) int {
+	defer visit(90)
+	switch mode {
+	case 0:
+		defer ops.RecoverViews(visit)
+		defer ops.RecoverViews(visit, ops.EmptyViews()...)
+		defer ops.RecoverViews(visit, ops.Packed(ops.Item(visit(2)), ops.Missing(), nil)...)
+		visit(3)
+		return 4
+	case 1:
+		defer ops.RecoveryFactory(visit)(visit, ops.Packed(ops.Item(visit(2)))...)
+		visit(3)
+		ops.Raise(41)
+	}
+	defer ops.RecoverViews(visit, ops.EmptyViews()...)
+	defer ops.NilInspector()(ops.EmptyViews()...)
+	visit(4)
+	return 6
+}
+func FramedDefer(mode int, visit func(int) int) int {
+	defer visit(90)
+	defer ops.RecoverViews(visit, ops.EmptyViews()...)
+	defer visit(85)
+	visit(80)
+	defer ops.DeferredGeneric(visit, ops.Seed(visit(1)), ops.Item(visit(2)), ops.Twice, ops.Packed(ops.Item(visit(3)), nil)...)
+	visit(4)
+	if mode == 1 { ops.Raise(42) }
+	return 8
+}
 `
 	const comparison = `package taskinputs_test
 
@@ -412,6 +523,18 @@ func TestInputs(t *testing.T) {
 		for panicAt := 0; panicAt <= 3; panicAt++ {
 			if got, want := observe(g.DirectOrder, mode, panicAt), observe(r.DirectOrder, mode, panicAt); !reflect.DeepEqual(got, want) {
 				t.Fatalf("direct mode=%d panicAt=%d: %+v want %+v", mode, panicAt, got, want)
+			}
+		}
+	}
+	for _, panicAt := range []int{0, 1, 2, 3, 4, 80} {
+		for mode := 0; mode <= 2; mode++ {
+			if got, want := observe(g.DeferredOrder, mode, panicAt), observe(r.DeferredOrder, mode, panicAt); !reflect.DeepEqual(got, want) {
+				t.Fatalf("defer mode=%d panicAt=%d: %+v want %+v", mode, panicAt, got, want)
+			}
+		}
+		for mode := 0; mode <= 1; mode++ {
+			if got, want := observe(g.FramedDefer, mode, panicAt), observe(r.FramedDefer, mode, panicAt); !reflect.DeepEqual(got, want) {
+				t.Fatalf("framed defer mode=%d panicAt=%d: %+v want %+v", mode, panicAt, got, want)
 			}
 		}
 	}

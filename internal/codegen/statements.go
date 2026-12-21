@@ -356,6 +356,9 @@ func generateStatement(stmt kinmokuseiAST.Statement) (goast.Stmt, error) {
 		}
 		var control goast.Stmt = &goast.GoStmt{Call: call}
 		if stmt.Kind == kinmokuseiAST.DeferCall {
+			if spread := source.GoSpread; spread != nil && spread.Deferred {
+				return markSourceSpreadDefer(call, spread.Parameters), nil
+			}
 			control = markSourceDefer(source, call)
 		}
 		if source.CapturesCallbackCallee() {

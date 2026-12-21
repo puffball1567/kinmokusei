@@ -1,6 +1,7 @@
 package codegen
 
 import (
+	"fmt"
 	goast "go/ast"
 	"go/token"
 	"sort"
@@ -10,6 +11,7 @@ import (
 )
 
 const sourceDeferName = "__kinmokuseiSourceDefer"
+const sourceSpreadDeferName = "__kinmokuseiSourceSpreadDefer"
 const sourceCallableName = "__kinmokuseiSourceCallable"
 
 // These transient markers distinguish source callables/defers from exception
@@ -87,6 +89,28 @@ func markSourceDefer(source *ast.CallExpr, call *goast.CallExpr) goast.Stmt {
 		&goast.ExprStmt{X: &goast.CallExpr{Fun: goast.NewIdent(sourceDeferName), Args: arguments}},
 		&goast.DeferStmt{Call: call},
 	}}
+}
+
+// Keep the assignment and the actual native defer together so the lexical
+// callable can register them directly or pass them to its defer frame.
+func markSourceSpreadDefer(capture *goast.CallExpr, parameters int) goast.Stmt {
+	input := goast.NewIdent("__kinmokuseiDeferInputs")
+	call := &goast.CallExpr{
+		Fun:      &goast.SelectorExpr{X: input, Sel: goast.NewIdent("callee")},
+		Ellipsis: token.Pos(1),
+	}
+	for i := 0; i < parameters; i++ {
+		call.Args = append(call.Args, &goast.SelectorExpr{X: input, Sel: goast.NewIdent(fmt.Sprintf("a%d", i))})
+	}
+	return &goast.BlockStmt{List: []goast.Stmt{
+		&goast.ExprStmt{X: &goast.CallExpr{Fun: goast.NewIdent(sourceSpreadDeferName)}},
+		&goast.AssignStmt{Lhs: []goast.Expr{input}, Tok: token.DEFINE, Rhs: []goast.Expr{capture}},
+		&goast.DeferStmt{Call: call},
+	}}
+}
+
+func markedSpreadDefer(block *goast.BlockStmt) bool {
+	return len(block.List) == 3 && sourceMarker(block.List[0], sourceSpreadDeferName) != nil
 }
 
 func sourceMarker(stmt goast.Stmt, name string) *goast.CallExpr {
@@ -180,9 +204,11 @@ func lowerCallableDefers(signature *goast.FuncType, body *goast.BlockStmt, conte
 				}
 				return false
 			}
-			if block, ok := node.(*goast.BlockStmt); ok && len(block.List) == 2 && sourceMarker(block.List[0], sourceDeferName) != nil {
-				registrations = append(registrations, block)
-				crossesFrame = crossesFrame || depth > 0
+			if block, ok := node.(*goast.BlockStmt); ok {
+				if markedSpreadDefer(block) || (len(block.List) == 2 && sourceMarker(block.List[0], sourceDeferName) != nil) {
+					registrations = append(registrations, block)
+					crossesFrame = crossesFrame || depth > 0
+				}
 			}
 			return true
 		})
@@ -192,13 +218,21 @@ func lowerCallableDefers(signature *goast.FuncType, body *goast.BlockStmt, conte
 		// Leave ordinary defer-only functions as direct, idiomatic Go.
 		plain := map[*goast.BlockStmt]goast.Stmt{}
 		for _, block := range registrations {
-			plain[block] = block.List[1]
+			if markedSpreadDefer(block) {
+				block.List = block.List[1:]
+			} else {
+				plain[block] = block.List[1]
+			}
 		}
 		unwrapSourceDefers(body, plain)
 		return needed
 	}
 	for _, block := range registrations {
-		captureSourceDefer(block, contexts)
+		if markedSpreadDefer(block) {
+			captureSourceSpreadDefer(block)
+		} else {
+			captureSourceDefer(block, contexts)
+		}
 	}
 	wrapDeferredCallable(signature, body)
 	return true

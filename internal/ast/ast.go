@@ -1079,6 +1079,7 @@ type GoSpreadCallShape struct {
 	Results        int
 	BoundArguments int
 	Empty          bool
+	Deferred       bool
 }
 
 type TaskStartExpr struct {

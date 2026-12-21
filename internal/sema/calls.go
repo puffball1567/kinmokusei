@@ -369,7 +369,7 @@ func (c *Checker) recordCallSignature(expr *ast.CallExpr, callable Type) {
 		callable.Result.Kind != Result && callable.Result.Kind != MultiValue {
 		literal = privateGoVariadicLiteral(expr, callable)
 		inferTaskCapture = literal != ast.NoVariadicLiteral || c.needsPrivateTaskShiftContext(expr, callable)
-	} else if !expr.GenericCall && c.usesGoSpreadBinder(expr) && callable.Result.Kind != Result {
+	} else if !expr.GenericCall && !c.isTaskLaunch(expr) && callable.Result.Kind != Result {
 		literal = privateGoVariadicLiteral(expr, callable)
 		inferSpread = literal != ast.NoVariadicLiteral
 	}
@@ -397,7 +397,7 @@ func (c *Checker) recordCallSignature(expr *ast.CallExpr, callable Type) {
 		shape.VariadicLiteral = literal
 		c.taskLaunch.Inferred = &shape
 	}
-	if controlled && c.callControl.Kind == ast.DeferCall && !callable.Generic && !expr.DeferCaptureArguments {
+	if c.isDeferredCall(expr) && expr.GoSpread == nil && !callable.Generic && !expr.DeferCaptureArguments {
 		ref := typeRefFromType(callable, expr.Span)
 		expr.DeferSignature = &ref
 		for i, argument := range expr.Arguments {

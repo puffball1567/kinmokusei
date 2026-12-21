@@ -12,6 +12,10 @@ changes source/public APIs and requires the migration described below.
 ## [Unreleased]
 
 - Expand slice literals into private Go variadic interface parameters in
+  `defer`. Evaluate arguments at registration and preserve direct Go
+  `recover()` during unwinding, including across `try/finally`.
+
+- Expand slice literals into private Go variadic interface parameters in
   ordinary calls and `go` statements. Preserve the Go result list, callback
   inference, and the distinction between empty and nil slices.
 
