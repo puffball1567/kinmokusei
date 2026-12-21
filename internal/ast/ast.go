@@ -1052,13 +1052,24 @@ func (e *PropagateExpr) GetSpan() source.Span { return e.Span }
 // TaskCallShape describes the callable remaining after any callback prefixes
 // have been captured. Go infers its parameter types and optional result.
 type TaskCallShape struct {
-	Parameters     int
-	Variadic       bool
-	Void           bool
-	InferCallee    bool   // Pass the generic Go function and its arguments together.
-	BoundArguments int    // Pass just these leading arguments with the callee.
-	TupleLayout    string // One byte per forwarded result: 'e' for explicit type, 'i' for inferred.
+	Parameters      int
+	Variadic        bool
+	Void            bool
+	InferCallee     bool   // Pass the generic Go function and its arguments together.
+	BoundArguments  int    // Pass just these leading arguments with the callee.
+	TupleLayout     string // One byte per forwarded result: 'e' for explicit type, 'i' for inferred.
+	VariadicLiteral TaskVariadicLiteral
 }
+
+// TaskVariadicLiteral describes a spread literal whose element type the
+// launcher must infer from the callee.
+type TaskVariadicLiteral uint8
+
+const (
+	NoTaskVariadicLiteral TaskVariadicLiteral = iota
+	TaskVariadicElements
+	TaskEmptyVariadicSlice
+)
 
 type TaskStartExpr struct {
 	// InputTypes records assignment conversions in a generic launch, indexed by

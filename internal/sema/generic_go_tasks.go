@@ -12,14 +12,19 @@ import (
 // inferred its type arguments. Probe launch(fn, args...) with the same inputs
 // as the original call and require the same instantiation. This path also
 // works when the inferred arguments themselves are inaccessible.
-func (c *Checker) prepareGenericGoTask(call *ast.CallExpr, probe goGenericCallProbe, instance gotypes.Instance, multiple bool) {
-	shape := &ast.TaskCallShape{Parameters: probe.signature.Params().Len(), Variadic: probe.signature.Variadic(), Void: probe.signature.Results().Len() == 0}
+func (c *Checker) prepareGenericGoTask(call *ast.CallExpr, probe goGenericCallProbe, instance gotypes.Instance, multiple bool, literal ast.TaskVariadicLiteral) {
+	shape := &ast.TaskCallShape{
+		Parameters: probe.signature.Params().Len(), Variadic: probe.signature.Variadic(),
+		Void: probe.signature.Results().Len() == 0, VariadicLiteral: literal,
+	}
 	c.taskLaunch.Inferred = shape
 	call.ResolvedTypeArguments = nil
 	if len(probe.explicit) == instance.TypeArgs.Len() {
 		return
 	}
-	if !multiple && probe.matches(instance, true) {
+	// A spread literal needs a launcher with a known element type. Passing
+	// its elements to the inference call can infer a different type.
+	if !multiple && literal == ast.NoTaskVariadicLiteral && probe.matches(instance, true) {
 		shape.InferCallee = true
 		return
 	}
@@ -41,7 +46,7 @@ func (c *Checker) prepareGenericGoTask(call *ast.CallExpr, probe goGenericCallPr
 		shape.TupleLayout = strings.Repeat("i", len(probe.actuals))
 		return
 	}
-	if c.captureGoTaskAssignments(call, probe, instance) {
+	if literal == ast.NoTaskVariadicLiteral && c.captureGoTaskAssignments(call, probe, instance) {
 		return
 	}
 	if !multiple {

@@ -44,6 +44,38 @@ func Many[T ~int8](x T, vs ...view) T {
 func WithTail[T ~int8](x T, head view, tail ...view) T {
 	return Many(Read(x, head), tail...)
 }
+func Packed(vs ...view) []view { return vs }
+func EmptyViews() []view { return []view{} }
+func Inspect(vs ...view) int {
+	if vs == nil {
+		return -1
+	}
+	result := len(vs)*100 + cap(vs)*10
+	for _, v := range vs {
+		result *= 3
+		if v == nil {
+			result--
+		} else {
+			result += v.Value()
+		}
+	}
+	return result
+}
+func InspectHead[T ~int8](x T, head view, tail ...view) int {
+	return int(Read(x, head)) + Inspect(tail...)
+}
+func InspectPublic[T ~int](x T, vs ...view) T { return x + T(Inspect(vs...)) }
+func InspectFixed[A ~int, B ~int8](x A, y B, vs ...view) int {
+	return int(x) + int(y) + Inspect(vs...)
+}
+func InspectCallback[T ~int8](f func(T) T, x T, vs ...view) int {
+	return int(f(x)) + Inspect(vs...)
+}
+func InspectInto(out chan<- int, vs ...view) { out <- Inspect(vs...) }
+func Inspector(visit func(int) int) func(...view) int {
+	visit(1)
+	return Inspect
+}
 func Send[T ~int8](x T, v view, dst chan<- int) { dst <- int(Read(x, v)) }
 func Trace[T ~int8](x T, offset T, v view, last int) T {
 	return Read(x+offset, v) + T(last)
@@ -86,6 +118,17 @@ func TestUpstreamGo123PrivateTaskInterfaceTypeChecks(t *testing.T) {
 			{"mixed variadic arguments", `go Many(Seed(2), Item(3), Missing(), nil)`, `_=await go ops.Many(ops.Seed(2),ops.Item(3),ops.Missing(),nil);`, "", ""},
 			{"spread private interface slice", `go Many(Seed(2), Views(3)...)`, `_=await go ops.Many(ops.Seed(2),ops.Views(3)...);`, "", ""},
 			{"spread after a private interface assignment", `go WithTail(Seed(2), Item(3), Views(4)...)`, `_=await go ops.WithTail(ops.Seed(2),ops.Item(3),ops.Views(4)...);`, "", ""},
+			{"spread literal with inferred private result", `go Many(Seed(2), []view{Item(3), Missing(), nil}...)`, `_=await go ops.Many(ops.Seed(2),[ops.Item(3),ops.Missing(),nil]...);`, "", ""},
+			{"empty spread literal with inferred private result", `go Many(Seed(2), []view{}...)`, `_=await go ops.Many(ops.Seed(2),[]...);`, "", ""},
+			{"spread literal after a private interface assignment", `go InspectHead(Seed(2), Item(3), []view{Item(4)}...)`, `_=await go ops.InspectHead(ops.Seed(2),ops.Item(3),[ops.Item(4)]...);`, "", ""},
+			{"literal in a partially explicit call", `go InspectFixed[int](2, Seed(3), []view{Item(4)}...)`, `_=await go ops.InspectFixed<int>(2,ops.Seed(3),[ops.Item(4)]...);`, "", ""},
+			{"literal in a fully explicit call", `go InspectPublic[int](2, []view{Item(3)}...)`, `_=await go ops.InspectPublic<int>(2,[ops.Item(3)]...);`, "", ""},
+			{"literal with inferred public specialization", `go InspectPublic(2, []view{Item(3)}...)`, `_=await go ops.InspectPublic(2,[ops.Item(3)]...);`, "", ""},
+			{"generic callback before a spread literal", `go InspectCallback(Twice, Seed(2), []view{Item(3)}...)`, `_=await go ops.InspectCallback(ops.Twice,ops.Seed(2),[ops.Item(3)]...);`, "", ""},
+			{"literal in a nongeneric void call", `go InspectInto(make(chan int, 1), []view{Item(3)}...)`, `await go ops.InspectInto(goChannel<int>(1),[ops.Item(3)]...);`, "", ""},
+			{"empty literal with no fixed parameters", `go Inspect([]view{}...)`, `_=await go ops.Inspect([]...);`, "", ""},
+			{"literal has an invalid element", `go Many(Seed(2), []view{Item(3), false}...) // want-error`, `_=await go ops.Many(ops.Seed(2),[ops.Item(3),false]...); // want-error`, "cannot use", "cannot use"},
+			{"literal pointer receiver mismatch", `go Inspect([]view{item(3)}...) // want-error`, `_=await go ops.Inspect([*ops.Item(3)]...); // want-error`, "pointer receiver", "cannot use"},
 			{"omitted variadic tail", `go Many(Seed(2))`, `_=await go ops.Many(ops.Seed(2));`, "", ""},
 			{"void call with directional channel", `go Send(Seed(2), Item(3), make(chan int, 1))`, `await go ops.Send(ops.Seed(2),ops.Item(3),goChannel<int>(1));`, "", ""},
 			{"private shift width after typed argument", `go Trace(Seed(2), 127<<bits, Item(3), 0)`, `_=await go ops.Trace(ops.Seed(2),127<<bits,ops.Item(3),0);`, "", ""},
@@ -106,8 +149,9 @@ func TestPrivateTaskInterfaceInputsMatchIndependentGo(t *testing.T) {
 export function Run(n:int):int[] {
   const x=ops.Seed(n);
   const y=ops.Seed(n+2);
-  const dst=goChannel<int>(1);
+  const dst=goChannel<int>(2);
   await go ops.Send(x,ops.Item(n),dst);
+  await go ops.InspectInto(dst,[ops.Item(n),ops.Missing()]...);
   return [
     ops.Number(await go ops.Read(x,ops.Item(n))),
     ops.Number(await go ops.Read(x,ops.Missing())),
@@ -119,11 +163,29 @@ export function Run(n:int):int[] {
     ops.Number(await go ops.Many(x,ops.Item(n),ops.Missing(),nil)),
     ops.Number(await go ops.Many(x,ops.Views(n)...)),
     ops.Number(await go ops.WithTail(x,ops.Item(n+1),ops.Views(n)...)),
+    ops.Number(await go ops.Many(x,[ops.Item(n),ops.Missing(),nil]...)),
+    ops.Number(await go ops.Many(x,[]...)),
+    await go ops.InspectHead(x,ops.Item(n),[ops.Item(n+1),nil]...),
+    await go ops.InspectHead(x,ops.Missing(),[]...),
+    await go ops.InspectPublic(n,[ops.Item(n)]...),
+    await go ops.InspectCallback(ops.Twice,x,[ops.Item(n)]...),
+    await go ops.Inspect([ops.Item(n),nil,ops.Missing()]...),
+    await go ops.Inspect([]...),
+    await go ops.Inspect(),
+    await go ops.Inspect(ops.Packed()...),
+    await go ops.Inspect(ops.Views(n)[:0:0]...),
+    <-dst,
     <-dst,
   ];
 }
 export function Order(bits:int,visit:(step:int)=>int):int {
   return ops.Number(await go ops.Trace(ops.Seed(visit(1)),127<<bits,ops.Item(visit(2)),visit(3)));
+}
+export function LiteralOrder(mode:int,visit:(step:int)=>int):int {
+  if (mode===0) {
+    return await go ops.Inspector(visit)([ops.Item(visit(2)),ops.Missing(),ops.Item(visit(3))]...);
+  }
+  return await go ops.InspectHead(ops.Seed(visit(1)),ops.Item(visit(2)),[ops.Item(visit(3)),ops.Item(visit(4))]...);
 }
 `
 	entry := filepath.Join(root, "entry.km")
@@ -143,8 +205,12 @@ import ops "example.com/task-interface-ops"
 
 func Run(n int) []int {
 	x, y := ops.Seed(n), ops.Seed(n+2)
-	dst := make(chan int, 1)
-	go ops.Send(x, ops.Item(n), dst)
+	dst := make(chan int, 2)
+	done := make(chan struct{})
+	go func() { ops.Send(x, ops.Item(n), dst); close(done) }()
+	<-done
+	go ops.InspectInto(dst, ops.Packed(ops.Item(n), ops.Missing())...)
+	empty := ops.EmptyViews()
 	return []int{
 		ops.Number(ops.Read(x, ops.Item(n))),
 		ops.Number(ops.Read(x, ops.Missing())),
@@ -156,6 +222,18 @@ func Run(n int) []int {
 		ops.Number(ops.Many(x, ops.Item(n), ops.Missing(), nil)),
 		ops.Number(ops.Many(x, ops.Views(n)...)),
 		ops.Number(ops.WithTail(x, ops.Item(n+1), ops.Views(n)...)),
+		ops.Number(ops.Many(x, ops.Packed(ops.Item(n), ops.Missing(), nil)...)),
+		ops.Number(ops.Many(x, empty...)),
+		ops.InspectHead(x, ops.Item(n), ops.Packed(ops.Item(n+1), nil)...),
+		ops.InspectHead(x, ops.Missing(), empty...),
+		ops.InspectPublic(n, ops.Packed(ops.Item(n))...),
+		ops.InspectCallback(ops.Twice, x, ops.Packed(ops.Item(n))...),
+		ops.Inspect(ops.Packed(ops.Item(n), nil, ops.Missing())...),
+		ops.Inspect(empty...),
+		ops.Inspect(),
+		ops.Inspect(ops.Packed()...),
+		ops.Inspect(ops.Views(n)[:0:0]...),
+		<-dst,
 		<-dst,
 	}
 }
@@ -164,6 +242,12 @@ func Order(bits int, visit func(int) int) int {
 	offset := x
 	offset = 127 << bits
 	return ops.Number(ops.Trace(x, offset, ops.Item(visit(2)), visit(3)))
+}
+func LiteralOrder(mode int, visit func(int) int) int {
+	if mode == 0 {
+		return ops.Inspector(visit)(ops.Packed(ops.Item(visit(2)), ops.Missing(), ops.Item(visit(3)))...)
+	}
+	return ops.InspectHead(ops.Seed(visit(1)), ops.Item(visit(2)), ops.Packed(ops.Item(visit(3)), ops.Item(visit(4)))...)
 }
 `
 	const comparison = `package taskinputs_test
@@ -207,6 +291,13 @@ func TestInputs(t *testing.T) {
 		for panicAt := 0; panicAt <= 3; panicAt++ {
 			if got, want := observe(g.Order, bits, panicAt), observe(r.Order, bits, panicAt); !reflect.DeepEqual(got, want) {
 				t.Fatalf("bits=%d panicAt=%d: %+v want %+v", bits, panicAt, got, want)
+			}
+		}
+	}
+	for mode := 0; mode <= 1; mode++ {
+		for panicAt := 0; panicAt <= 4; panicAt++ {
+			if got, want := observe(g.LiteralOrder, mode, panicAt), observe(r.LiteralOrder, mode, panicAt); !reflect.DeepEqual(got, want) {
+				t.Fatalf("literal mode=%d panicAt=%d: %+v want %+v", mode, panicAt, got, want)
 			}
 		}
 	}

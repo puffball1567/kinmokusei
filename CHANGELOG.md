@@ -11,6 +11,10 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Expand inline slice literals when a Task calls a Go variadic function
+  with a private interface parameter. Empty literals preserve Go's non-nil
+  empty slice semantics.
+
 - Start a Task from a generic Go call when leading arguments infer a private
   type and later concrete arguments are assigned to a private Go interface.
   Preserve callback inference, variadic arguments and eager argument evaluation.

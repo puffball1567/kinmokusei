@@ -627,9 +627,11 @@ func (c *Checker) checkImportedGenericCall(expr *ast.CallExpr, callableName stri
 		c.report(expr.Span, "Go generic calls cannot preserve a verified native text contract; use bstring/raw storage")
 		return Type{Kind: Invalid, Name: "<invalid>"}
 	}
-	if c.isTaskLaunch(expr) && converted.Result.Kind != MultiValue &&
-		(!typeNameableForEmission(*converted.Result) || c.needsPrivateTaskArgumentContext(expr, converted)) {
-		c.prepareGenericGoTask(expr, probe, instance, multiple)
+	if c.isTaskLaunch(expr) && converted.Result.Kind != MultiValue {
+		literal := privateTaskVariadicLiteral(expr, converted)
+		if literal != ast.NoTaskVariadicLiteral || !typeNameableForEmission(*converted.Result) || c.needsPrivateTaskShiftContext(expr, converted) {
+			c.prepareGenericGoTask(expr, probe, instance, multiple, literal)
+		}
 	}
 	c.recordCallSignature(expr, converted)
 	if multiple {
