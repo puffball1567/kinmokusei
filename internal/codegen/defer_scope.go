@@ -68,7 +68,11 @@ func markSourceDefer(source *ast.CallExpr, call *goast.CallExpr) goast.Stmt {
 	}
 	for i := range call.Args {
 		context := goast.Expr(goast.NewIdent("nil"))
-		if index := i - offset; index >= 0 && index < len(source.CaptureArgumentTypes) {
+		index := i - offset
+		if index >= 0 && index < len(source.DeferArgumentWitnesses) && source.DeferArgumentWitnesses[index] != 0 {
+			witness := offset + source.DeferArgumentWitnesses[index] - 1
+			context = &goast.BasicLit{Kind: token.INT, Value: strconv.Itoa(witness)}
+		} else if index >= 0 && index < len(source.CaptureArgumentTypes) {
 			ref := source.CaptureArgumentTypes[index]
 			if ref.Name != "" || ref.IsArray() || ref.IsPointer() || ref.IsFunction() {
 				context = goType(ref)

@@ -11,6 +11,10 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Preserve the integer type of a runtime shift in a deferred generic Go call.
+  Registration can infer a private integer type from an earlier argument
+  with the same type, without evaluating that argument again.
+
 - Capture deferred generic Go calls that infer a private type argument and
   accept an unexported interface parameter. Preserve typed nils, callback
   inference, variadic calls, and panic recovery through exception blocks.

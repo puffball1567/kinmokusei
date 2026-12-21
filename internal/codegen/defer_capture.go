@@ -73,7 +73,13 @@ func captureSourceDefer(block *goast.BlockStmt, contexts map[string]*goast.FuncD
 				argument = &goast.CallExpr{Fun: goast.NewIdent("__kinmokuseiDeferMapKey"), Args: []goast.Expr{call.Args[0], argument}}
 			}
 			context := marker.Args[5+i]
-			if identifier, nilContext := context.(*goast.Ident); !nilContext || identifier.Name != "nil" {
+			if witness, ok := context.(*goast.BasicLit); ok {
+				index, _ := strconv.Atoi(witness.Value)
+				block.List = append(block.List,
+					&goast.AssignStmt{Lhs: []goast.Expr{name}, Tok: token.DEFINE, Rhs: []goast.Expr{call.Args[index]}},
+					&goast.AssignStmt{Lhs: []goast.Expr{name}, Tok: token.ASSIGN, Rhs: []goast.Expr{argument}},
+				)
+			} else if identifier, nilContext := context.(*goast.Ident); !nilContext || identifier.Name != "nil" {
 				if signature, ok := marker.Args[3].(*goast.FuncType); ok && capture {
 					argument = contextualDeferArgument(signature, len(call.Args), i, call.Ellipsis.IsValid(), call.Fun, argument, contexts)
 					block.List = append(block.List, &goast.AssignStmt{Lhs: []goast.Expr{name}, Tok: token.DEFINE, Rhs: []goast.Expr{argument}})

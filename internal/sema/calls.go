@@ -385,7 +385,7 @@ func (c *Checker) recordCallSignature(expr *ast.CallExpr, callable Type) {
 		shape := taskCallShape(expr, len(callable.Parameters), callable.Variadic, callable.Result.Kind == Void)
 		c.taskLaunch.Inferred = &shape
 	}
-	if controlled && c.callControl.Kind == ast.DeferCall && !callable.Generic {
+	if controlled && c.callControl.Kind == ast.DeferCall && !callable.Generic && !expr.DeferCaptureArguments {
 		ref := typeRefFromType(callable, expr.Span)
 		expr.DeferSignature = &ref
 		for i, argument := range expr.Arguments {
