@@ -1148,6 +1148,7 @@ type CallExpr struct {
 	// context when lowering introduces evaluation-order temporaries.
 	IntegerSizeArguments   []bool
 	MakeSliceTarget        bool // make[T] has a checked slice target, not a map hint or channel capacity.
+	InlineAppendElements   bool // The destination supplies a private Go type to the spread literal.
 	Expanded               bool
 	Conversion             bool
 	NonNullConversion      bool // Native reference conversion validates the resulting non-null contract.
