@@ -71,6 +71,13 @@ func PackedPointers(vs ...*item) []*item { return vs }
 func EmptyDigits() []digit { return []digit{} }
 func EmptyPointers() []*item { return []*item{} }
 func Total[T ~int8](vs ...T) T { return Fold(0, vs...) }
+func First[T any](vs ...T) T { return vs[0] }
+func Capacity[T any](vs ...T) int { return 10*len(vs)+cap(vs) }
+func CapacityWith[A, B any](_ A, vs ...B) int { return Capacity(vs...) }
+func ApplyTotal[T ~int8](f func(T) T, vs ...T) T { return f(Total(vs...)) }
+func Double[T ~int8](v T) T { return v*2 }
+func SendTotal[T ~int8](dst chan<- int, vs ...T) { dst <- int(Total(vs...)) }
+func RecordTotal[T ~int8](note func(int)int, vs ...T) { note(int(Total(vs...))+1000) }
 func AliasSum(vs ...small) int {
 	n := 0
 	for _, v := range vs { n += int(v) }
@@ -116,6 +123,21 @@ func TestUpstreamGo123PrivateVariadicValueLiterals(t *testing.T) {
 			{"generic rest contextualized by fixed input", `_=Fold(Seed(1),[]digit{1,127<<n}...)`, `_=ops.Fold(ops.Seed(1),[1,127<<n]...);`, "", ""},
 			{"partially instantiated generic", `_=Partial[int](1,Seed(2),[]digit{3}...)`, `_=ops.Partial<int>(1,ops.Seed(2),[3]...);`, "", ""},
 			{"exported alias supplies a generic variadic type", `_=Number(Total([]PublicDigit{4}...))`, `_=ops.Number(ops.Total([ops.PublicDigit(4)]...));`, "", ""},
+			{"private type inferred only from spread literal", `_=Number(Total([]digit{Seed(4),2}...))`, `_=ops.Number(ops.Total([ops.Seed(4),2]...));`, "", ""},
+			{"private type and runtime shift in spread literal", `_=Number(Total([]digit{Seed(4),127<<n}...))`, `_=ops.Number(ops.Total([ops.Seed(4),127<<n]...));`, "", ""},
+			{"pointer element inferred before nil", `_=First([]*item{Item(4),nil}...)`, `_=ops.First([ops.Item(4),nil]...);`, "", ""},
+			{"function element inferred before nil", `_=First([]reader{Reader(4),nil}...)`, `_=ops.First([ops.Reader(4),nil]...);`, "", ""},
+			{"private slice from a standalone array", `v:=[]digit{Seed(4),2};_=Number(Total(v...))`, `const v=[ops.Seed(4),2];_=ops.Number(ops.Total(v...));`, "", ""},
+			{"nested standalone array", `v:=[][]digit{{Seed(4),2}};_=Number(Total(v[0]...))`, `const v=[[ops.Seed(4),2]];_=ops.Number(ops.Total(v[0]...));`, "", ""},
+			{"partial instantiation with literal providing the rest", `_=CapacityWith[int](0,[]digit{Seed(4)}...)`, `_=ops.CapacityWith<int>(0,[ops.Seed(4)]...);`, "", ""},
+			{"spread literal supplies the callback type", `_=ApplyTotal(Double,[]digit{Seed(4),2}...)`, `_=ops.ApplyTotal(ops.Double,[ops.Seed(4),2]...);`, "", ""},
+			{"Task private result inferred from spread literal", `go Total([]digit{Seed(4),2}...)`, `_=ops.Number(await go ops.Total([ops.Seed(4),2]...));`, "", ""},
+			{"Task public result inferred from spread literal", `go Capacity([]*item{Item(4),nil}...)`, `_=await go ops.Capacity([ops.Item(4),nil]...);`, "", ""},
+			{"go statement infers from spread literal", `go SendTotal(make(chan int),[]digit{Seed(4),127<<n}...)`, `go ops.SendTotal(goChannel<int>(0),[ops.Seed(4),127<<n]...);`, "", ""},
+			{"defer infers from spread literal", `defer RecordTotal(note,[]digit{Seed(4),127<<n}...)`, `defer ops.RecordTotal(note,[ops.Seed(4),127<<n]...);`, "", ""},
+			{"framed defer infers from spread literal", `defer RecordTotal(note,[]digit{Seed(4),127<<n}...)`, `try{defer ops.RecordTotal(note,[ops.Seed(4),127<<n]...);}finally{}`, "", ""},
+			{"inferred literal rejects overflow", `_=Total([]digit{Seed(4),128}...) // want-error`, `_=ops.Total([ops.Seed(4),128]...); // want-error`, "overflows", "cannot be represented"},
+			{"inferred literal rejects a mismatched typed value", `_=Total([]digit{Seed(4),n}...) // want-error`, `_=ops.Total([ops.Seed(4),n]...); // want-error`, "cannot use", "cannot use"},
 			{"unexported alias can infer a literal shape", `_=AliasSum([]small{4,65535}...)`, `_=ops.AliasSum([4,65535]...);`, "", ""},
 			{"Task captures private numeric results", `go Fold(Seed(2),[]digit{1,2}...)`, `_=ops.Number(await go ops.Fold(ops.Seed(2),[1,2]...));`, "", ""},
 			{"Task with empty pointer tail", `go Pointers([]*item{}...)`, `_=await go ops.Pointers([]...);`, "", ""},
@@ -142,6 +164,7 @@ export function Run(n:int,bits:int):int[] {
   go ops.Send(dst,[seed,127<<bits]...);
   const first=<-dst;
   await go ops.Send(dst,[]...);
+  const nested=[[seed,1]];
   return [first,<-dst,
     ops.Sum([-128,127.0,127<<bits,seed]...),
     ops.Sum([]...),
@@ -157,7 +180,13 @@ export function Run(n:int,bits:int):int[] {
     ops.Number(await go ops.Fold(seed,[1,127<<bits]...)),
     ops.Partial<int>(n,seed,[1,127<<bits]...),
     ops.Number(ops.Total([ops.PublicDigit(n)]...)),
-    ops.AliasSum([4,65535]...)
+    ops.AliasSum([4,65535]...),
+    ops.Number(ops.Total([seed,127<<bits,1]...)),
+    ops.Number(await go ops.Total([seed,127<<bits]...)),
+    await go ops.Capacity([ops.Item(n),nil,ops.Item(2)]...),
+    ops.CapacityWith<int>(n,[seed]...),
+    ops.Number(ops.ApplyTotal(ops.Double,[seed,2]...)),
+    ops.Number(ops.Total(nested[0]...))
   ];
 }
 export function Order(mode:int,bits:int,visit:(step:int)=>int):int {
@@ -172,8 +201,25 @@ export function Order(mode:int,bits:int,visit:(step:int)=>int):int {
     go ops.Send(dst,[ops.Seed(visit(1)),127<<bits,ops.Seed(visit(2))]...);
     return visit(3)+<-dst;
   }
-  defer ops.Record(visit,[ops.Seed(visit(1)),127<<bits,ops.Seed(visit(2))]...);
-  return visit(3);
+  if (mode===3) {
+    defer ops.Record(visit,[ops.Seed(visit(1)),127<<bits,ops.Seed(visit(2))]...);
+    return visit(3);
+  }
+  if (mode===4) {
+    return ops.Number(ops.Total([ops.Seed(visit(1)),127<<bits,ops.Seed(visit(2))]...));
+  }
+  if (mode===5) {
+    return ops.Number(await go ops.Total([ops.Seed(visit(1)),127<<bits,ops.Seed(visit(2))]...));
+  }
+  if (mode===6) {
+    const dst=goChannel<int>(1);
+    go ops.SendTotal(dst,[ops.Seed(visit(1)),127<<bits,ops.Seed(visit(2))]...);
+    return visit(3)+<-dst;
+  }
+  try {
+    defer ops.RecordTotal(visit,[ops.Seed(visit(1)),127<<bits,ops.Seed(visit(2))]...);
+  } finally {visit(3);}
+  return visit(4);
 }
 `
 	entry := filepath.Join(root, "entry.km")
@@ -219,15 +265,29 @@ func Run(n, bits int) []int {
 		ops.Partial[int](n, seed, 1, 127<<bits),
 		ops.Number(ops.Total([]ops.PublicDigit{ops.PublicDigit(n)}...)),
 		ops.AliasSum(4, 65535),
+		ops.Number(ops.Total(ops.Packed(seed, 127<<bits, 1)...)),
+		ops.Number(ops.Total(ops.Packed(seed, 127<<bits)...)),
+		ops.Capacity(ops.PackedPointers(ops.Item(n), nil, ops.Item(2))...),
+		ops.CapacityWith[int](n, ops.Packed(seed)...),
+		ops.Number(ops.ApplyTotal(ops.Double, ops.Packed(seed, 2)...)),
+		ops.Number(ops.Total(ops.Packed(seed, 1)...)),
 	}
 }
 func Order(mode, bits int, visit func(int) int) int {
-	first := ops.Seed(visit(1))
-	// Materialize the shift in its Go destination type before evaluating
-	// the last element, so a negative count stops evaluation at this point.
-	shifted := first
-	shifted = 127 << bits
-	values := ops.Packed(first, shifted, ops.Seed(visit(2)))
+	values := ops.EmptyDigits()
+	func() {
+		completed := false
+		defer func() {
+			if mode == 7 && !completed { visit(3) }
+		}()
+		first := ops.Seed(visit(1))
+		// Materialize the shift in its destination type before the last
+		// element, so a negative count stops evaluation at this point.
+		shifted := first
+		shifted = 127 << bits
+		values = ops.Packed(first, shifted, ops.Seed(visit(2)))
+		completed = true
+	}()
 	switch mode {
 	case 0:
 		return ops.Sum(values...)
@@ -239,9 +299,23 @@ func Order(mode, bits int, visit func(int) int) int {
 		result := make(chan int, 1)
 		go ops.Send(result, values...)
 		return visit(3) + <-result
-	default:
+	case 3:
 		defer ops.Record(visit, values...)
 		return visit(3)
+	case 4:
+		return ops.Number(ops.Total(values...))
+	case 5:
+		result := make(chan int, 1)
+		go ops.SendTotal(result, values...)
+		return <-result
+	case 6:
+		result := make(chan int, 1)
+		go ops.SendTotal(result, values...)
+		return visit(3) + <-result
+	default:
+		defer ops.RecordTotal(visit, values...)
+		visit(3)
+		return visit(4)
 	}
 }
 `
@@ -284,9 +358,9 @@ func TestValues(t *testing.T) {
 			}
 		}
 	}
-	for mode := 0; mode <= 3; mode++ {
+	for mode := 0; mode <= 7; mode++ {
 		for _, bits := range []int{-1,0,1,8} {
-			for failAt := 0; failAt <= 3; failAt++ {
+			for failAt := 0; failAt <= 4; failAt++ {
 				if got, want := observe(g.Order,mode,bits,failAt), observe(r.Order,mode,bits,failAt); !reflect.DeepEqual(got,want) {
 					t.Fatalf("mode=%d bits=%d failAt=%d: %+v want %+v",mode,bits,failAt,got,want)
 				}

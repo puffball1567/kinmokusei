@@ -13,7 +13,7 @@ func privateGoVariadicLiteral(call *ast.CallExpr, callable Type) ast.VariadicLit
 		return ast.NoVariadicLiteral
 	}
 	literal, ok := call.Arguments[last].(*ast.ArrayLiteralExpr)
-	if !ok || !literal.ResolvedType.IsArray() {
+	if !ok || !literal.ResolvedType.IsArray() || literal.InferredGoElement {
 		return ast.NoVariadicLiteral
 	}
 	element := callable.Parameters[last]

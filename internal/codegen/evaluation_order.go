@@ -4,12 +4,31 @@ import (
 	"fmt"
 	goast "go/ast"
 	"go/token"
+	"strconv"
 
 	"github.com/puffball1567/kinmokusei/internal/ast"
 )
 
 const evaluationValueName = "__kinmokuseiEvalValue"
 const initializedPointerName = "__kinmokuseiNewValue"
+const inferredSliceStartName = "__kinmokuseiSliceStart"
+
+// Infer the slice from its first element. The Go append built-in gives the
+// remaining elements that same assignment context. Preallocate the final
+// capacity so this has the same length and capacity as a slice literal.
+func inferredGoSliceLiteral(elements []goast.Expr) goast.Expr {
+	first := &goast.CallExpr{
+		Fun: goast.NewIdent(inferredSliceStartName),
+		Args: []goast.Expr{
+			elements[0], &goast.BasicLit{Kind: token.INT, Value: strconv.Itoa(len(elements))},
+		},
+	}
+	if len(elements) == 1 {
+		return first
+	}
+	elements[0] = first
+	return &goast.CallExpr{Fun: goast.NewIdent("append"), Args: elements}
+}
 
 func evaluatedValue(value goast.Expr) goast.Expr {
 	return &goast.CallExpr{Fun: goast.NewIdent(evaluationValueName), Args: []goast.Expr{value}}
@@ -215,6 +234,7 @@ func orderFieldValues(source []ast.ObjectField, values []goast.Expr) {
 func evaluationRuntimeDeclarations(file *goast.File) ([]goast.Decl, error) {
 	needed := false
 	needsPointer := false
+	needsSlice := false
 	goast.Inspect(file, func(node goast.Node) bool {
 		name, ok := node.(*goast.Ident)
 		if !ok {
@@ -225,15 +245,25 @@ func evaluationRuntimeDeclarations(file *goast.File) ([]goast.Decl, error) {
 			needed = true
 		case initializedPointerName:
 			needsPointer = true
+		case inferredSliceStartName:
+			needsSlice = true
 		}
 		return true
 	})
-	if !needed && !needsPointer {
+	if !needed && !needsPointer && !needsSlice {
 		return nil, nil
 	}
 	source := "package p\n"
 	if needsPointer {
 		source += "func " + initializedPointerName + "[T any](value T)*T{return &value}\n"
+	}
+	if needsSlice {
+		source += "func " + inferredSliceStartName + `[T any](first T, size int) []T {
+	values := make([]T, 1, size)
+	values[0] = first
+	return values
+}
+`
 	}
 	if needed {
 		source += `

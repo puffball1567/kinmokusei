@@ -11,6 +11,10 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Infer the element type of a slice literal from its first value when the
+  type is private to a Go package. A generic Go variadic call can infer its
+  type arguments from that slice.
+
 - Expand variadic slice literals with private Go value types, including
   named numbers, pointers, structs, and function values. Retain Go's
   numeric context and recognize the visibility of a Go alias by its name.

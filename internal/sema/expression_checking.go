@@ -92,13 +92,20 @@ func (c *Checker) checkArrayLiteral(expr *ast.ArrayLiteralExpr) Type {
 		actual := c.checkExpressionExpectedSlot(&expr.Elements[i], element)
 		c.requireAssignable(element, actual, item.GetSpan())
 	}
-	c.prepareGoTypeForEmission(&element, expr.Span)
+	// The first value already has this type. Go can use it to construct a
+	// slice even when the element type cannot be written in this package.
+	_, goElement := goTypeOf(element)
+	expr.InferredGoElement = goElement && !typeNameableForEmission(element)
+	if !expr.InferredGoElement {
+		c.prepareGoTypeForEmission(&element, expr.Span)
+	}
 	result := Type{Kind: Array, Name: "array", Element: &element}
 	expr.ResolvedType = typeRefFromType(result, expr.Span)
 	return result
 }
 
 func (c *Checker) checkArrayLiteralExpected(expr *ast.ArrayLiteralExpr, expected Type) Type {
+	expr.InferredGoElement = false
 	// The underlying shape checks the elements. Keep the destination name
 	// on the literal itself so generic inference and captures see the same
 	// type in the checker and in Go.
