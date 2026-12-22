@@ -475,7 +475,8 @@ Kinmokusei's left-to-right evaluation rule.
 The [private append comparison](../internal/compiler/upstream_go_private_append_test.go)
 checks 448 combinations of destination storage, append mode, shift count,
 and injected panic. It verifies named slice identity, nil and empty slices,
-capacity, reuse of backing storage, and evaluation order.
+capacity, reuse of backing storage, and evaluation order. When append must
+allocate, the comparison checks that the resulting capacity fits the values.
 
 The [generic object comparison](../internal/compiler/upstream_go_generic_records_runtime_test.go)
 checks 512 results against handwritten Go structs. It covers inference

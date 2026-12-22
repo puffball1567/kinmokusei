@@ -93,9 +93,12 @@ export function Run(size:int, capacity:int, mode:int, bits:int, visit:(v:int)=>i
   if(mode===0){return ops.Measure(append(ops.Keep(target,visit(0)),[]...));}
   if(mode===1){
     const a=append(ops.Keep(target,visit(0)),[127<<bits,ops.Seed(change(1)),ops.Seed(visit(2))]...);
-    return append(ops.Measure(a),ops.Measure(original)...);
+    return append(ops.Measure(a),ops.Measure(original[:cap(original)])...);
   }
-  if(mode===2){return ops.Measure(append(target,[ops.Seed(change(1))]...));}
+  if(mode===2){
+    const a=append(target,[ops.Seed(change(1))]...);
+    return append(ops.Measure(a),ops.Measure(original[:cap(original)])...);
+  }
   return ops.PointValues(append(ops.Pointers(ops.Item(visit(0))),[nil,ops.Item(visit(1))]...));
 }
 `
@@ -125,11 +128,11 @@ func Run(size, capacity, mode, bits int, visit func(int)int) []int {
 		shifted := ops.Seed(0)
 		shifted = 127 << bits
 		source := ops.Packed(shifted, ops.Seed(change(1)), ops.Seed(visit(2)))
-		return append(ops.Measure(append(destination, source...)), ops.Measure(original)...)
+		return append(ops.Measure(append(destination, source...)), ops.Measure(original[:cap(original)])...)
 	case 2:
 		destination := target
 		source := ops.Packed(ops.Seed(change(1)))
-		return ops.Measure(append(destination, source...))
+		return append(ops.Measure(append(destination, source...)), ops.Measure(original[:cap(original)])...)
 	default:
 		destination := ops.Pointers(ops.Item(visit(0)))
 		return ops.PointValues(append(destination, ops.Pointers(nil, ops.Item(visit(1)))...))
@@ -155,6 +158,15 @@ func observe(run func(int,int,int,int,func(int)int) []int, size, capacity, mode,
 	})
 	return out
 }
+func checkGrowth(t *testing.T, out outcome, length int) {
+	t.Helper()
+	if out.panicText != "" { return }
+	if len(out.values)<2 || out.values[0]!=length || out.values[1]<length {
+		t.Fatalf("append must produce length %d with at least that capacity: %+v",length,out)
+	}
+	// Go guarantees room for the values. The new capacity is implementation-dependent.
+	out.values[1] = length
+}
 func TestAppend(t *testing.T) {
 	for _, storage := range [][2]int{{0,-1},{0,0},{0,4},{1,1},{1,8},{2,2},{2,3}} {
 		for mode:=0; mode<4; mode++ {
@@ -162,6 +174,15 @@ func TestAppend(t *testing.T) {
 				for failAt:=-1; failAt<=2; failAt++ {
 					got := observe(g.Run, storage[0], storage[1], mode, bits, failAt)
 					want := observe(r.Run, storage[0], storage[1], mode, bits, failAt)
+					newLength := storage[0]
+					switch mode {
+					case 1: newLength += 3
+					case 2: newLength++
+					}
+					if (mode==1 || mode==2) && newLength>storage[1] {
+						checkGrowth(t,got,newLength)
+						checkGrowth(t,want,newLength)
+					}
 					if !reflect.DeepEqual(got,want) { t.Fatalf("storage %v mode %d bits %d fail at %d: %+v want %+v",storage,mode,bits,failAt,got,want) }
 				}
 			}
