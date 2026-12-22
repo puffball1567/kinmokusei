@@ -286,8 +286,13 @@ func generateUncheckedExpression(expr kinmokuseiAST.Expression, storePath bool) 
 				kinmokuseiAST.ClearCall: "clear", kinmokuseiAST.MinCall: "min", kinmokuseiAST.MaxCall: "max",
 				kinmokuseiAST.ComplexCall: "complex", kinmokuseiAST.RealCall: "real", kinmokuseiAST.ImagCall: "imag",
 			}[expr.Builtin]
-			args := make([]goast.Expr, len(expr.Arguments))
-			for i, argument := range expr.Arguments {
+			arguments := expr.Arguments
+			if expr.InlineAppendElements {
+				literal := arguments[1].(*kinmokuseiAST.ArrayLiteralExpr)
+				arguments = append([]kinmokuseiAST.Expression{arguments[0]}, literal.Elements...)
+			}
+			args := make([]goast.Expr, len(arguments))
+			for i, argument := range arguments {
 				generated, err := generateExpression(argument)
 				if err != nil {
 					return nil, err
@@ -295,11 +300,15 @@ func generateUncheckedExpression(expr kinmokuseiAST.Expression, storePath bool) 
 				args[i] = generated
 			}
 			call := &goast.CallExpr{Fun: goast.NewIdent(name), Args: args}
-			orderExpressionList(expr.Arguments, args)
+			orderExpressionList(arguments, args)
 			if expr.MultipleArgumentCount > 0 && expr.MultipleArgumentResult != nil {
 				return generateCapturedMultipleCall(expr, call), nil
 			}
-			if expr.Expanded {
+			if expr.InlineAppendElements && len(args) == 1 {
+				// An empty source preserves the destination's length, capacity and nil state.
+				call.Args = append(args, goast.NewIdent("nil"))
+				call.Ellipsis = token.Pos(1)
+			} else if expr.Expanded && !expr.InlineAppendElements {
 				call.Ellipsis = token.Pos(1)
 			}
 			return call, nil

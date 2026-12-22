@@ -253,6 +253,11 @@ In `lib.Total([lib.Seed(3), 1]...)`, the first element determines the slice
 element type when no parameter context fixes it. Go then infers the type
 argument from that slice, even when `Seed` returns a private type.
 
+With `append(dst, [1, 127 << bits]...)`, the destination slice determines
+the element type even if it is private to a Go package. The output retains
+the destination's Go slice type. `append(dst, []...)` preserves its length,
+capacity, and nil state.
+
 When a public Go bound uses `comparable` to filter array or struct types,
 declare the element type parameters before the bound that depends on them.
 For example, with `Pair<E>` combining `~[2]E` and `comparable`, write
