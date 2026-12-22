@@ -102,3 +102,43 @@ function main():void {
 		t.Fatalf("status=%d stdout=%q stderr=%q", status, stdout, stderr)
 	}
 }
+
+func TestRunResolvesRelativeFilesFromInvocationDirectory(t *testing.T) {
+	// The source belongs to a different directory than the caller.
+	project := t.TempDir()
+	caller := t.TempDir()
+	source := filepath.Join(project, "main.km")
+	if err := os.WriteFile(source, []byte(`import go os from "os";
+import go fmt from "fmt";
+function main():void {
+ const [data, err] = os.ReadFile("input.txt");
+ if (err != nil) { fmt.Fprintln(os.Stderr, err); os.Exit(1); return; }
+ fmt.Printf("%s", data);
+}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for path, contents := range map[string]string{
+		filepath.Join(project, "input.txt"): "from source directory",
+		filepath.Join(caller, "input.txt"):  "from invocation directory",
+	} {
+		if err := os.WriteFile(path, []byte(contents), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	previous, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(caller); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chdir(previous); err != nil {
+			t.Error(err)
+		}
+	})
+	status, stdout, stderr := captureRun(t, "run", source)
+	if status != 0 || stdout != "from invocation directory" || stderr != "" {
+		t.Fatalf("status=%d stdout=%q stderr=%q; want the caller's relative file", status, stdout, stderr)
+	}
+}

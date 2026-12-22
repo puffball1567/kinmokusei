@@ -34,7 +34,7 @@ func (c *Checker) resolveConstraintOperand(term ast.TypeSetTerm, storageBoundRea
 		}
 		return constraintOperand{comparable: true, valid: true}
 	}
-	resolved := c.resolveType(term.Type)
+	resolved := c.resolveTypeRef(term.Type, false)
 	if resolved.Kind == Invalid {
 		return constraintOperand{}
 	}
