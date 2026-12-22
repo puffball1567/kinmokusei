@@ -248,6 +248,13 @@ a non-nil empty slice with zero capacity. A `defer` evaluates the callee
 and literal elements when it registers the call, and the deferred Go
 function can call `recover()` directly during unwinding.
 
+For an ordinary slice parameter, `lib.Batch([lib.Seed(3), 1])` can also
+use a private Go element type. The first value must already have the
+parameter's element type. Later values use the same assignment rules as
+elements in a Go slice literal. This works with unnamed slices and Go
+parameters declared with a private named slice type. For an empty slice,
+use a value of the required slice type returned by the Go package.
+
 A slice literal can also supply the type argument to a generic Go call.
 In `lib.Total([lib.Seed(3), 1]...)`, the first element determines the slice
 element type when no parameter context fixes it. Go then infers the type

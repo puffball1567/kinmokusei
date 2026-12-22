@@ -60,7 +60,7 @@ func (c *Checker) canNameCollectionLiteral(target Type) bool {
 // Materialize fresh arrays before their elements default to slice storage.
 func (c *Checker) checkMapKey(slot *ast.Expression, key Type) {
 	if literal, ok := (*slot).(*ast.ArrayLiteralExpr); ok {
-		actual := c.checkArrayLiteralExpected(literal, key)
+		actual := c.checkArrayLiteralExpected(literal, key, false)
 		c.requireAssignable(key, actual, literal.Span)
 		return
 	}

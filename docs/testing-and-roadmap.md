@@ -178,7 +178,7 @@ source line and the reason for the rejection in both implementations.
 | [builtins0.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/builtins0.go) | 147 | Contextual delete keys, nil spread, contextual slice literals, complex construction and projection, typed and untyped components, built-in arity, named types, spread, multiple-result forwarding, constant and runtime lengths, collection mutation, capacity, and ordered operands |
 | [const1.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/const1.go) | 22 | Typed Go constants compared with integer enum members, exact numeric expressions, explicit conversions, rounding and representability |
 | [shifts.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/shifts.go) | 74 | Constant operands, signed shift counts, contextual types including private Go Task and defer parameters, width overflow, and rejection of floating runtime shifts |
-| [expr3.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/expr3.go) | 344 | Computed keys, map literal typing and duplicate keys, named class and interface collections, named collection literals, fixed-array map keys, interface arguments, slice expansion and generic inference from literals with private Go types, generic Task and defer assignment conversions, generic Task calls with fixed and variadic parameters, multiple results and explicit type arguments, array and pointer indexing, raw string byte offsets, array addressability, slice type identity, indexed writes and static bounds |
+| [expr3.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/expr3.go) | 351 | Computed keys, map literal typing and duplicate keys, named class and interface collections, named collection literals, fixed-array map keys, interface arguments, ordinary and variadic slice arguments with private Go element types, generic Task and defer assignment conversions, generic Task calls with fixed and variadic parameters, multiple results and explicit type arguments, array and pointer indexing, raw string byte offsets, array addressability, slice type identity, indexed writes and static bounds |
 | [stmt0.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/stmt0.go) | 386 | Type switch scopes and case identity, bound defaults, write-only headers, switch operands, duplicate constants, labeled fallthrough, array, pointer, slice and string range bindings, map-slot assignment, stores through map pointer payloads, direct and promoted field stores, addressability, typed keys and values, contextual comma-ok status, checked channel receives, direction checks, channel range, select cases and single or paired receive stores, multiple assignment to names, fields, indices and pointers, return and argument forwarding, and `go`/`defer` call and argument context rules |
 | [stmt1.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/stmt1.go) | 64 | Final statements, conditional returns, loops, nested breaks, switch fallthrough, type switches and select |
 | [gotos.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/gotos.go) | 18 | Forward, backward and outward jumps, block-end targets, skipped declarations and illegal block entry |
@@ -194,7 +194,7 @@ source line and the reason for the rejection in both implementations.
 | [issues1.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/issues1.go) | 17 | Pointer-constrained reads, writes and address-taking, dependent and exact bounds, and rejection of nonpointer or differing pointee alternatives |
 | [expr0.go](https://github.com/golang/go/blob/go1.23.12/src/internal/types/testdata/check/expr0.go) | 5 | Invalid concrete dereferences, address-taking and pointer writes |
 
-The matrices contain 1,679 pairs, with 980 accepted and 699 rejected.
+The matrices contain 1,686 pairs, with 985 accepted and 701 rejected.
 Each pair checks one type-checking decision. The runtime comparisons below
 count input combinations separately.
 
@@ -215,11 +215,12 @@ The runtime comparison exercises 261 values each for Tasks and ordinary
 calls, plus 80 evaluation order and panic cases across the four call forms.
 Deferred calls are checked for reverse registration order and direct
 `recover()`, including registrations inside `try/finally`.
-The [private variadic value matrix and runtime comparison](../internal/compiler/upstream_go_private_variadic_values_test.go)
+The [private Go slice value matrix and runtime comparison](../internal/compiler/upstream_go_private_variadic_values_test.go)
 cover numeric constants and shifts, pointers, named function values,
-structs, aliases, and generic types inferred from a spread literal. The
-runtime comparison exercises 1,044 value combinations and 160 evaluation
-order and panic cases across the same call forms.
+structs, aliases, and generic types inferred from a spread literal. Fixed
+slice parameters also cover private named slices, pointer elements, generic
+calls, and slice literals used with `append`. The runtime comparison exercises
+1,044 value combinations and 200 evaluation order and panic cases.
 The [generic defer interface matrix and runtime comparison](../internal/compiler/upstream_go_generic_defer_interfaces_test.go)
 check concrete values assigned to named or anonymous Go interfaces, typed nil,
 variadic arguments and spread, callback inference, and private integer shift

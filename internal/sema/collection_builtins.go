@@ -139,7 +139,7 @@ func (c *Checker) checkCollectionAppend(expr *ast.CallExpr) Type {
 func (c *Checker) checkSliceTransferSource(input ast.Expression, destination Type) Type {
 	if literal, ok := input.(*ast.ArrayLiteralExpr); ok {
 		if element, ok := c.sliceElementType(destination, literal.Span); ok {
-			return c.checkArrayLiteralExpected(literal, Type{Kind: Array, Name: "array", Element: &element})
+			return c.checkArrayLiteralExpected(literal, Type{Kind: Array, Name: "array", Element: &element}, false)
 		}
 	}
 	return c.singleValue(c.checkExpression(input), input.GetSpan())

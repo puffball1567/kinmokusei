@@ -11,6 +11,10 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Pass slice literals to ordinary Go slice parameters with private element
+  types when the first value supplies that type. The remaining elements keep
+  the Go parameter's assignment context.
+
 - Reject Go constraint-only interfaces such as `cmp.Ordered` in value types
   during `keika check`. They remain valid as generic bounds.
 
