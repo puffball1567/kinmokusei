@@ -248,6 +248,11 @@ a non-nil empty slice with zero capacity. A `defer` evaluates the callee
 and literal elements when it registers the call, and the deferred Go
 function can call `recover()` directly during unwinding.
 
+A slice literal can also supply the type argument to a generic Go call.
+In `lib.Total([lib.Seed(3), 1]...)`, the first element determines the slice
+element type when no parameter context fixes it. Go then infers the type
+argument from that slice, even when `Seed` returns a private type.
+
 When a public Go bound uses `comparable` to filter array or struct types,
 declare the element type parameters before the bound that depends on them.
 For example, with `Pair<E>` combining `~[2]E` and `comparable`, write

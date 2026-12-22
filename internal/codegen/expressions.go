@@ -470,6 +470,9 @@ func generateUncheckedExpression(expr kinmokuseiAST.Expression, storePath bool) 
 			elements = append(elements, generated)
 		}
 		orderExpressionList(expr.Elements, elements)
+		if expr.InferredGoElement {
+			return inferredGoSliceLiteral(elements), nil
+		}
 		literal := &goast.CompositeLit{Type: goType(expr.ResolvedType), Elts: elements}
 		if !expr.ResolvedType.IsArray() {
 			// Go can parse the opening brace of a named literal in an if,
