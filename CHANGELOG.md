@@ -11,6 +11,12 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Reject Go constraint-only interfaces such as `cmp.Ordered` in value types
+  during `keika check`. They remain valid as generic bounds.
+
+- Run native executables from the directory where `keika run` was invoked so
+  relative file paths resolve from the caller's working directory.
+
 - Infer the element type of a slice literal from its first value when the
   type is private to a Go package. A generic Go variadic call can infer its
   type arguments from that slice.

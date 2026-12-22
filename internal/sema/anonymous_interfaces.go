@@ -124,7 +124,7 @@ func (c *Checker) resolveAnonymousInterface(ref ast.TypeRef) Type {
 }
 
 func (c *Checker) anonymousInterfaceEmbedding(ref ast.TypeRef) ([]GoInterfaceMethod, bool) {
-	base := c.resolveType(ref)
+	base := c.resolveTypeRef(ref, false)
 	if base.Kind == Invalid {
 		return nil, false
 	}

@@ -12,13 +12,43 @@ import (
 func (c *Checker) resolveTypeThroughNativeIndirection(ref ast.TypeRef) Type {
 	c.nativeTypeIndirectionDepth++
 	defer func() { c.nativeTypeIndirectionDepth-- }()
-	return c.resolveTypeRef(ref, true)
+	return c.resolveValueType(ref, true)
 }
 
 func (c *Checker) resolveType(ref ast.TypeRef) Type {
-	return c.resolveTypeRef(ref, false)
+	return c.resolveValueType(ref, false)
 }
 
+func (c *Checker) resolveValueType(ref ast.TypeRef, indirect bool) Type {
+	resolved := c.resolveTypeRef(ref, indirect)
+	if c.rejectGoConstraintValueType(resolved, ref.Span) {
+		return Type{Kind: Invalid, Name: "<invalid>"}
+	}
+	return resolved
+}
+
+func (c *Checker) rejectGoConstraintValueType(value Type, span source.Span) bool {
+	// A type parameter can hold a value even when its constraint has type terms.
+	if value.Kind == TypeParameter {
+		return false
+	}
+	goType := value.GoType
+	if defined := c.nativeDefinedSymbol(value); defined != nil {
+		// Recursive references can reach a defined type before its storage is set.
+		if defined.state != 2 {
+			return false
+		}
+		goType = defined.goNamed
+	}
+	if contract := underlyingGoInterface(goType); contract != nil && !contract.IsMethodSet() {
+		c.report(span, fmt.Sprintf("Go interface %s can only be used as a type constraint", value.String()))
+		return true
+	}
+	return false
+}
+
+// Constraint operands and type declarations may name constraint-only
+// interfaces. Their component types still resolve in value positions.
 func (c *Checker) resolveTypeRef(ref ast.TypeRef, indirect bool) Type {
 	if ref.GoInterface && !ref.Nullable {
 		return c.resolveAnonymousInterface(ref)
@@ -80,7 +110,7 @@ func (c *Checker) resolveTypeRef(ref ast.TypeRef, indirect bool) Type {
 		if ref.IsSlice() {
 			element = c.resolveTypeThroughNativeIndirection(*ref.Element)
 		} else {
-			element = c.resolveTypeRef(*ref.Element, indirect)
+			element = c.resolveValueType(*ref.Element, indirect)
 		}
 		if containsTaskType(element) {
 			c.report(ref.Element.Span, "Task cannot be nested inside an array type")
@@ -189,7 +219,7 @@ func (c *Checker) resolveTypeRef(ref ast.TypeRef, indirect bool) Type {
 			if ref.Qualifier == "" {
 				ref.Qualifier = imported.pack.declaration.Alias
 			}
-			return c.resolveType(ref)
+			return c.resolveTypeRef(ref, indirect)
 		}
 		if named, ok := c.nativeTypes[ref.Name]; ok && c.isTopLevelAllowed(ref.Span, ref.Name) {
 			return c.resolveNativeDefinedType(ref, named, indirect)

@@ -259,6 +259,12 @@ For example, with `Pair<E>` combining `~[2]E` and `comparable`, write
 `<E extends comparable, T extends Pair<E>>`. This order lets Go load the
 generated package from a separate module.
 
+Go interfaces with type sets, such as `cmp.Ordered`, can be used as generic
+bounds (`T extends cmp.Ordered`) and in constraint declarations. `keika check`
+reports an error when a value type such as a parameter or slice element uses
+`cmp.Ordered` directly. Parameters and slice elements may use the bound type
+parameter `T`.
+
 ## Calls and operations
 
 | Operation | Status |

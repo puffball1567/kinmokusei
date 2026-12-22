@@ -95,7 +95,7 @@ func (c *Checker) declareSourceInterfaceMethods(decl *ast.InterfaceDecl, symbol 
 func (c *Checker) declareSourceInterfaceBases(decl *ast.InterfaceDecl, symbol *interfaceSymbol) {
 	seen := map[string]bool{}
 	for _, ref := range decl.Bases {
-		base := c.resolveType(ref)
+		base := c.resolveTypeRef(ref, false)
 		if base.Kind == Invalid {
 			continue
 		}

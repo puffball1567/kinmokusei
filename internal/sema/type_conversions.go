@@ -102,6 +102,12 @@ func goTypeAssertionInterface(value Type) *gotypes.Interface {
 }
 
 func (c *Checker) checkGoConversion(expr *ast.CallExpr, target Type) Type {
+	if c.rejectGoConstraintValueType(target, expr.Callee.GetSpan()) {
+		for _, argument := range expr.Arguments {
+			c.checkExpression(argument)
+		}
+		return Type{Kind: Invalid, Name: "<invalid>"}
+	}
 	converted, err := kinmokuseiTypeFromGo(target.GoType)
 	if err != nil {
 		c.report(expr.Callee.GetSpan(), fmt.Sprintf("Go type %s cannot be used in a conversion: %v", target.String(), err))
@@ -149,9 +155,9 @@ func (c *Checker) checkNativeTypeConversion(expr *ast.CallExpr, target Type) Typ
 		}
 		return target
 	}
-	if target.Kind == Invalid {
+	if target.Kind == Invalid || c.rejectGoConstraintValueType(target, expr.Callee.GetSpan()) {
 		c.checkExpression(expr.Arguments[0])
-		return target
+		return Type{Kind: Invalid, Name: "<invalid>"}
 	}
 	value := c.singleValue(c.checkExpression(expr.Arguments[0]), expr.Arguments[0].GetSpan())
 	if result, text := c.checkTextConversion(expr, target, value); text {
