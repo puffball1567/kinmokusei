@@ -25,6 +25,9 @@ changes source/public APIs and requires the migration described below.
   named numbers, pointers, structs, and function values. Retain Go's
   numeric context and recognize the visibility of a Go alias by its name.
 
+- Let spread literals passed to `append` get private Go element types from
+  the destination slice. Empty literals preserve the destination's nil state.
+
 - Expand slice literals into private Go variadic interface parameters in
   `defer`. Evaluate arguments at registration and preserve direct Go
   `recover()` during unwinding, including across `try/finally`.
