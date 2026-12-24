@@ -235,6 +235,7 @@ func evaluationRuntimeDeclarations(file *goast.File) ([]goast.Decl, error) {
 	needed := false
 	needsPointer := false
 	needsSlice := false
+	needsCopyLiteral := false
 	goast.Inspect(file, func(node goast.Node) bool {
 		name, ok := node.(*goast.Ident)
 		if !ok {
@@ -247,10 +248,12 @@ func evaluationRuntimeDeclarations(file *goast.File) ([]goast.Decl, error) {
 			needsPointer = true
 		case inferredSliceStartName:
 			needsSlice = true
+		case copySliceTargetName:
+			needsCopyLiteral = true
 		}
 		return true
 	})
-	if !needed && !needsPointer && !needsSlice {
+	if !needed && !needsPointer && !needsSlice && !needsCopyLiteral {
 		return nil, nil
 	}
 	source := "package p\n"
@@ -264,6 +267,9 @@ func evaluationRuntimeDeclarations(file *goast.File) ([]goast.Decl, error) {
 	return values
 }
 `
+	}
+	if needsCopyLiteral {
+		source += copySliceLiteralRuntime
 	}
 	if needed {
 		source += `
