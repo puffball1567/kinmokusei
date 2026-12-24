@@ -172,7 +172,7 @@ function probe():void { _=ops.Score([1,2,3]); }`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	result, err := CheckFiles([]string{path})
-	if err != nil || len(result.Diagnostics) != 1 || !strings.Contains(result.Diagnostics[0].Message, "first element must already have the array's private Go element type") {
+	if err != nil || len(result.Diagnostics) != 1 || !strings.Contains(result.Diagnostics[0].Message, "first element must already have the private Go element type") {
 		t.Fatalf("check: %v %v", err, result.Diagnostics)
 	}
 }

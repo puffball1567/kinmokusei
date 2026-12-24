@@ -242,7 +242,7 @@ func (c *Checker) checkCall(expr *ast.CallExpr) Type {
 	}
 	checkArgument := func(i int, expected Type) Type {
 		context := goCallbackContext{index: i, signature: signature}
-		return c.checkExpectedSlot(&expr.Arguments[i], expected, &context)
+		return c.checkCallArgumentExpected(expr, i, expected, &context)
 	}
 	// Go permits a multi-result call as the sole, unspread argument. Check
 	// that expression once, then reuse its type on the ordinary scalar path.

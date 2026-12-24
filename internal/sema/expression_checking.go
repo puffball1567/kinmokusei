@@ -24,7 +24,7 @@ func (c *Checker) checkExpressionExpected(expr ast.Expression, expected Type) Ty
 		return c.checkArrowExpected(arrow, expected)
 	}
 	if array, ok := expr.(*ast.ArrayLiteralExpr); ok {
-		return c.checkArrayLiteralExpected(array, expected)
+		return c.checkArrayLiteralExpected(array, expected, false)
 	}
 	if object, ok := expr.(*ast.ObjectLiteralExpr); ok {
 		if result, handled := c.checkMapLiteral(object.Fields, expected, object.Span, &object.ResolvedMapType); handled {
@@ -76,6 +76,16 @@ func (c *Checker) checkExpectedSlot(slot *ast.Expression, expected Type, call *g
 	return actual
 }
 
+func (c *Checker) checkCallArgumentExpected(call *ast.CallExpr, index int, expected Type, context *goCallbackContext) Type {
+	slot := &call.Arguments[index]
+	if call.Expanded && index == len(call.Arguments)-1 {
+		if array, ok := (*slot).(*ast.ArrayLiteralExpr); ok {
+			return c.checkArrayLiteralExpected(array, expected, true)
+		}
+	}
+	return c.checkExpectedSlot(slot, expected, context)
+}
+
 func (c *Checker) checkArrayLiteral(expr *ast.ArrayLiteralExpr) Type {
 	if len(expr.Elements) == 0 {
 		c.report(expr.Span, "cannot infer the element type of an empty array")
@@ -104,7 +114,7 @@ func (c *Checker) checkArrayLiteral(expr *ast.ArrayLiteralExpr) Type {
 	return result
 }
 
-func (c *Checker) checkArrayLiteralExpected(expr *ast.ArrayLiteralExpr, expected Type) Type {
+func (c *Checker) checkArrayLiteralExpected(expr *ast.ArrayLiteralExpr, expected Type, variadicSpread bool) Type {
 	expr.InferredGoElement = false
 	// The underlying shape checks the elements. Keep the destination name
 	// on the literal itself so generic inference and captures see the same
@@ -123,29 +133,29 @@ func (c *Checker) checkArrayLiteralExpected(expr *ast.ArrayLiteralExpr, expected
 	}
 	// An anonymous literal remains assignable when a local shadows the
 	// type or an imported API accepts an unexported collection.
-	useShape := !c.canNameCollectionLiteral(target)
-	if useShape {
+	if !c.canNameCollectionLiteral(target) {
 		target = shape
 	}
-	privateType := (useShape || shape.Kind == FixedArray) && !typeNameableForEmission(target)
-	inferFixed := privateType && shape.Kind == FixedArray
-	if privateType && (!inferFixed || len(expr.Elements) == 0) {
-		c.report(expr.Span, "array literal requires an accessible Go element type")
+	element := *shape.Element
+	// The variadic call lowering can get the private type from the callee.
+	// Other collection literals need a value that carries the type itself.
+	inferElement := !variadicSpread && !typeNameableForEmission(target)
+	if inferElement && (len(expr.Elements) == 0 || target.Kind != Array && target.Kind != FixedArray) {
+		c.report(expr.Span, "array literal requires an accessible Go type or a first element that supplies its type")
 		return Type{Kind: Invalid}
 	}
-	element := *shape.Element
 	if shape.Kind == FixedArray && int64(len(expr.Elements)) != shape.Length {
 		c.report(expr.Span, fmt.Sprintf("fixed array literal has %d elements, expected %d", len(expr.Elements), shape.Length))
 	}
 	for index := range expr.Elements {
 		actual := c.checkStorageExpressionExpectedSlot(&expr.Elements[index], element)
 		c.requireAssignable(element, actual, expr.Elements[index].GetSpan())
-		if inferFixed && index == 0 {
+		if inferElement && index == 0 {
 			actualGo, actualOK := goTypeOf(actual)
-			elementGo, elementOK := goTypeOf(element)
-			if !actualOK || !elementOK || !gotypes.Identical(actualGo, elementGo) {
+			expectedGo, expectedOK := goTypeOf(element)
+			if !actualOK || !expectedOK || !gotypes.Identical(actualGo, expectedGo) {
 				if actual.Kind != Invalid && c.isAssignable(element, actual) {
-					c.report(expr.Elements[index].GetSpan(), "the first element must already have the array's private Go element type")
+					c.report(expr.Elements[index].GetSpan(), fmt.Sprintf("the first element must already have the private Go element type %s", element.String()))
 				}
 				return Type{Kind: Invalid}
 			}
@@ -154,8 +164,8 @@ func (c *Checker) checkArrayLiteralExpected(expr *ast.ArrayLiteralExpr, expected
 	if target.Kind == Array || target.Kind == FixedArray {
 		target.Element = &element
 	}
-	expr.InferredGoElement = inferFixed
-	if !inferFixed {
+	expr.InferredGoElement = inferElement
+	if !inferElement {
 		c.prepareGoTypeForEmission(&target, expr.Span)
 	}
 	expr.ResolvedType = typeRefFromType(target, expr.Span)
