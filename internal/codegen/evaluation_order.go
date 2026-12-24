@@ -4,7 +4,9 @@ import (
 	"fmt"
 	goast "go/ast"
 	"go/token"
+	"sort"
 	"strconv"
+	"strings"
 
 	"github.com/puffball1567/kinmokusei/internal/ast"
 )
@@ -12,6 +14,7 @@ import (
 const evaluationValueName = "__kinmokuseiEvalValue"
 const initializedPointerName = "__kinmokuseiNewValue"
 const inferredSliceStartName = "__kinmokuseiSliceStart"
+const inferredFixedArrayPrefix = "__kinmokuseiArrayStart_"
 
 // Infer the slice from its first element. The Go append built-in gives the
 // remaining elements that same assignment context. Preallocate the final
@@ -28,6 +31,16 @@ func inferredGoSliceLiteral(elements []goast.Expr) goast.Expr {
 	}
 	elements[0] = first
 	return &goast.CallExpr{Fun: goast.NewIdent("append"), Args: elements}
+}
+
+// Bind the first typed value before the remaining elements receive their
+// assignment context. The helper returns the ordinary unnamed Go array type.
+func inferredGoFixedArrayLiteral(elements []goast.Expr) goast.Expr {
+	start := &goast.CallExpr{
+		Fun:  goast.NewIdent(inferredFixedArrayPrefix + strconv.Itoa(len(elements))),
+		Args: elements[:1],
+	}
+	return &goast.CallExpr{Fun: start, Args: elements[1:]}
 }
 
 func evaluatedValue(value goast.Expr) goast.Expr {
@@ -236,6 +249,8 @@ func evaluationRuntimeDeclarations(file *goast.File) ([]goast.Decl, error) {
 	needsPointer := false
 	needsSlice := false
 	needsCopyLiteral := false
+	var fixedLengths []int
+	seenFixedLengths := map[int]bool{}
 	goast.Inspect(file, func(node goast.Node) bool {
 		name, ok := node.(*goast.Ident)
 		if !ok {
@@ -250,10 +265,17 @@ func evaluationRuntimeDeclarations(file *goast.File) ([]goast.Decl, error) {
 			needsSlice = true
 		case copySliceTargetName:
 			needsCopyLiteral = true
+		default:
+			if suffix, found := strings.CutPrefix(name.Name, inferredFixedArrayPrefix); found {
+				if length, err := strconv.Atoi(suffix); err == nil && length > 0 && !seenFixedLengths[length] {
+					seenFixedLengths[length] = true
+					fixedLengths = append(fixedLengths, length)
+				}
+			}
 		}
 		return true
 	})
-	if !needed && !needsPointer && !needsSlice && !needsCopyLiteral {
+	if !needed && !needsPointer && !needsSlice && !needsCopyLiteral && len(fixedLengths) == 0 {
 		return nil, nil
 	}
 	source := "package p\n"
@@ -270,6 +292,17 @@ func evaluationRuntimeDeclarations(file *goast.File) ([]goast.Decl, error) {
 	}
 	if needsCopyLiteral {
 		source += copySliceLiteralRuntime
+	}
+	sort.Ints(fixedLengths)
+	for _, length := range fixedLengths {
+		source += fmt.Sprintf(`func %s%d[T any](first T) func(...T) [%[2]d]T {
+	return func(rest ...T) (result [%[2]d]T) {
+		result[0] = first
+		copy(result[1:], rest)
+		return result
+	}
+}
+`, inferredFixedArrayPrefix, length)
 	}
 	if needed {
 		source += `

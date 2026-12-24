@@ -253,7 +253,7 @@ In `lib.Total([lib.Seed(3), 1]...)`, the first element determines the slice
 element type when no parameter context fixes it. Go then infers the type
 argument from that slice, even when `Seed` returns a private type.
 
-With `append(dst, [1, 127 << bits]...)`, the destination slice determines
+With `append(dst, [1, 2]...)`, the destination slice determines
 the element type even if it is private to a Go package. The output retains
 the destination's Go slice type. `append(dst, []...)` preserves its length,
 capacity, and nil state.
@@ -263,6 +263,12 @@ when it has room for both. It returns the number of elements written and
 leaves any remaining positions alone. The destination supplies the element
 type, including a private Go type. `go copy(...)` and `defer copy(...)`
 evaluate the destination and source when the call is scheduled.
+
+If `lib.UsePair` takes a fixed array of two private Go values, you can call
+`lib.UsePair([lib.Element(1), 2])` when `Element` returns the array's element
+type. The first value supplies that type, and the parameter supplies the
+length. The same rule applies when a Go map key supplies the fixed array
+type.
 
 When a public Go bound uses `comparable` to filter array or struct types,
 declare the element type parameters before the bound that depends on them.
