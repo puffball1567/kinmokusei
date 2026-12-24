@@ -480,6 +480,9 @@ func generateUncheckedExpression(expr kinmokuseiAST.Expression, storePath bool) 
 		}
 		orderExpressionList(expr.Elements, elements)
 		if expr.InferredGoElement {
+			if expr.ResolvedType.IsFixedArray() {
+				return inferredGoFixedArrayLiteral(elements), nil
+			}
 			return inferredGoSliceLiteral(elements), nil
 		}
 		literal := &goast.CompositeLit{Type: goType(expr.ResolvedType), Elts: elements}

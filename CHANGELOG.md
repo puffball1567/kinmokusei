@@ -21,6 +21,10 @@ changes source/public APIs and requires the migration described below.
   type is private to a Go package. A generic Go variadic call can infer its
   type arguments from that slice.
 
+- Construct contextual fixed arrays with private Go element types when the
+  first value supplies the type. Pass them to Go functions or use them as
+  map keys without exposing the private type name in generated Go.
+
 - Expand variadic slice literals with private Go value types, including
   named numbers, pointers, structs, and function values. Retain Go's
   numeric context and recognize the visibility of a Go alias by its name.

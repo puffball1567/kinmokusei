@@ -123,12 +123,15 @@ func (c *Checker) checkArrayLiteralExpected(expr *ast.ArrayLiteralExpr, expected
 	}
 	// An anonymous literal remains assignable when a local shadows the
 	// type or an imported API accepts an unexported collection.
-	if !c.canNameCollectionLiteral(target) {
-		if !typeNameableForEmission(shape) {
-			c.report(expr.Span, "array literal requires an accessible Go element type")
-			return Type{Kind: Invalid}
-		}
+	useShape := !c.canNameCollectionLiteral(target)
+	if useShape {
 		target = shape
+	}
+	privateType := (useShape || shape.Kind == FixedArray) && !typeNameableForEmission(target)
+	inferFixed := privateType && shape.Kind == FixedArray
+	if privateType && (!inferFixed || len(expr.Elements) == 0) {
+		c.report(expr.Span, "array literal requires an accessible Go element type")
+		return Type{Kind: Invalid}
 	}
 	element := *shape.Element
 	if shape.Kind == FixedArray && int64(len(expr.Elements)) != shape.Length {
@@ -137,11 +140,24 @@ func (c *Checker) checkArrayLiteralExpected(expr *ast.ArrayLiteralExpr, expected
 	for index := range expr.Elements {
 		actual := c.checkStorageExpressionExpectedSlot(&expr.Elements[index], element)
 		c.requireAssignable(element, actual, expr.Elements[index].GetSpan())
+		if inferFixed && index == 0 {
+			actualGo, actualOK := goTypeOf(actual)
+			elementGo, elementOK := goTypeOf(element)
+			if !actualOK || !elementOK || !gotypes.Identical(actualGo, elementGo) {
+				if actual.Kind != Invalid && c.isAssignable(element, actual) {
+					c.report(expr.Elements[index].GetSpan(), "the first element must already have the array's private Go element type")
+				}
+				return Type{Kind: Invalid}
+			}
+		}
 	}
 	if target.Kind == Array || target.Kind == FixedArray {
 		target.Element = &element
 	}
-	c.prepareGoTypeForEmission(&target, expr.Span)
+	expr.InferredGoElement = inferFixed
+	if !inferFixed {
+		c.prepareGoTypeForEmission(&target, expr.Span)
+	}
 	expr.ResolvedType = typeRefFromType(target, expr.Span)
 	return target
 }
