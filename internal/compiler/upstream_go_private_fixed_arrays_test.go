@@ -27,11 +27,7 @@ func ArrayMap() map[[3]digit]int { return map[[3]digit]int{{1,2,3}:19} }
 
 func preparePrivateFixedArrayModule(t *testing.T, root string) {
 	t.Helper()
-	preparePrivateAppendModule(t, root)
-	goModule := "module private-fixed-array.test\n\ngo 1.23\n\nrequire example.com/private-append v0.0.0\nreplace example.com/private-append => ./ops\n"
-	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte(goModule), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	preparePrivateSliceModule(t, root, "private-fixed-array.test")
 	if err := os.WriteFile(filepath.Join(root, "ops", "arrays.go"), []byte("package ops\n"+privateFixedArrayAPI), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +72,9 @@ export function Run(mode:int,bits:int,visit:(v:int)=>int):int {
   if(mode===6){
     let array=ops.ArrayValues(ops.Seed(0),0,0);
     array=[ops.Seed(visit(1)),127<<bits,ops.Seed(visit(2))];
-    return ops.Mutate(array)-ops.Score(array);
+    const valueDifference=ops.Mutate(array)-ops.Score(array);
+    const count=copy(array[:],[1,2]);
+    return valueDifference+count*100+ops.Score(array);
   }
   const [value,ok]=ops.ArrayMap()[[ops.Seed(visit(1)),2,3]];
   if(ok){return value;}
@@ -113,7 +111,9 @@ func Run(mode,bits int,visit func(int)int) int {
 		shifted := first
 		shifted = 127 << bits
 		array := ops.ArrayValues(first,shifted,ops.Seed(visit(2)))
-		return ops.Mutate(array)-ops.Score(array)
+		valueDifference := ops.Mutate(array)-ops.Score(array)
+		count := copy(array[:],ops.Packed(1,2))
+		return valueDifference+count*100+ops.Score(array)
 	}
 	registered := false
 	if mode==2 { defer func(){if !registered {visit(3)}}() }

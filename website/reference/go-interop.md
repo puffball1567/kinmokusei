@@ -258,6 +258,12 @@ the element type even if it is private to a Go package. The output retains
 the destination's Go slice type. `append(dst, []...)` preserves its length,
 capacity, and nil state.
 
+`copy(dst, [1, 2])` writes `1` and `2` into the first two positions of `dst`
+when it has room for both. It returns the number of elements written and
+leaves any remaining positions alone. The destination supplies the element
+type, including a private Go type. `go copy(...)` and `defer copy(...)`
+evaluate the destination and source when the call is scheduled.
+
 If `lib.UsePair` takes a fixed array of two private Go values, you can call
 `lib.UsePair([lib.Element(1), 2])` when `Element` returns the array's element
 type. The first value supplies that type, and the parameter supplies the

@@ -1149,6 +1149,7 @@ type CallExpr struct {
 	IntegerSizeArguments   []bool
 	MakeSliceTarget        bool // make[T] has a checked slice target, not a map hint or channel capacity.
 	InlineAppendElements   bool // The destination supplies a private Go type to the spread literal.
+	PrivateCopyLiteral     bool // Infer the source literal's element type from the destination slice.
 	Expanded               bool
 	Conversion             bool
 	NonNullConversion      bool // Native reference conversion validates the resulting non-null contract.

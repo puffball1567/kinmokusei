@@ -32,6 +32,9 @@ changes source/public APIs and requires the migration described below.
 - Let spread literals passed to `append` get private Go element types from
   the destination slice. Empty literals preserve the destination's nil state.
 
+- Let `copy` infer a private Go element type from the destination slice when
+  the source is a literal. Preserve eager argument capture in `go` and `defer`.
+
 - Expand slice literals into private Go variadic interface parameters in
   `defer`. Evaluate arguments at registration and preserve direct Go
   `recover()` during unwinding, including across `try/finally`.

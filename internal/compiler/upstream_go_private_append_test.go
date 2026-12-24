@@ -40,15 +40,18 @@ func PointValues(values []*item) []int {
 }
 `
 
-const privateAppendGoModule = "module private-append-literal.test\n\ngo 1.23\n\nrequire example.com/private-append v0.0.0\nreplace example.com/private-append => ./ops\n"
-
 func preparePrivateAppendModule(t *testing.T, root string) {
+	t.Helper()
+	preparePrivateSliceModule(t, root, "private-append-literal.test")
+}
+
+func preparePrivateSliceModule(t *testing.T, root, module string) {
 	t.Helper()
 	if err := os.Mkdir(filepath.Join(root, "ops"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	files := map[string]string{
-		"go.mod":     privateAppendGoModule,
+		"go.mod":     "module " + module + "\n\ngo 1.23\n\nrequire example.com/private-append v0.0.0\nreplace example.com/private-append => ./ops\n",
 		"ops/go.mod": "module example.com/private-append\n\ngo 1.23\n",
 		"ops/api.go": "package ops\n" + privateAppendAPI,
 	}
