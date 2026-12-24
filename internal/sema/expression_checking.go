@@ -138,10 +138,10 @@ func (c *Checker) checkArrayLiteralExpected(expr *ast.ArrayLiteralExpr, expected
 	}
 	element := *shape.Element
 	// The variadic call lowering can get the private type from the callee.
-	// A standalone slice argument needs a value that carries the type itself.
+	// Other collection literals need a value that carries the type itself.
 	inferElement := !variadicSpread && !typeNameableForEmission(target)
-	if inferElement && (target.Kind != Array || len(expr.Elements) == 0) {
-		c.report(expr.Span, "array literal requires an accessible Go type or a slice whose first element supplies its type")
+	if inferElement && (len(expr.Elements) == 0 || target.Kind != Array && target.Kind != FixedArray) {
+		c.report(expr.Span, "array literal requires an accessible Go type or a first element that supplies its type")
 		return Type{Kind: Invalid}
 	}
 	if shape.Kind == FixedArray && int64(len(expr.Elements)) != shape.Length {
@@ -155,7 +155,7 @@ func (c *Checker) checkArrayLiteralExpected(expr *ast.ArrayLiteralExpr, expected
 			expectedGo, expectedOK := goTypeOf(element)
 			if !actualOK || !expectedOK || !gotypes.Identical(actualGo, expectedGo) {
 				if actual.Kind != Invalid && c.isAssignable(element, actual) {
-					c.report(expr.Elements[index].GetSpan(), "the first element must already have the slice's private Go element type")
+					c.report(expr.Elements[index].GetSpan(), fmt.Sprintf("the first element must already have the private Go element type %s", element.String()))
 				}
 				return Type{Kind: Invalid}
 			}

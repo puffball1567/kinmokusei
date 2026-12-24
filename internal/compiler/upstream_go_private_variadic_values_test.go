@@ -75,6 +75,15 @@ func NamedBatch(vs batch) int { return Sum(vs...) }
 func PointerBatch(vs []*item) int { return Pointers(vs...) }
 func BatchWith[T ~int8](first T, vs []T) int { return int(first) + int(Total(vs...)) }
 func RecordBatch(note func(int)int, vs []digit) { note(Sum(vs...)+1000) }
+func Pair(first, second digit) [2]digit { return [2]digit{first, second} }
+func Rows(values ...[2]digit) [][2]digit { return values }
+func BatchRows(values [][2]digit) int {
+	result := cap(values)
+	for _, pair := range values { result = 3*result+int(pair[0])*2+int(pair[1]) }
+	return result
+}
+func SpreadRows(values ...[2]digit) int { return BatchRows(values) }
+func BatchPair(values [2][]digit) int { return 3*Batch(values[0])+Batch(values[1]) }
 func EmptyDigits() []digit { return []digit{} }
 func EmptyPointers() []*item { return []*item{} }
 func Total[T ~int8](vs ...T) T { return Fold(0, vs...) }
@@ -150,6 +159,9 @@ func TestUpstreamGo123PrivateVariadicValueLiterals(t *testing.T) {
 			{"fixed argument with private pointer elements", `_=PointerBatch([]*item{Item(4),nil})`, `_=ops.PointerBatch([ops.Item(4),nil]);`, "", ""},
 			{"generic fixed argument with private slice elements", `_=BatchWith(Seed(4),[]digit{Seed(5),127<<n})`, `_=ops.BatchWith(ops.Seed(4),[ops.Seed(5),127<<n]);`, "", ""},
 			{"append of a private slice literal", `_=append(Digits(n),[]digit{Seed(4),127<<n}...)`, `_=append(ops.Digits(n),[ops.Seed(4),127<<n]...);`, "", ""},
+			{"ordinary slice of private fixed arrays", `_=BatchRows([][2]digit{{Seed(4),127<<n},{Seed(5),2}})`, `_=ops.BatchRows([[ops.Seed(4),127<<n],[ops.Seed(5),2]]);`, "", ""},
+			{"fixed array of private slices", `_=BatchPair([2][]digit{{Seed(4),127<<n},{Seed(5),2}})`, `_=ops.BatchPair([[ops.Seed(4),127<<n],[ops.Seed(5),2]]);`, "", ""},
+			{"spread slice of private fixed arrays", `_=SpreadRows([][2]digit{{Seed(4),127<<n},{Seed(5),2}}...)`, `_=ops.SpreadRows([[ops.Seed(4),127<<n],[ops.Seed(5),2]]...);`, "", ""},
 			{"fixed argument rejects overflow", `_=Batch([]digit{Seed(4),128}) // want-error`, `_=ops.Batch([ops.Seed(4),128]); // want-error`, "overflows", "cannot be represented"},
 			{"fixed argument rejects mismatched storage", `_=Batch([]digit{Seed(4),n}) // want-error`, `_=ops.Batch([ops.Seed(4),n]); // want-error`, "cannot use", "cannot use"},
 			{"unexported alias can infer a literal shape", `_=AliasSum([]small{4,65535}...)`, `_=ops.AliasSum([4,65535]...);`, "", ""},
@@ -186,7 +198,7 @@ function probe(): void {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"whose first element supplies its type", "must already have the slice's private Go element type", "must already have the slice's private Go element type"}
+	want := []string{"a first element that supplies its type", "must already have the private Go element type", "must already have the private Go element type"}
 	if len(result.Diagnostics) != len(want) {
 		t.Fatalf("check diagnostics: %v", result.Diagnostics)
 	}
@@ -235,7 +247,10 @@ export function Run(n:int,bits:int):int[] {
     ops.NamedBatch([seed]),
     ops.BatchWith(seed,[seed,127<<bits]),
     ops.Batch(append(ops.Digits(n),[seed,127<<bits]...)),
-    await go ops.PointerBatch([ops.Item(n),nil,ops.Item(2)])
+    await go ops.PointerBatch([ops.Item(n),nil,ops.Item(2)]),
+    ops.BatchRows([[seed,127<<bits],[ops.Seed(n+1),2]]),
+    ops.BatchPair([[seed,127<<bits],[ops.Seed(n+1),2]]),
+    ops.SpreadRows([[seed,127<<bits],[ops.Seed(n+1),2]]...)
   ];
 }
 export function Order(mode:int,bits:int,visit:(step:int)=>int):int {
@@ -271,6 +286,9 @@ export function Order(mode:int,bits:int,visit:(step:int)=>int):int {
   if (mode===9) {
     defer ops.RecordBatch(visit,[ops.Seed(visit(1)),127<<bits,ops.Seed(visit(2))]);
     return visit(3);
+  }
+  if (mode===10) {
+    return ops.BatchRows([[ops.Seed(visit(1)),127<<bits],[ops.Seed(visit(2)),2]]);
   }
   try {
     defer ops.RecordTotal(visit,[ops.Seed(visit(1)),127<<bits,ops.Seed(visit(2))]...);
@@ -332,9 +350,18 @@ func Run(n, bits int) []int {
 		ops.BatchWith(seed, ops.Packed(seed, 127<<bits)),
 		ops.Batch(append(ops.Digits(n), ops.Packed(seed, 127<<bits)...)),
 		ops.PointerBatch(ops.PackedPointers(ops.Item(n), nil, ops.Item(2))),
+		ops.BatchRows(ops.Rows(ops.Pair(seed, 127<<bits), ops.Pair(ops.Seed(n+1), 2))),
+		ops.BatchPair([2][]ops.PublicDigit{ops.Packed(seed, 127<<bits), ops.Packed(ops.Seed(n+1), 2)}),
+		ops.SpreadRows(ops.Pair(seed, 127<<bits), ops.Pair(ops.Seed(n+1), 2)),
 	}
 }
 func Order(mode, bits int, visit func(int) int) int {
+	if mode==10 {
+		first := ops.Seed(visit(1))
+		shifted := first
+		shifted = 127 << bits
+		return ops.BatchRows(ops.Rows(ops.Pair(first,shifted),ops.Pair(ops.Seed(visit(2)),2)))
+	}
 	values := ops.EmptyDigits()
 	func() {
 		completed := false
@@ -424,7 +451,7 @@ func TestValues(t *testing.T) {
 			}
 		}
 	}
-	for mode := 0; mode <= 9; mode++ {
+	for mode := 0; mode <= 10; mode++ {
 		for _, bits := range []int{-1,0,1,8} {
 			for failAt := 0; failAt <= 4; failAt++ {
 				if got, want := observe(g.Order,mode,bits,failAt), observe(r.Order,mode,bits,failAt); !reflect.DeepEqual(got,want) {

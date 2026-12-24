@@ -280,6 +280,9 @@ func generateUncheckedExpression(expr kinmokuseiAST.Expression, storePath bool) 
 			}
 			return &goast.CallExpr{Fun: goast.NewIdent("close"), Args: args}, nil
 		}
+		if expr.PrivateCopyLiteral {
+			return generatePrivateCopyLiteral(expr)
+		}
 		if expr.Builtin >= kinmokuseiAST.LenCall && expr.Builtin <= kinmokuseiAST.ImagCall {
 			name := map[kinmokuseiAST.BuiltinCallKind]string{
 				kinmokuseiAST.LenCall: "len", kinmokuseiAST.CapCall: "cap", kinmokuseiAST.AppendCall: "append", kinmokuseiAST.CopyCall: "copy", kinmokuseiAST.DeleteCall: "delete",
@@ -480,6 +483,9 @@ func generateUncheckedExpression(expr kinmokuseiAST.Expression, storePath bool) 
 		}
 		orderExpressionList(expr.Elements, elements)
 		if expr.InferredGoElement {
+			if expr.ResolvedType.IsFixedArray() {
+				return inferredGoFixedArrayLiteral(elements), nil
+			}
 			return inferredGoSliceLiteral(elements), nil
 		}
 		literal := &goast.CompositeLit{Type: goType(expr.ResolvedType), Elts: elements}
