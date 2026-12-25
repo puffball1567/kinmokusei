@@ -10,7 +10,7 @@ import (
 	kinmokuseiAST "github.com/puffball1567/kinmokusei/internal/ast"
 )
 
-func generateMapLiteral(target kinmokuseiAST.TypeRef, fields []kinmokuseiAST.ObjectField) (goast.Expr, error) {
+func generateMapLiteral(target kinmokuseiAST.MapLiteralType, fields []kinmokuseiAST.ObjectField) (goast.Expr, error) {
 	elements := make([]goast.Expr, len(fields))
 	for i, field := range fields {
 		key, err := generateExpression(field.MapKey())
@@ -24,7 +24,10 @@ func generateMapLiteral(target kinmokuseiAST.TypeRef, fields []kinmokuseiAST.Obj
 		elements[i] = &goast.KeyValueExpr{Key: key, Value: value}
 	}
 	orderFieldValues(fields, elements)
-	literal := &goast.CompositeLit{Type: goType(target), Elts: elements}
+	if target.InferFromFirst {
+		return inferredGoMapLiteral(elements), nil
+	}
+	literal := &goast.CompositeLit{Type: goType(target.Type), Elts: elements}
 	// Named literals in Go control-flow headers need parentheses.
 	return &goast.ParenExpr{X: literal}, nil
 }

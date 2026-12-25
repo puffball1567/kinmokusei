@@ -58,17 +58,17 @@ func (c *Checker) canNameCollectionLiteral(target Type) bool {
 
 // Key expressions have the same context for reads, writes and delete.
 // Materialize fresh arrays before their elements default to slice storage.
-func (c *Checker) checkMapKey(slot *ast.Expression, key Type) {
+func (c *Checker) checkMapKey(slot *ast.Expression, key Type) Type {
 	if literal, ok := (*slot).(*ast.ArrayLiteralExpr); ok {
 		actual := c.checkArrayLiteralExpected(literal, key, false)
 		c.requireAssignable(key, actual, literal.Span)
-		return
+		return actual
 	}
 	actual := c.singleValue(c.checkExpression(*slot), (*slot).GetSpan())
 	c.applyClassUpcast(slot, key, actual)
 	c.requireAssignable(key, actual, (*slot).GetSpan())
 	if !c.checkNumericMaterialization(*slot, key) || !key.IsNumeric() {
-		return
+		return actual
 	}
 	if info, known := c.checkedNumericConstant(*slot, actual); known {
 		if target, ok := goTypeOf(key); ok {
@@ -77,4 +77,5 @@ func (c *Checker) checkMapKey(slot *ast.Expression, key Type) {
 			}
 		}
 	}
+	return actual
 }

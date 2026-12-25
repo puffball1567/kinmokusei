@@ -249,6 +249,7 @@ func evaluationRuntimeDeclarations(file *goast.File) ([]goast.Decl, error) {
 	needsPointer := false
 	needsSlice := false
 	needsCopyLiteral := false
+	needsMapLiteral := false
 	var fixedLengths []int
 	seenFixedLengths := map[int]bool{}
 	goast.Inspect(file, func(node goast.Node) bool {
@@ -265,6 +266,8 @@ func evaluationRuntimeDeclarations(file *goast.File) ([]goast.Decl, error) {
 			needsSlice = true
 		case copySliceTargetName:
 			needsCopyLiteral = true
+		case inferredMapStartName:
+			needsMapLiteral = true
 		default:
 			if suffix, found := strings.CutPrefix(name.Name, inferredFixedArrayPrefix); found {
 				if length, err := strconv.Atoi(suffix); err == nil && length > 0 && !seenFixedLengths[length] {
@@ -275,7 +278,7 @@ func evaluationRuntimeDeclarations(file *goast.File) ([]goast.Decl, error) {
 		}
 		return true
 	})
-	if !needed && !needsPointer && !needsSlice && !needsCopyLiteral && len(fixedLengths) == 0 {
+	if !needed && !needsPointer && !needsSlice && !needsCopyLiteral && !needsMapLiteral && len(fixedLengths) == 0 {
 		return nil, nil
 	}
 	source := "package p\n"
@@ -292,6 +295,9 @@ func evaluationRuntimeDeclarations(file *goast.File) ([]goast.Decl, error) {
 	}
 	if needsCopyLiteral {
 		source += copySliceLiteralRuntime
+	}
+	if needsMapLiteral {
+		source += inferredMapLiteralRuntime
 	}
 	sort.Ints(fixedLengths)
 	for _, length := range fixedLengths {
