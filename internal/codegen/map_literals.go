@@ -4,17 +4,23 @@ import (
 	goast "go/ast"
 	"go/token"
 	"strconv"
+
+	"github.com/puffball1567/kinmokusei/internal/ast"
 )
 
 const inferredMapStartName = "__kinmokuseiMapStart"
 
 // Infer the map type once, then evaluate and insert each subsequent entry
 // before the next key and value are evaluated.
-func inferredGoMapLiteral(elements []goast.Expr) goast.Expr {
+func inferredGoMapLiteral(target ast.MapLiteralType, elements []goast.Expr) goast.Expr {
 	first := elements[0].(*goast.KeyValueExpr)
 	var entries goast.Expr = &goast.CallExpr{
-		Fun:  goast.NewIdent(inferredMapStartName),
-		Args: []goast.Expr{first.Key, first.Value, &goast.BasicLit{Kind: token.INT, Value: strconv.Itoa(len(elements))}},
+		Fun: goast.NewIdent(inferredMapStartName),
+		Args: []goast.Expr{
+			contextualMapOperand(first.Key, target.FirstKeyType),
+			contextualMapOperand(first.Value, target.FirstValueType),
+			&goast.BasicLit{Kind: token.INT, Value: strconv.Itoa(len(elements))},
+		},
 	}
 	for _, element := range elements[1:] {
 		entry := element.(*goast.KeyValueExpr)
@@ -24,6 +30,16 @@ func inferredGoMapLiteral(elements []goast.Expr) goast.Expr {
 		}
 	}
 	return &goast.SelectorExpr{X: entries, Sel: goast.NewIdent("values")}
+}
+
+func contextualMapOperand(value goast.Expr, target *ast.TypeRef) goast.Expr {
+	if target == nil {
+		return value
+	}
+	return &goast.CallExpr{
+		Fun:  &goast.IndexExpr{X: goast.NewIdent(evaluationValueName), Index: goType(*target)},
+		Args: []goast.Expr{value},
+	}
 }
 
 const inferredMapLiteralRuntime = `

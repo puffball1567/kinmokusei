@@ -25,7 +25,7 @@ func generateMapLiteral(target kinmokuseiAST.MapLiteralType, fields []kinmokusei
 	}
 	orderFieldValues(fields, elements)
 	if target.InferFromFirst {
-		return inferredGoMapLiteral(elements), nil
+		return inferredGoMapLiteral(target, elements), nil
 	}
 	literal := &goast.CompositeLit{Type: goType(target.Type), Elts: elements}
 	// Named literals in Go control-flow headers need parentheses.

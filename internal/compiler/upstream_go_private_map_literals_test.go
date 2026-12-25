@@ -10,6 +10,10 @@ import (
 
 const privateMapAPI = `
 type board map[digit]digit
+type PublicKey uint8
+type PublicDigit = digit
+type reportedError struct{ code int }
+func (reportedError) Error() string { return "reported" }
 
 func Board(values board) int {
 	result := len(values)
@@ -26,6 +30,27 @@ func KeyArray(first, second digit) [2]digit { return [2]digit{first,second} }
 func ArrayKeys(values map[[2]digit]digit) int { return len(values)+int(values[[2]digit{1,2}]) }
 func AnyKey(v int) any { if v<0 { return []int{v} }; return v }
 func AnyValues(values map[any]digit) int { return len(values)*11+int(values[1])+3*int(values[2]) }
+func ByteKeys(values map[byte]digit) int {
+	result := len(values)
+	for key, value := range values { result+=(int(key)+1)*(int(value)+130) }
+	return result
+}
+func PublicKeys(values map[PublicKey]digit) int { return len(values)+int(values[255]) }
+func AliasedValues(values map[digit]PublicDigit) int { return Board(values) }
+func ByteValues(values map[digit]byte) int {
+	result := len(values)
+	for key, value := range values { result+=(int(key)+130)*(int(value)+1) }
+	return result
+}
+func NullableKey(values map[*int]digit) int { return len(values)+int(values[nil]) }
+func ErrorValues(values map[digit]error) int {
+	result := len(values)
+	for key, value := range values {
+		if typed, ok := value.(reportedError); ok { result+=(int(key)+130)*typed.code }
+	}
+	return result
+}
+func MakeError(code int) error { return reportedError{code} }
 func RecordBoard(visit func(int)int, values board) { visit(Board(values)+1000) }
 func NewBoard() map[digit]digit { return make(map[digit]digit) }
 func NewLabels() map[string]digit { return make(map[string]digit) }
@@ -33,6 +58,10 @@ func NewIndices() map[int]digit { return make(map[int]digit) }
 func NewPointers() map[digit]*item { return make(map[digit]*item) }
 func NewArrayKeys() map[[2]digit]digit { return make(map[[2]digit]digit) }
 func NewAny() map[any]digit { return make(map[any]digit) }
+func NewByteKeys() map[byte]digit { return make(map[byte]digit) }
+func NewByteValues() map[digit]byte { return make(map[digit]byte) }
+func NewErrors() map[digit]error { return make(map[digit]error) }
+func NewNullableKey() map[*int]digit { return make(map[*int]digit) }
 `
 
 func preparePrivateMapModule(t *testing.T, root string) {
@@ -61,6 +90,15 @@ func TestUpstreamGo123PrivateMapLiterals(t *testing.T) {
 			{"key cannot narrow", `_=Board(board{Seed(1):Seed(2),n:4}) // want-error`, `_=ops.Board({[ops.Seed(1)]:ops.Seed(2),[n]:4}); // want-error`, "cannot use", "cannot use"},
 			{"value overflow", `_=Board(board{Seed(1):Seed(2),2:128}) // want-error`, `_=ops.Board({[ops.Seed(1)]:ops.Seed(2),2:128}); // want-error`, "overflows", "cannot be represented"},
 			{"duplicate constant keys", `_=Board(board{Seed(1):Seed(2),2:3,2:4}) // want-error`, `_=ops.Board({[ops.Seed(1)]:ops.Seed(2),2:3,2:4}); // want-error`, "duplicate key", "duplicate map key"},
+			{"public byte key gets shift context", `_=ByteKeys(map[byte]digit{127<<n:Seed(n)})`, `_=ops.ByteKeys({[127<<n]:ops.Seed(n)});`, "", ""},
+			{"public named key from literal", `_=PublicKeys(map[PublicKey]digit{255:Seed(n)})`, `_=ops.PublicKeys({255:ops.Seed(n)});`, "", ""},
+			{"concrete key is boxed into public interface", `_=AnyValues(map[any]digit{n:Seed(n)})`, `_=ops.AnyValues({[n]:ops.Seed(n)});`, "", ""},
+			{"nil supplies public pointer key", `_=NullableKey(map[*int]digit{nil:Seed(n)})`, `_=ops.NullableKey({[nil]:ops.Seed(n)});`, "", ""},
+			{"public byte value gets shift context", `_=ByteValues(map[digit]byte{Seed(1):127<<n})`, `_=ops.ByteValues({[ops.Seed(1)]:127<<n});`, "", ""},
+			{"nil supplies public interface value", `_=ErrorValues(map[digit]error{Seed(1):nil})`, `_=ops.ErrorValues({[ops.Seed(1)]:nil});`, "", ""},
+			{"exported alias names otherwise private value type", `_=AliasedValues(map[digit]PublicDigit{Seed(1):2})`, `_=ops.AliasedValues({[ops.Seed(1)]:2});`, "", ""},
+			{"typed int cannot narrow to byte key", `_=ByteKeys(map[byte]digit{n:Seed(n)}) // want-error`, `_=ops.ByteKeys({[n]:ops.Seed(n)}); // want-error`, "cannot use", "cannot use"},
+			{"out-of-range public byte value", `_=ByteValues(map[digit]byte{Seed(n):256}) // want-error`, `_=ops.ByteValues({[ops.Seed(n)]:256}); // want-error`, "overflows", "cannot be represented"},
 		},
 	}})
 }
@@ -82,6 +120,11 @@ export function Run(mode:int,bits:int,visit:(step:int)=>int):int {
   if(mode===3){return ops.PointerMap({[ops.Seed(1)]:ops.Item(visit(1)),2:nil});}
   if(mode===4){return ops.ArrayKeys({[[ops.Seed(visit(1)),2]]:ops.Seed(visit(2))});}
   if(mode===6){return ops.AnyValues({[ops.AnyKey(visit(1))]:ops.Seed(visit(2)),[ops.AnyKey(visit(3))]:ops.Seed(visit(4))});}
+  if(mode===7){return ops.ByteKeys({[127<<bits]:ops.Seed(visit(1)),1:ops.Seed(visit(2))});}
+  if(mode===8){return ops.ByteValues({[ops.Seed(visit(1))]:127<<bits,[ops.Seed(2)]:255});}
+  if(mode===9){return ops.ErrorValues({[ops.Seed(visit(1))]:nil,2:ops.MakeError(visit(2))});}
+  if(mode===10){return ops.AnyValues({[visit(1)]:ops.Seed(visit(2)),[ops.AnyKey(visit(3))]:ops.Seed(visit(4))});}
+  if(mode===11){return ops.NullableKey({[nil]:ops.Seed(visit(1))});}
   try{defer ops.RecordBoard(visit,{[ops.Seed(visit(1))]:ops.Seed(visit(2)),2:127<<bits});}finally{visit(3);}
   return visit(4);
 }
@@ -134,6 +177,31 @@ func Run(mode,bits int,visit func(int)int) int {
 		values[ops.AnyKey(visit(1))] = ops.Seed(visit(2))
 		values[ops.AnyKey(visit(3))] = ops.Seed(visit(4))
 		return ops.AnyValues(values)
+	case 7:
+		values := ops.NewByteKeys()
+		var key byte = 127 << bits
+		values[key] = ops.Seed(visit(1))
+		values[1] = ops.Seed(visit(2))
+		return ops.ByteKeys(values)
+	case 8:
+		values := ops.NewByteValues()
+		values[ops.Seed(visit(1))] = 127 << bits
+		values[ops.Seed(2)] = 255
+		return ops.ByteValues(values)
+	case 9:
+		values := ops.NewErrors()
+		values[ops.Seed(visit(1))] = nil
+		values[2] = ops.MakeError(visit(2))
+		return ops.ErrorValues(values)
+	case 10:
+		values := ops.NewAny()
+		values[visit(1)] = ops.Seed(visit(2))
+		values[ops.AnyKey(visit(3))] = ops.Seed(visit(4))
+		return ops.AnyValues(values)
+	case 11:
+		values := ops.NewNullableKey()
+		values[nil] = ops.Seed(visit(1))
+		return ops.NullableKey(values)
 	default:
 		registered := false
 		defer func(){if !registered {visit(3)}}()
@@ -167,7 +235,7 @@ func observe(run func(int,int,func(int)int)int,mode,bits,failAt,offset int)(out 
 	return out
 }
 func TestMaps(t *testing.T){
-	for mode:=0;mode<=6;mode++{
+	for mode:=0;mode<=11;mode++{
 		for _,bits:=range []int{-1,0,1,7,8}{
 			for failAt:=0;failAt<=4;failAt++{
 				for _,offset:=range []int{-130,0,127}{
