@@ -277,6 +277,12 @@ type. The first value supplies that type, and the parameter supplies the
 length. The same rule applies when a Go map key supplies the fixed array
 type.
 
+For a map parameter with private Go types, the first entry can supply the
+key and value types. For example, `lib.UseTable({[lib.Key(1)]: lib.Value(2)})`
+works when both calls return the types expected by the map. Later entries
+use those same types. An empty map of private types needs a map value from
+the Go package.
+
 When a public Go bound uses `comparable` to filter array or struct types,
 declare the element type parameters before the bound that depends on them.
 For example, with `Pair<E>` combining `~[2]E` and `comparable`, write

@@ -1276,8 +1276,13 @@ func (f ObjectField) MapKey() Expression {
 	return &LiteralExpr{Kind: StringLiteral, Text: strconv.Quote(f.Name), Span: f.NameSpan}
 }
 
+type MapLiteralType struct {
+	Type           TypeRef
+	InferFromFirst bool
+}
+
 type ObjectLiteralExpr struct {
-	ResolvedMapType    *TypeRef
+	ResolvedMapType    *MapLiteralType
 	Fields             []ObjectField
 	ResolvedFieldTypes []TypeRef
 	ResolvedFieldNames []string
@@ -1288,7 +1293,7 @@ func (*ObjectLiteralExpr) expression()            {}
 func (e *ObjectLiteralExpr) GetSpan() source.Span { return e.Span }
 
 type GoCompositeLiteralExpr struct {
-	ResolvedMapType    *TypeRef
+	ResolvedMapType    *MapLiteralType
 	Type               TypeRef
 	Fields             []ObjectField
 	ResolvedFieldNames []string
