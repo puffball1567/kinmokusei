@@ -1279,6 +1279,8 @@ func (f ObjectField) MapKey() Expression {
 type MapLiteralType struct {
 	Type           TypeRef
 	InferFromFirst bool
+	FirstKeyType   *TypeRef
+	FirstValueType *TypeRef
 }
 
 type ObjectLiteralExpr struct {

@@ -12,7 +12,8 @@ changes source/public APIs and requires the migration described below.
 ## [Unreleased]
 
 - Construct contextual map literals with private Go key or value types
-  when the first entry supplies the map's Go types.
+  when the first entry supplies the inaccessible types. The parameter's
+  accessible types provide context for constants, interface values and `nil`.
 
 - Pass slice literals to ordinary Go slice parameters with private element
   types when the first value supplies that type. The remaining elements keep

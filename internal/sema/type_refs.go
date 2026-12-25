@@ -215,6 +215,8 @@ func (c *Checker) markResolvedTypeRefs(program *ast.Program) {
 		case *ast.ObjectLiteralExpr:
 			if expression.ResolvedMapType != nil {
 				visitType(&expression.ResolvedMapType.Type)
+				visitType(expression.ResolvedMapType.FirstKeyType)
+				visitType(expression.ResolvedMapType.FirstValueType)
 			}
 			for i := range expression.ResolvedFieldTypes {
 				visitType(&expression.ResolvedFieldTypes[i])
@@ -226,6 +228,8 @@ func (c *Checker) markResolvedTypeRefs(program *ast.Program) {
 		case *ast.GoCompositeLiteralExpr:
 			if expression.ResolvedMapType != nil {
 				visitType(&expression.ResolvedMapType.Type)
+				visitType(expression.ResolvedMapType.FirstKeyType)
+				visitType(expression.ResolvedMapType.FirstValueType)
 			}
 			visitType(&expression.Type)
 			for _, field := range expression.Fields {
