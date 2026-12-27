@@ -10,7 +10,7 @@ import (
 func TestPrivateGoOptionalMethodsMatchIndependentGo(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
-	if err := os.Mkdir(filepath.Join(root, "native"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, "native", "bridge"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	files := map[string]string{
@@ -28,7 +28,7 @@ type Scorer interface {
 type scorer struct{ n int }
 type Scores []int
 type ScoreMap map[int]int
-type ScoreFunc func() int
+type ScoreFunc func() hidden
 type ScoreChan chan int
 type ScoreCollection interface {
 	~[]int | ~map[int]int
@@ -80,7 +80,7 @@ func (s ScoreMap) Score() hidden {
 }
 func (s ScoreFunc) Score() hidden {
 	Trace = Trace*10 + 5
-	return hidden(s())
+	return s()
 }
 func (s ScoreChan) Score() hidden {
 	Trace = Trace*10 + 6
@@ -108,7 +108,7 @@ func LoadScoreMap(mode int) ScoreMap {
 }
 func LoadScoreFunc(mode int) ScoreFunc {
 	if mode == 0 { return nil }
-	return func() int { return mode - 1 }
+	return func() hidden { return hidden(mode - 1) }
 }
 func LoadScoreChan(mode int) ScoreChan {
 	if mode == 0 { return nil }
@@ -131,7 +131,12 @@ func SumItems(values []hidden) int {
 	return total
 }
 `,
+		"native/bridge/bridge.go": `package bridge
+import "example.com/native"
+func LoadScoreFunc(mode int) native.ScoreFunc { return native.LoadScoreFunc(mode) }
+`,
 		"entry.km": `import go native from "example.com/native";
+import go bridge from "example.com/native/bridge";
 import go __kinmokuseiOptionalGoMethod from "math/bits";
 export function Score(mode:int):int[]{
 	native.Trace=0;
@@ -180,7 +185,7 @@ export function OtherReceivers(mode:int):int[]{
 	if(haveSlice){scores[0]=native.ReadScore(sliceScore);}
 	const [mapScore,haveMap]=native.LoadScoreMap(mode)?.Score();
 	if(haveMap){scores[1]=native.ReadScore(mapScore);}
-	const [funcScore,haveFunc]=native.LoadScoreFunc(mode)?.Score();
+	const [funcScore,haveFunc]=bridge.LoadScoreFunc(mode)?.Score();
 	if(haveFunc){scores[2]=native.ReadScore(funcScore);}
 	const [chanScore,haveChan]=native.LoadScoreChan(mode)?.Score();
 	if(haveChan){scores[3]=native.ReadScore(chanScore);}
@@ -211,7 +216,7 @@ export function OtherReceivers(mode:int):int[]{
 		t.Fatalf("mapped emit: %v %v", err, diagnostics)
 	}
 	reference := `package reference
-import ("example.com/native"; "math/bits")
+import ("example.com/native"; "example.com/native/bridge"; "math/bits")
 func Score(mode int) []int {
 	native.Trace = 0
 	h := native.Load(mode)
@@ -261,7 +266,7 @@ func OtherReceivers(mode int) []int {
 	scores := []int{-1, -1, -1, -1}
 	if s := native.LoadScores(mode); s != nil { scores[0] = native.ReadScore(s.Score()) }
 	if m := native.LoadScoreMap(mode); m != nil { scores[1] = native.ReadScore(m.Score()) }
-	if f := native.LoadScoreFunc(mode); f != nil { scores[2] = native.ReadScore(f.Score()) }
+	if f := bridge.LoadScoreFunc(mode); f != nil { scores[2] = native.ReadScore(f.Score()) }
 	if c := native.LoadScoreChan(mode); c != nil { scores[3] = native.ReadScore(c.Score()) }
 	slice := scoreCollection(native.LoadScores(mode))
 	mapping := scoreCollection(native.LoadScoreMap(mode))

@@ -89,10 +89,18 @@ func (c *Checker) prepareInferredOptionalGoMethod(expr *ast.OptionalChainExpr, r
 		return false
 	}
 	member, ok := call.Callee.(*ast.MemberExpr)
-	if !ok || !member.Go || member.Object != expr.Receiver || receiver.GoType == nil || !typeNameableForEmission(receiver) {
+	if !ok || !member.Go || member.Object != expr.Receiver || receiver.GoType == nil {
 		return false
 	}
-	if !gotypes.AssignableTo(gotypes.Typ[gotypes.UntypedNil], receiver.GoType) {
+	// A named Go function receiver needs only its declared name and type
+	// arguments. Its callable signature can mention additional private types.
+	if receiver.Kind == Function && goTypeNameObject(receiver.GoType) != nil {
+		receiver = Type{
+			Kind: GoNamed, Name: receiver.Name, GoType: receiver.GoType,
+			GoQualifier: receiver.GoQualifier, TypeArguments: receiver.TypeArguments,
+		}
+	}
+	if !typeNameableForEmission(receiver) || !gotypes.AssignableTo(gotypes.Typ[gotypes.UntypedNil], receiver.GoType) {
 		return false
 	}
 	selection := gotypes.NewMethodSet(receiver.GoType).Lookup(nil, member.Name)
