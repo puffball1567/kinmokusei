@@ -92,7 +92,7 @@ func (c *Checker) prepareInferredOptionalGoMethod(expr *ast.OptionalChainExpr, r
 	if !ok || !member.Go || member.Object != expr.Receiver || receiver.GoType == nil || !typeNameableForEmission(receiver) {
 		return false
 	}
-	if _, pointer := gotypes.Unalias(receiver.GoType).(*gotypes.Pointer); !pointer {
+	if !gotypes.AssignableTo(gotypes.Typ[gotypes.UntypedNil], receiver.GoType) {
 		return false
 	}
 	selection := gotypes.NewMethodSet(receiver.GoType).Lookup(nil, member.Name)

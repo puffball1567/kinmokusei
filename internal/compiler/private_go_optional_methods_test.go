@@ -21,6 +21,19 @@ type hidden int8
 type payload struct{ N int }
 type Holder struct{ Mode int }
 type Embedded struct{ Holder }
+type Scorer interface {
+	Score() hidden
+	Payload() *payload
+}
+type scorer struct{ n int }
+type Scores []int
+type ScoreMap map[int]int
+type ScoreFunc func() int
+type ScoreChan chan int
+type ScoreCollection interface {
+	~[]int | ~map[int]int
+	Score() hidden
+}
 var Trace int
 func Load(mode int) *Embedded {
 	Trace = Trace*10 + 1
@@ -46,6 +59,64 @@ func (h *Holder) Items() []hidden {
 }
 func (h *Holder) WithArg(n int) hidden { return hidden(n) }
 func (h *Holder) Field() func() hidden { return func() hidden { return 0 } }
+func (s *scorer) Score() hidden {
+	Trace = Trace*10 + 2
+	if s == nil { return -7 }
+	return hidden(s.n)
+}
+func (s *scorer) Payload() *payload {
+	Trace = Trace*10 + 3
+	if s == nil { return &payload{7} }
+	if s.n == 0 { return nil }
+	return &payload{s.n}
+}
+func (s Scores) Score() hidden {
+	Trace = Trace*10 + 3
+	return hidden(len(s))
+}
+func (s ScoreMap) Score() hidden {
+	Trace = Trace*10 + 4
+	return hidden(s[0])
+}
+func (s ScoreFunc) Score() hidden {
+	Trace = Trace*10 + 5
+	return hidden(s())
+}
+func (s ScoreChan) Score() hidden {
+	Trace = Trace*10 + 6
+	return hidden(<-s)
+}
+func LoadScorer(mode int) Scorer {
+	Trace = Trace*10 + 1
+	switch mode {
+	case 0: return nil
+	case 1: return (*scorer)(nil)
+	default: return &scorer{mode - 2}
+	}
+}
+func LoadScores(mode int) Scores {
+	Trace = Trace*10 + 1
+	switch mode {
+	case 0: return nil
+	case 1: return Scores{}
+	default: return make(Scores, mode)
+	}
+}
+func LoadScoreMap(mode int) ScoreMap {
+	if mode == 0 { return nil }
+	return ScoreMap{0: mode - 1}
+}
+func LoadScoreFunc(mode int) ScoreFunc {
+	if mode == 0 { return nil }
+	return func() int { return mode - 1 }
+}
+func LoadScoreChan(mode int) ScoreChan {
+	if mode == 0 { return nil }
+	value := make(ScoreChan, 1)
+	value <- mode - 1
+	close(value)
+	return value
+}
 func ReadScore(score hidden) int {
 	Trace = Trace*10 + 4
 	return int(score)
@@ -71,8 +142,9 @@ export function Score(mode:int):int[]{
 }
 export function Payload(mode:int):int[]{
 	native.Trace=0;
+	const bool = -1;
 	const value = native.Load(mode)?.Payload();
-	if(value===null){return [-1,native.Trace];}
+	if(value===null){return [bool,native.Trace];}
 	const n = native.ReadPayload(value);
 	return [n,native.Trace];
 }
@@ -81,6 +153,40 @@ export function Items(mode:int):int[]{
 	const values = native.Load(mode)?.Items();
 	if(values===null){return [-1,native.Trace];}
 	return [len(values),native.SumItems(values),native.Trace,__kinmokuseiOptionalGoMethod.OnesCount8(byte(mode))];
+}
+export function InterfaceScore(mode:int):int[]{
+	native.Trace=0;
+	const [score,present]=native.LoadScorer(mode)?.Score();
+	if(!present){return [-1,native.Trace];}
+	const value=native.ReadScore(score);
+	return [value,native.Trace];
+}
+export function InterfacePayload(mode:int):int[]{
+	native.Trace=0;
+	const payload=native.LoadScorer(mode)?.Payload();
+	if(payload===null){return [-1,native.Trace];}
+	const value=native.ReadPayload(payload);
+	return [value,native.Trace];
+}
+function scoreCollection<T extends native.ScoreCollection>(s:T):int{
+	const [score,present]=s?.Score();
+	if(!present){return -1;}
+	return native.ReadScore(score);
+}
+export function OtherReceivers(mode:int):int[]{
+	native.Trace=0;
+	const scores=[-1,-1,-1,-1];
+	const [sliceScore,haveSlice]=native.LoadScores(mode)?.Score();
+	if(haveSlice){scores[0]=native.ReadScore(sliceScore);}
+	const [mapScore,haveMap]=native.LoadScoreMap(mode)?.Score();
+	if(haveMap){scores[1]=native.ReadScore(mapScore);}
+	const [funcScore,haveFunc]=native.LoadScoreFunc(mode)?.Score();
+	if(haveFunc){scores[2]=native.ReadScore(funcScore);}
+	const [chanScore,haveChan]=native.LoadScoreChan(mode)?.Score();
+	if(haveChan){scores[3]=native.ReadScore(chanScore);}
+	const slice=scoreCollection(native.LoadScores(mode));
+	const mapping=scoreCollection(native.LoadScoreMap(mode));
+	return append(scores,slice,mapping,native.Trace);
 }
 `,
 	}
@@ -130,6 +236,37 @@ func Items(mode int) []int {
 	if values == nil { return []int{-1, native.Trace} }
 	return []int{len(values), native.SumItems(values), native.Trace, bits.OnesCount8(byte(mode))}
 }
+func InterfaceScore(mode int) []int {
+	native.Trace = 0
+	s := native.LoadScorer(mode)
+	if s == nil { return []int{-1, native.Trace} }
+	value := native.ReadScore(s.Score())
+	return []int{value, native.Trace}
+}
+func InterfacePayload(mode int) []int {
+	native.Trace = 0
+	s := native.LoadScorer(mode)
+	if s == nil { return []int{-1, native.Trace} }
+	payload := s.Payload()
+	if payload == nil { return []int{-1, native.Trace} }
+	value := native.ReadPayload(payload)
+	return []int{value, native.Trace}
+}
+func scoreCollection[T native.ScoreCollection](s T) int {
+	if s == nil { return -1 }
+	return native.ReadScore(s.Score())
+}
+func OtherReceivers(mode int) []int {
+	native.Trace = 0
+	scores := []int{-1, -1, -1, -1}
+	if s := native.LoadScores(mode); s != nil { scores[0] = native.ReadScore(s.Score()) }
+	if m := native.LoadScoreMap(mode); m != nil { scores[1] = native.ReadScore(m.Score()) }
+	if f := native.LoadScoreFunc(mode); f != nil { scores[2] = native.ReadScore(f.Score()) }
+	if c := native.LoadScoreChan(mode); c != nil { scores[3] = native.ReadScore(c.Score()) }
+	slice := scoreCollection(native.LoadScores(mode))
+	mapping := scoreCollection(native.LoadScoreMap(mode))
+	return append(scores, slice, mapping, native.Trace)
+}
 `
 	comparison := `package privateoptional_test
 import ("reflect"; "testing"; g "private-optional.test"; r "private-optional.test/reference")
@@ -143,6 +280,15 @@ func TestPrivateOptionalMethods(t *testing.T) {
 		}
 		if got, want := g.Items(mode), r.Items(mode); !reflect.DeepEqual(got, want) {
 			t.Fatalf("Items(%d) = %v, want %v", mode, got, want)
+		}
+		if got, want := g.InterfaceScore(mode), r.InterfaceScore(mode); !reflect.DeepEqual(got, want) {
+			t.Fatalf("InterfaceScore(%d) = %v, want %v", mode, got, want)
+		}
+		if got, want := g.InterfacePayload(mode), r.InterfacePayload(mode); !reflect.DeepEqual(got, want) {
+			t.Fatalf("InterfacePayload(%d) = %v, want %v", mode, got, want)
+		}
+		if got, want := g.OtherReceivers(mode), r.OtherReceivers(mode); !reflect.DeepEqual(got, want) {
+			t.Fatalf("OtherReceivers(%d) = %v, want %v", mode, got, want)
 		}
 	}
 }

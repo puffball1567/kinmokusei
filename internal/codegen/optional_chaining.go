@@ -12,6 +12,7 @@ import (
 const (
 	optionalGoMethodValue   = "__kinmokuseiOptionalGoMethod"
 	optionalGoMethodChecked = "__kinmokuseiOptionalGoMethodChecked"
+	optionalGoMethodBool    = "__kinmokuseiOptionalGoBool"
 	optionalGoMethodMarker  = ":"
 )
 
@@ -21,16 +22,7 @@ func generateOptionalChain(expr *ast.OptionalChainExpr) (goast.Expr, error) {
 		return nil, err
 	}
 	if expr.GoMethodReceiver != nil {
-		member := expr.Value.(*ast.CallExpr).Callee.(*ast.MemberExpr)
-		method := &goast.SelectorExpr{
-			X:   &goast.ParenExpr{X: goType(*expr.GoMethodReceiver)},
-			Sel: goast.NewIdent(member.ResolvedName),
-		}
-		helper := optionalGoMethodValue
-		if expr.Checked {
-			helper = optionalGoMethodChecked
-		}
-		return &goast.CallExpr{Fun: goast.NewIdent(optionalGoMethodMarker + helper), Args: []goast.Expr{object, method}}, nil
+		return generateInferredOptionalGoMethod(expr, object), nil
 	}
 	value, err := generateExpression(expr.Value)
 	if err != nil {
@@ -97,12 +89,37 @@ func generateOptionalChain(expr *ast.OptionalChainExpr) (goast.Expr, error) {
 	return &goast.CallExpr{Fun: &goast.FuncLit{Type: &goast.FuncType{Params: &goast.FieldList{}, Results: results}, Body: body}}, nil
 }
 
+func generateInferredOptionalGoMethod(expr *ast.OptionalChainExpr, object goast.Expr) goast.Expr {
+	member := expr.Value.(*ast.CallExpr).Callee.(*ast.MemberExpr)
+	method := &goast.SelectorExpr{
+		X:   &goast.ParenExpr{X: goType(*expr.GoMethodReceiver)},
+		Sel: goast.NewIdent(member.ResolvedName),
+	}
+	// The receiver's own nil comparison retains Go's typed-nil interface
+	// behavior and works for slices, maps and other non-comparable values.
+	receiver := &goast.Field{Names: []*goast.Ident{goast.NewIdent("receiver")}, Type: goType(*expr.GoMethodReceiver)}
+	result := &goast.Field{Type: goast.NewIdent(optionalGoMethodMarker + optionalGoMethodBool)}
+	nonNil := &goast.BinaryExpr{X: goast.NewIdent("receiver"), Op: token.NEQ, Y: goast.NewIdent("nil")}
+	present := &goast.FuncLit{
+		Type: &goast.FuncType{
+			Params:  &goast.FieldList{List: []*goast.Field{receiver}},
+			Results: &goast.FieldList{List: []*goast.Field{result}},
+		},
+		Body: &goast.BlockStmt{List: []goast.Stmt{&goast.ReturnStmt{Results: []goast.Expr{nonNil}}}},
+	}
+	helper := optionalGoMethodValue
+	if expr.Checked {
+		helper = optionalGoMethodChecked
+	}
+	return &goast.CallExpr{Fun: goast.NewIdent(optionalGoMethodMarker + helper), Args: []goast.Expr{object, method, present}}
+}
+
 func optionalGoMethodDeclarations(file *goast.File) ([]goast.Decl, error) {
 	calls := map[string][]*goast.Ident{}
 	goast.Inspect(file, func(node goast.Node) bool {
 		if name, ok := node.(*goast.Ident); ok {
 			switch name.Name {
-			case optionalGoMethodMarker + optionalGoMethodValue, optionalGoMethodMarker + optionalGoMethodChecked:
+			case optionalGoMethodMarker + optionalGoMethodValue, optionalGoMethodMarker + optionalGoMethodChecked, optionalGoMethodMarker + optionalGoMethodBool:
 				helper := name.Name[len(optionalGoMethodMarker):]
 				calls[helper] = append(calls[helper], name)
 			}
@@ -120,34 +137,38 @@ func optionalGoMethodDeclarations(file *goast.File) ([]goast.Decl, error) {
 		return true
 	})
 	declarations, err := parseDeferSupport(`package p
-func __kinmokuseiOptionalGoMethod[E, R any](receiver *E, method func(*E) R) R {
-	if receiver == nil { var zero R; return zero }
+func __kinmokuseiOptionalGoMethod[T, R any](receiver T, method func(T) R, present func(T) bool) R {
+	if !present(receiver) { var zero R; return zero }
 	return method(receiver)
 }
-func __kinmokuseiOptionalGoMethodChecked[E, R any](receiver *E, method func(*E) R) (R, bool) {
-	if receiver == nil { var zero R; return zero, false }
+func __kinmokuseiOptionalGoMethodChecked[T, R any](receiver T, method func(T) R, present func(T) bool) (R, bool) {
+	if !present(receiver) { var zero R; return zero, false }
 	return method(receiver), true
 }
 `)
 	if err != nil {
 		return nil, err
 	}
-	var needed []goast.Decl
+	assignName := func(name string) string {
+		unique := name
+		for used[unique] {
+			unique += "_"
+		}
+		used[unique] = true
+		for _, reference := range calls[name] {
+			reference.Name = unique
+		}
+		return unique
+	}
+	// The predicate is declared at the use site, where a local can be named bool.
+	boolean := &goast.TypeSpec{Name: goast.NewIdent(assignName(optionalGoMethodBool)), Type: goast.NewIdent("bool"), Assign: 1}
+	needed := []goast.Decl{&goast.GenDecl{Tok: token.TYPE, Specs: []goast.Spec{boolean}}}
 	for _, declaration := range declarations {
 		function := declaration.(*goast.FuncDecl)
-		references := calls[function.Name.Name]
-		if len(references) == 0 {
-			continue
+		if len(calls[function.Name.Name]) != 0 {
+			function.Name.Name = assignName(function.Name.Name)
+			needed = append(needed, function)
 		}
-		// A Go import alias can already occupy the preferred helper name.
-		for used[function.Name.Name] {
-			function.Name.Name += "_"
-		}
-		used[function.Name.Name] = true
-		for _, reference := range references {
-			reference.Name = function.Name.Name
-		}
-		needed = append(needed, function)
 	}
 	return needed, nil
 }
