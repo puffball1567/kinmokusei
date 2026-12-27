@@ -295,6 +295,23 @@ func TestPrivateOptionalMethods(t *testing.T) {
 `
 	runGeneratedGoDifferentialTestInExistingModule(t, root, "private-optional.test", generated, reference, comparison, nil, nil)
 
+	t.Run("package-level bool binding", func(t *testing.T) {
+		path := filepath.Join(root, "shadow.km")
+		source := `import go native from "example.com/native";
+const bool=-1;
+export function Value(mode:int):int{
+	const value=native.Load(mode)?.Payload();
+	if(value===null){return bool;}
+	return native.ReadPayload(value);
+}`
+		if err := os.WriteFile(path, []byte(source), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, diagnostics, err := EmitGo([]string{path}, "privateoptional"); err != nil || len(diagnostics) != 0 {
+			t.Fatalf("emit: %v %v", err, diagnostics)
+		}
+	})
+
 	for _, test := range []struct{ name, body, diagnostic string }{
 		{"arguments", "const [value, present]=native.Load(1)?.WithArg(1);", "private Go type"},
 		{"indirect call", "const [value, present]=native.Load(1)?.Field()();", "private Go type"},
