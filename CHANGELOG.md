@@ -12,8 +12,10 @@ changes source/public APIs and requires the migration described below.
 ## [Unreleased]
 
 - Infer private Go return types for optional zero-argument method calls on
-  public Go pointer types. A nil receiver skips the method, and a checked
-  scalar result distinguishes a present zero from an absent result.
+  accessible nil-capable Go receivers, including pointers, interfaces,
+  named collections and constrained type parameters. A nil receiver skips
+  the method, and a checked scalar result distinguishes a present zero from
+  an absent result.
 
 - Construct contextual map literals with private Go key or value types
   when the first entry supplies the inaccessible types. The parameter's

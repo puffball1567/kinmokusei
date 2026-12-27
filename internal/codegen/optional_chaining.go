@@ -21,16 +21,7 @@ func generateOptionalChain(expr *ast.OptionalChainExpr) (goast.Expr, error) {
 		return nil, err
 	}
 	if expr.GoMethodReceiver != nil {
-		member := expr.Value.(*ast.CallExpr).Callee.(*ast.MemberExpr)
-		method := &goast.SelectorExpr{
-			X:   &goast.ParenExpr{X: goType(*expr.GoMethodReceiver)},
-			Sel: goast.NewIdent(member.ResolvedName),
-		}
-		helper := optionalGoMethodValue
-		if expr.Checked {
-			helper = optionalGoMethodChecked
-		}
-		return &goast.CallExpr{Fun: goast.NewIdent(optionalGoMethodMarker + helper), Args: []goast.Expr{object, method}}, nil
+		return generateInferredOptionalGoMethod(expr, object), nil
 	}
 	value, err := generateExpression(expr.Value)
 	if err != nil {
@@ -97,6 +88,36 @@ func generateOptionalChain(expr *ast.OptionalChainExpr) (goast.Expr, error) {
 	return &goast.CallExpr{Fun: &goast.FuncLit{Type: &goast.FuncType{Params: &goast.FieldList{}, Results: results}, Body: body}}, nil
 }
 
+func generateInferredOptionalGoMethod(expr *ast.OptionalChainExpr, object goast.Expr) goast.Expr {
+	member := expr.Value.(*ast.CallExpr).Callee.(*ast.MemberExpr)
+	method := &goast.SelectorExpr{
+		X:   &goast.ParenExpr{X: goType(*expr.GoMethodReceiver)},
+		Sel: goast.NewIdent(member.ResolvedName),
+	}
+	// Compare at the receiver's static type so interface dispatch preserves
+	// typed nils. Use the reserved int type for the predicate result because
+	// a source declaration can shadow Go's bool in this scope.
+	receiver := &goast.Field{Names: []*goast.Ident{goast.NewIdent("receiver")}, Type: goType(*expr.GoMethodReceiver)}
+	isNil := &goast.BinaryExpr{X: goast.NewIdent("receiver"), Op: token.EQL, Y: goast.NewIdent("nil")}
+	present := &goast.FuncLit{
+		Type: &goast.FuncType{
+			Params:  &goast.FieldList{List: []*goast.Field{receiver}},
+			Results: &goast.FieldList{List: []*goast.Field{{Type: goast.NewIdent("int")}}},
+		},
+		Body: &goast.BlockStmt{List: []goast.Stmt{
+			&goast.IfStmt{Cond: isNil, Body: &goast.BlockStmt{List: []goast.Stmt{
+				&goast.ReturnStmt{Results: []goast.Expr{&goast.BasicLit{Kind: token.INT, Value: "0"}}},
+			}}},
+			&goast.ReturnStmt{Results: []goast.Expr{&goast.BasicLit{Kind: token.INT, Value: "1"}}},
+		}},
+	}
+	helper := optionalGoMethodValue
+	if expr.Checked {
+		helper = optionalGoMethodChecked
+	}
+	return &goast.CallExpr{Fun: goast.NewIdent(optionalGoMethodMarker + helper), Args: []goast.Expr{object, method, present}}
+}
+
 func optionalGoMethodDeclarations(file *goast.File) ([]goast.Decl, error) {
 	calls := map[string][]*goast.Ident{}
 	goast.Inspect(file, func(node goast.Node) bool {
@@ -120,12 +141,12 @@ func optionalGoMethodDeclarations(file *goast.File) ([]goast.Decl, error) {
 		return true
 	})
 	declarations, err := parseDeferSupport(`package p
-func __kinmokuseiOptionalGoMethod[E, R any](receiver *E, method func(*E) R) R {
-	if receiver == nil { var zero R; return zero }
+func __kinmokuseiOptionalGoMethod[T, R any](receiver T, method func(T) R, present func(T) int) R {
+	if present(receiver) == 0 { var zero R; return zero }
 	return method(receiver)
 }
-func __kinmokuseiOptionalGoMethodChecked[E, R any](receiver *E, method func(*E) R) (R, bool) {
-	if receiver == nil { var zero R; return zero, false }
+func __kinmokuseiOptionalGoMethodChecked[T, R any](receiver T, method func(T) R, present func(T) int) (R, bool) {
+	if present(receiver) == 0 { var zero R; return zero, false }
 	return method(receiver), true
 }
 `)
