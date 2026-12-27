@@ -142,6 +142,7 @@ func (c *Checker) markResolvedTypeRefs(program *ast.Program) {
 			visitExpression(expression.Object)
 			visitExpression(expression.Value)
 			visitType(&expression.ResultType)
+			visitType(expression.GoMethodReceiver)
 		case *ast.UnaryExpr:
 			visitExpression(expression.Operand)
 			visitType(&expression.AssertionType)

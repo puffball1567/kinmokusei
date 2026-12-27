@@ -176,6 +176,7 @@ var differentialGoCompatibilityScenarios = map[string][]string{
 	"map-absence-private.test":            {implementedGoCompatibilityContracts[14], implementedGoCompatibilityContracts[31]},
 	"map-absence.test":                    {implementedGoCompatibilityContracts[14]},
 	"coalesce-private.test":               {implementedGoCompatibilityContracts[14], implementedGoCompatibilityContracts[31]},
+	"private-optional.test":               {implementedGoCompatibilityContracts[14], implementedGoCompatibilityContracts[31]},
 	"coalesce.test":                       {implementedGoCompatibilityContracts[14]},
 	"absence-fallback.test":               {implementedGoCompatibilityContracts[14], implementedGoCompatibilityContracts[20]},
 	"absence-fallback-private.test":       {implementedGoCompatibilityContracts[14], implementedGoCompatibilityContracts[31]},

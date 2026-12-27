@@ -275,6 +275,11 @@ and indices, nullable reference results, checked value results, `??` and checked
 postfix `!`. Parentheses end short-circuiting. Independent Go comparisons include
 linked declarations, nested chains, nil versus empty slices, source-located
 assertions and generated temporary-name hygiene in `optional_chaining_test.go`.
+Development builds also infer private Go result types for zero-argument
+methods called through `?.` on accessible Go pointer types. The
+[independent Go comparison](../internal/compiler/private_go_optional_methods_test.go)
+covers promoted methods, nullable results, present zero values and receiver
+evaluation order.
 
 v0.4.12 builds validate mixed reference/value bounds selectively at callable
 entry and storage/result publication, conversions, nil-capable assertions,
