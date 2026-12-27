@@ -2,16 +2,34 @@ package codegen
 
 import (
 	"fmt"
-	"github.com/puffball1567/kinmokusei/internal/ast"
 	goast "go/ast"
 	"go/token"
 	"path/filepath"
+
+	"github.com/puffball1567/kinmokusei/internal/ast"
+)
+
+const (
+	optionalGoMethodValue   = "__kinmokuseiOptionalGoMethod"
+	optionalGoMethodChecked = "__kinmokuseiOptionalGoMethodChecked"
 )
 
 func generateOptionalChain(expr *ast.OptionalChainExpr) (goast.Expr, error) {
 	object, err := generateExpression(expr.Object)
 	if err != nil {
 		return nil, err
+	}
+	if expr.GoMethodReceiver != nil {
+		member := expr.Value.(*ast.CallExpr).Callee.(*ast.MemberExpr)
+		method := &goast.SelectorExpr{
+			X:   &goast.ParenExpr{X: goType(*expr.GoMethodReceiver)},
+			Sel: goast.NewIdent(member.ResolvedName),
+		}
+		helper := optionalGoMethodValue
+		if expr.Checked {
+			helper = optionalGoMethodChecked
+		}
+		return &goast.CallExpr{Fun: goast.NewIdent(helper), Args: []goast.Expr{object, method}}, nil
 	}
 	value, err := generateExpression(expr.Value)
 	if err != nil {
@@ -76,6 +94,29 @@ func generateOptionalChain(expr *ast.OptionalChainExpr) (goast.Expr, error) {
 	}}
 	body.List = append(body.List, present...)
 	return &goast.CallExpr{Fun: &goast.FuncLit{Type: &goast.FuncType{Params: &goast.FieldList{}, Results: results}, Body: body}}, nil
+}
+
+func optionalGoMethodDeclarations(file *goast.File) ([]goast.Decl, error) {
+	var needed bool
+	goast.Inspect(file, func(node goast.Node) bool {
+		if name, ok := node.(*goast.Ident); ok && (name.Name == optionalGoMethodValue || name.Name == optionalGoMethodChecked) {
+			needed = true
+		}
+		return !needed
+	})
+	if !needed {
+		return nil, nil
+	}
+	return parseDeferSupport(`package p
+func __kinmokuseiOptionalGoMethod[E, R any](receiver *E, method func(*E) R) R {
+	if receiver == nil { var zero R; return zero }
+	return method(receiver)
+}
+func __kinmokuseiOptionalGoMethodChecked[E, R any](receiver *E, method func(*E) R) (R, bool) {
+	if receiver == nil { var zero R; return zero, false }
+	return method(receiver), true
+}
+`)
 }
 
 func generateOptionalAssertion(expr *ast.UnaryExpr, operand goast.Expr) goast.Expr {
