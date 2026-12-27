@@ -61,6 +61,7 @@ func SumItems(values []hidden) int {
 }
 `,
 		"entry.km": `import go native from "example.com/native";
+import go __kinmokuseiOptionalGoMethod from "math/bits";
 export function Score(mode:int):int[]{
 	native.Trace=0;
 	const [value, present] = native.Load(mode)?.Score();
@@ -79,7 +80,7 @@ export function Items(mode:int):int[]{
 	native.Trace=0;
 	const values = native.Load(mode)?.Items();
 	if(values===null){return [-1,native.Trace];}
-	return [len(values),native.SumItems(values),native.Trace];
+	return [len(values),native.SumItems(values),native.Trace,__kinmokuseiOptionalGoMethod.OnesCount8(byte(mode))];
 }
 `,
 	}
@@ -104,7 +105,7 @@ export function Items(mode:int):int[]{
 		t.Fatalf("mapped emit: %v %v", err, diagnostics)
 	}
 	reference := `package reference
-import "example.com/native"
+import ("example.com/native"; "math/bits")
 func Score(mode int) []int {
 	native.Trace = 0
 	h := native.Load(mode)
@@ -127,7 +128,7 @@ func Items(mode int) []int {
 	if h == nil { return []int{-1, native.Trace} }
 	values := h.Items()
 	if values == nil { return []int{-1, native.Trace} }
-	return []int{len(values), native.SumItems(values), native.Trace}
+	return []int{len(values), native.SumItems(values), native.Trace, bits.OnesCount8(byte(mode))}
 }
 `
 	comparison := `package privateoptional_test

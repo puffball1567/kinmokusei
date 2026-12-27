@@ -12,6 +12,7 @@ import (
 const (
 	optionalGoMethodValue   = "__kinmokuseiOptionalGoMethod"
 	optionalGoMethodChecked = "__kinmokuseiOptionalGoMethodChecked"
+	optionalGoMethodMarker  = ":"
 )
 
 func generateOptionalChain(expr *ast.OptionalChainExpr) (goast.Expr, error) {
@@ -29,7 +30,7 @@ func generateOptionalChain(expr *ast.OptionalChainExpr) (goast.Expr, error) {
 		if expr.Checked {
 			helper = optionalGoMethodChecked
 		}
-		return &goast.CallExpr{Fun: goast.NewIdent(helper), Args: []goast.Expr{object, method}}, nil
+		return &goast.CallExpr{Fun: goast.NewIdent(optionalGoMethodMarker + helper), Args: []goast.Expr{object, method}}, nil
 	}
 	value, err := generateExpression(expr.Value)
 	if err != nil {
@@ -97,17 +98,28 @@ func generateOptionalChain(expr *ast.OptionalChainExpr) (goast.Expr, error) {
 }
 
 func optionalGoMethodDeclarations(file *goast.File) ([]goast.Decl, error) {
-	var needed bool
+	calls := map[string][]*goast.Ident{}
 	goast.Inspect(file, func(node goast.Node) bool {
-		if name, ok := node.(*goast.Ident); ok && (name.Name == optionalGoMethodValue || name.Name == optionalGoMethodChecked) {
-			needed = true
+		if name, ok := node.(*goast.Ident); ok {
+			switch name.Name {
+			case optionalGoMethodMarker + optionalGoMethodValue, optionalGoMethodMarker + optionalGoMethodChecked:
+				helper := name.Name[len(optionalGoMethodMarker):]
+				calls[helper] = append(calls[helper], name)
+			}
 		}
-		return !needed
+		return true
 	})
-	if !needed {
+	if len(calls) == 0 {
 		return nil, nil
 	}
-	return parseDeferSupport(`package p
+	used := map[string]bool{}
+	goast.Inspect(file, func(node goast.Node) bool {
+		if name, ok := node.(*goast.Ident); ok {
+			used[name.Name] = true
+		}
+		return true
+	})
+	declarations, err := parseDeferSupport(`package p
 func __kinmokuseiOptionalGoMethod[E, R any](receiver *E, method func(*E) R) R {
 	if receiver == nil { var zero R; return zero }
 	return method(receiver)
@@ -117,6 +129,27 @@ func __kinmokuseiOptionalGoMethodChecked[E, R any](receiver *E, method func(*E) 
 	return method(receiver), true
 }
 `)
+	if err != nil {
+		return nil, err
+	}
+	var needed []goast.Decl
+	for _, declaration := range declarations {
+		function := declaration.(*goast.FuncDecl)
+		references := calls[function.Name.Name]
+		if len(references) == 0 {
+			continue
+		}
+		// A Go import alias can already occupy the preferred helper name.
+		for used[function.Name.Name] {
+			function.Name.Name += "_"
+		}
+		used[function.Name.Name] = true
+		for _, reference := range references {
+			reference.Name = function.Name.Name
+		}
+		needed = append(needed, function)
+	}
+	return needed, nil
 }
 
 func generateOptionalAssertion(expr *ast.UnaryExpr, operand goast.Expr) goast.Expr {
