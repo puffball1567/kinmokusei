@@ -36,6 +36,21 @@ with independent runtime comparisons and documented deliberate language
 differences. Statement coverage and package import counts are not measures of
 complete language compatibility. OOP improvements continue during v0.4.x.
 
+## v0.4.20 highlights
+
+- Pass [collection literals](../reference/go-interop#type-shapes)
+  to Go APIs whose slice elements, fixed-array elements, or map keys or values
+  use private Go types.
+- Use [optional chaining](../reference/types#nullability) on eligible Go
+  receivers when a zero-argument method returns a private Go type.
+- Preserve Go's assignment and evaluation rules for private interface
+  arguments and runtime shifts in generic Tasks and deferred calls.
+- Native `keika run` uses the caller's working directory, so relative paths
+  resolve from where the command ran.
+
+On supported Linux and macOS installations, run
+`keika update --version v0.4.20`. Install the matching VSIX separately.
+
 ## v0.4.19 highlights
 
 - Initialize maps with [literal entries and computed keys](../reference/types#map-literals).
