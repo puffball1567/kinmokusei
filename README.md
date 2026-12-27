@@ -108,6 +108,11 @@ cannot. Nullable flow and constructor initialization are checked conservatively,
 and structured tasks require explicit consumption. A JSON API using direct
 `net/http` and `encoding/json` interop already compiles and runs.
 
+v0.4.20 expands Go interop for private types in collection literals, optional
+method calls, generic Tasks and deferred calls. Native `keika run` keeps the
+caller's working directory.
+[v0.4.20 release summary](website/project/releases.md#v0420-highlights)
+
 v0.4.19 expands collection literal inference, generic Go callbacks and Tasks,
 and Go-compatible assignment and defer behavior. Keika honors the installed Go
 toolchain selected by the user.
