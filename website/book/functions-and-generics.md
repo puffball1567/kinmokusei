@@ -475,11 +475,14 @@ can read the element bound first. The program prints `7`, `42`, `true`, and `fal
 
 <<< ../snippets/dependent-constraint-intersections.km{ts}
 
-`IntSlice<boolean>` has an empty type set and is rejected. A direct bound
-with one type term per operand can delay checking the overlap until a call
-provides concrete arguments. Forwarding a still-unresolved type parameter
-to another generic function is rejected when its source contracts cannot
-be verified. The compiler discards an impossible match
+`IntSlice<boolean>` has an empty type set and is rejected. A direct bound can
+delay checking an overlap that depends entirely on a call's type arguments,
+including an overlap between union operands. When matching alternatives
+leave a type argument unresolved, supply it explicitly. A bound with a
+known match and additional possible matches after substitution still requires
+a concrete specialization. Forwarding a still-unresolved type parameter to
+another generic function is rejected when its source contracts cannot be
+verified. The compiler discards an impossible match
 between `~T[]` and `~T[][]` because `T` and `T[]` cannot be identical. If both
 operands also include `int`, that common alternative remains in the set.
 The same check rules out a match between `~{A: T, B: T}` and

@@ -1,12 +1,22 @@
 import go { Println } from "fmt"
 
 constraint Shared<E, F> = ~E[] & ~F[]
+constraint Collection<E> = ~E[] | ~[2]E
+constraint IntCollection = ~int[] | ~[2]int
+constraint SharedCollection<E> = Collection<E> & IntCollection
 
 function keep<E, F, S extends Shared<E, F>>(values: S): S {
   return values
 }
 
+function keepCollection<E, S extends SharedCollection<E>>(values: S): S {
+  return values
+}
+
 function main(): void {
   const values = keep([1, 2])
+  const pair: [2]int = [3, 4]
+  const retained = keepCollection(pair)
   Println(values[0])
+  Println(retained[1])
 }
