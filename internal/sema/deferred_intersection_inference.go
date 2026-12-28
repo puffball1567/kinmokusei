@@ -10,6 +10,12 @@ type deferredIntersectionTerm struct {
 	tilde bool
 }
 
+type deferredIntersection struct {
+	groups     [][]deferredIntersectionTerm
+	arguments  []Type
+	comparable bool
+}
+
 // Only a constraint with an empty type set implements this intersection.
 var emptyConstraintTypeSet = gotypes.NewInterfaceType(nil, []gotypes.Type{
 	gotypes.Typ[gotypes.Int], gotypes.Typ[gotypes.String],
@@ -17,7 +23,7 @@ var emptyConstraintTypeSet = gotypes.NewInterfaceType(nil, []gotypes.Type{
 
 func (c *Checker) hasDeferredIntersection(parameters []Type) bool {
 	for _, parameter := range parameters {
-		if param, ok := parameter.GoType.(*gotypes.TypeParam); ok && len(c.deferredIntersectionTerms[param]) != 0 {
+		if param, ok := parameter.GoType.(*gotypes.TypeParam); ok && len(c.deferredIntersectionTerms[param].groups) != 0 {
 			return true
 		}
 	}
@@ -28,7 +34,7 @@ func (c *Checker) hasDeferredIntersection(parameters []Type) bool {
 // Go checks generic body operations before substitution. If it sees a
 // nonempty type set, it can accept operations that fail for a later, different
 // instantiation. Defer only when the entire overlap depends on substitution.
-func (c *Checker) recordDeferredIntersection(parameter *gotypes.TypeParam, symbol *interfaceSymbol, contract *gotypes.Interface, bindings nativeTypeBindings, unavailable func(*gotypes.TypeParam) bool) bool {
+func (c *Checker) recordDeferredIntersection(parameter *gotypes.TypeParam, symbol *interfaceSymbol, contract *gotypes.Interface, arguments []Type, bindings nativeTypeBindings, unavailable func(*gotypes.TypeParam) bool) bool {
 	if !symbol.constraintComparable {
 		unavailable = nil
 	}
@@ -50,13 +56,19 @@ func (c *Checker) recordDeferredIntersection(parameter *gotypes.TypeParam, symbo
 	if !gotypes.Implements(contract, emptyConstraintTypeSet) {
 		return false
 	}
-	c.deferredIntersectionTerms[parameter] = groups
+	c.deferredIntersectionTerms[parameter] = deferredIntersection{
+		groups: groups, arguments: arguments, comparable: symbol.constraintComparable,
+	}
 	return true
 }
 
 func (c *Checker) inferDeferredIntersectionArguments(parameter *gotypes.TypeParam, argument Type, bindings nativeTypeBindings) {
-	groups := c.deferredIntersectionTerms[parameter]
-	if len(groups) == 0 || argument.Kind == TypeParameter {
+	groups := c.deferredIntersectionTerms[parameter].groups
+	if len(groups) == 0 {
+		return
+	}
+	if other, ok := argument.GoType.(*gotypes.TypeParam); argument.Kind == TypeParameter && ok {
+		c.inferDeferredIntersectionForwarding(parameter, other, bindings)
 		return
 	}
 	inferred := maps.Clone(bindings)
@@ -115,8 +127,11 @@ func (c *Checker) deferredIntersectionMatchesStorage(term deferredIntersectionTe
 	return gotypes.Identical(expected, actual)
 }
 
-func (c *Checker) deferredIntersectionContractMismatch(groups [][]deferredIntersectionTerm, argument Type, bindings nativeTypeBindings) string {
+func (c *Checker) deferredIntersectionContractMismatch(parameter *gotypes.TypeParam, groups [][]deferredIntersectionTerm, argument Type, bindings nativeTypeBindings) string {
 	if argument.Kind == TypeParameter {
+		if other, ok := argument.GoType.(*gotypes.TypeParam); ok && c.canForwardDeferredIntersection(parameter, other, bindings) {
+			return ""
+		}
 		return "cannot verify source contracts for an unresolved dependent type parameter"
 	}
 	actual := c.constraintArgumentShape(argument)

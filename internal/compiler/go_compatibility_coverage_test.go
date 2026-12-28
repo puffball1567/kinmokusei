@@ -179,6 +179,7 @@ var differentialGoCompatibilityScenarios = map[string][]string{
 	"private-optional.test":               {implementedGoCompatibilityContracts[14], implementedGoCompatibilityContracts[31]},
 	"private-optional-arguments.test":     {implementedGoCompatibilityContracts[14], implementedGoCompatibilityContracts[31]},
 	"dependent-constraint.test":           {implementedGoCompatibilityContracts[14], implementedGoCompatibilityContracts[31]},
+	"dependent-forward.test":              {implementedGoCompatibilityContracts[14], implementedGoCompatibilityContracts[31]},
 	"dependent-union.test":                {implementedGoCompatibilityContracts[14], implementedGoCompatibilityContracts[31]},
 	"go-empty-collections.test":           {implementedGoCompatibilityContracts[0], implementedGoCompatibilityContracts[6], implementedGoCompatibilityContracts[31]},
 	"coalesce.test":                       {implementedGoCompatibilityContracts[14]},

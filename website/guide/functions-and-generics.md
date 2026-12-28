@@ -343,10 +343,16 @@ The second selects the fixed-array alternative and keeps the type `[2]int`.
 If the matching alternatives leave a type argument unresolved, provide it
 explicitly. The compiler checks every operand after inference.
 
+A generic function can forward its value under the same named intersection
+and infer the forwarded type arguments. Method-free intersections can also
+have different names if substitution gives them the same operands and their
+source contracts agree. The order of operands and union alternatives can differ.
+Here `relayCollection` supplies `E` to `keepCollection` and the compiler infers
+`S` from the value.
+
 Inside the generic body, indexing requires a bound that already establishes
 a common collection shape. Bounds that have a known match alongside other
-possible matches after substitution, and forwarding a still-unresolved bound
-to another generic declaration, remain restricted.
+possible matches after substitution still require a concrete specialization.
 
 Since v0.4.7, native classes, structs/pointers,
 source interface values and distinct types can satisfy these Go method contracts

@@ -1,10 +1,11 @@
 constraint IntSlice<E> = ~E[] & ~int[]
+constraint ByteSlice<E> = ~E[] & ~byte[]
 
-function keep<E, S extends IntSlice<E>>(values: S): S {
+function keepBytes<E, S extends ByteSlice<E>>(values: S): S {
   return values
 }
 
-// The source contract of S still depends on E when forwarded here.
+// IntSlice<E> does not establish the ByteSlice<E> contract.
 function forward<E, S extends IntSlice<E>>(values: S): S {
-  return keep<E, S>(values)
+  return keepBytes<E, S>(values)
 }
