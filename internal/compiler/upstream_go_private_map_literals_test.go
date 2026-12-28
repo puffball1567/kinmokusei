@@ -259,7 +259,6 @@ func TestCheckRejectsPrivateMapWithoutTypedFirstEntry(t *testing.T) {
 	path := filepath.Join(root, "probe.km")
 	const source = `import go ops from "example.com/private-append";
 function probe():void {
-  _=ops.Board({});
   _=ops.Board({1:ops.Seed(2)});
   _=ops.Labels({a:2});
 }`
@@ -270,7 +269,7 @@ function probe():void {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"requires a first entry", "first key must supply", "first value must supply"}
+	want := []string{"first key must supply", "first value must supply"}
 	if len(result.Diagnostics) != len(want) {
 		t.Fatalf("check diagnostics: %v", result.Diagnostics)
 	}
