@@ -158,7 +158,7 @@ func (c *Checker) instantiateNativeConstraint(ref ast.TypeRef, symbol *interface
 		contract := instance.Underlying().(*gotypes.Interface)
 		terms, specializedShapes, problem := c.specializeConstraintIntersection(symbol, contract, bindings, unavailable)
 		if problem == unresolvedConstraintIntersection && parameter != nil &&
-			c.recordDeferredIntersection(parameter, symbol, contract, bindings, unavailable) {
+			c.recordDeferredIntersection(parameter, symbol, contract, arguments, bindings, unavailable) {
 			// Keep the original constraint for Go and the individual source
 			// contracts for each application. No collection shape is proved
 			// for the generic body while the intersection is unresolved.

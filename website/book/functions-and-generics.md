@@ -480,9 +480,10 @@ delay checking an overlap that depends entirely on a call's type arguments,
 including an overlap between union operands. When matching alternatives
 leave a type argument unresolved, supply it explicitly. A bound with a
 known match and additional possible matches after substitution still requires
-a concrete specialization. Forwarding a still-unresolved type parameter to
-another generic function is rejected when its source contracts cannot be
-verified. The compiler discards an impossible match
+a concrete specialization. A function can forward a still-unresolved type
+parameter under the same named bound with matching source type arguments.
+The checker requires that proof even when two different bounds or arguments
+have the same Go representation. The compiler discards an impossible match
 between `~T[]` and `~T[][]` because `T` and `T[]` cannot be identical. If both
 operands also include `int`, that common alternative remains in the set.
 The same check rules out a match between `~{A: T, B: T}` and

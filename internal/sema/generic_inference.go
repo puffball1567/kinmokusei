@@ -427,6 +427,9 @@ func (c *Checker) substituteNativeMethodOwnerTypeParameters(value Type, bindings
 				terms = append(terms, c.substituteNativeTypeParameters(term, native))
 			}
 			c.setParameterCollectionTerms(methodParameters[i].GoType.(*gotypes.TypeParam), terms)
+			if deferred := c.deferredIntersectionTerms[parameter.GoType.(*gotypes.TypeParam)]; len(deferred.groups) != 0 {
+				c.deferredIntersectionTerms[methodParameters[i].GoType.(*gotypes.TypeParam)] = c.specializeDeferredIntersection(deferred, native)
+			}
 		}
 		bindings = native
 	}

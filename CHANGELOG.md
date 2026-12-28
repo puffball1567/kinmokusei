@@ -11,6 +11,10 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Forward unresolved type parameters between generic declarations that share
+  the same named intersection bound and source type arguments. Infer the
+  forwarded arguments for ordinary calls, multiple-result calls, and
+  generic methods.
 - Infer missing type arguments from generic intersection bounds whose common
   types are determined at the call site, including bounds with union
   alternatives and calls that forward multiple results. Preserve nullable and

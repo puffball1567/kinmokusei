@@ -343,10 +343,14 @@ The second selects the fixed-array alternative and keeps the type `[2]int`.
 If the matching alternatives leave a type argument unresolved, provide it
 explicitly. The compiler checks every operand after inference.
 
+A generic function can pass its value to another function with the same named
+intersection and matching source type arguments. In the example,
+`relayCollection` passes its input to `keepCollection` and the compiler infers
+the forwarded type arguments.
+
 Inside the generic body, indexing requires a bound that already establishes
 a common collection shape. Bounds that have a known match alongside other
-possible matches after substitution, and forwarding a still-unresolved bound
-to another generic declaration, remain restricted.
+possible matches after substitution still require a concrete specialization.
 
 Since v0.4.7, native classes, structs/pointers,
 source interface values and distinct types can satisfy these Go method contracts

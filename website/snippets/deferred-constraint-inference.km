@@ -13,10 +13,14 @@ function keepCollection<E, S extends SharedCollection<E>>(values: S): S {
   return values
 }
 
+function relayCollection<E, S extends SharedCollection<E>>(values: S): S {
+  return keepCollection(values)
+}
+
 function main(): void {
   const values = keep([1, 2])
   const pair: [2]int = [3, 4]
-  const retained = keepCollection(pair)
+  const retained = relayCollection(pair)
   Println(values[0])
   Println(retained[1])
 }

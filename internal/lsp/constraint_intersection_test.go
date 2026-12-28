@@ -63,6 +63,8 @@ func TestParameterConstraintIntersectionDiagnostics(t *testing.T) {
 		{`constraint A<E,F>=comparable&~[2]E&~[2]F;function keep<S extends A<E,E>,E extends comparable>(a:S):S{return a;}`, "bound is unavailable for value storage"},
 		{`constraint A<E>=~E[]&~int[];function keep<E,S extends A<E>>(xs:S):S{return xs;}function use(xs:int[]):int[]{return keep(xs);}`, ""},
 		{`constraint Left<E>=~E[]|~[2]E;constraint Right=~int[]|~[2]int;constraint A<E>=Left<E>&Right;function keep<E,S extends A<E>>(xs:S):S{return xs;}function use(xs:int[]):int[]{return keep(xs);}`, ""},
+		{`constraint A<E,F>=~E[]&~F[];function keep<X,Y,T extends A<X,Y>>(xs:T):T{return xs;}function relay<E,F,S extends A<E,F>>(xs:S):S{return keep(xs);}`, ""},
+		{`constraint A<E,F>=~E[]&~F[];function keep<E,S extends A<E,string>>(xs:S):S{return xs;}function relay<E,S extends A<E,bstring>>(xs:S):S{return keep<E,S>(xs);}`, "cannot verify source contracts for an unresolved dependent type parameter"},
 		{`constraint Left<E>=~E[]|int;constraint Right=~int[]|int;constraint A<E>=Left<E>&Right;function keep<E,S extends A<E>>(xs:S):S{return xs;}`, "type-set overlap still depends on unresolved type arguments"},
 		{`constraint A<E>=~E[]&~int[];function keep<S extends A<boolean>>(xs:S):S{return xs;}`, "no common types"},
 		{`constraint A<E>=~GoSendChannel<E>&~GoReceiveChannel<E>;`, "no common types"},
