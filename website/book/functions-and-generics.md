@@ -475,9 +475,11 @@ can read the element bound first. The program prints `7`, `42`, `true`, and `fal
 
 <<< ../snippets/dependent-constraint-intersections.km{ts}
 
-`IntSlice<boolean>` has an empty type set and is rejected. Forwarding a
-parameter to `IntSlice<E>` is diagnosed while the compiler cannot establish
-whether the two terms overlap. The compiler discards an impossible match
+`IntSlice<boolean>` has an empty type set and is rejected. A direct bound
+with one type term per operand can delay checking the overlap until a call
+provides concrete arguments. Forwarding a still-unresolved type parameter
+to another generic function is rejected when its source contracts cannot
+be verified. The compiler discards an impossible match
 between `~T[]` and `~T[][]` because `T` and `T[]` cannot be identical. If both
 operands also include `int`, that common alternative remains in the set.
 The same check rules out a match between `~{A: T, B: T}` and

@@ -1,6 +1,10 @@
 constraint IntSlice<E> = ~E[] & ~int[]
 
-// The type set still depends on E at this use.
 function keep<E, S extends IntSlice<E>>(values: S): S {
   return values
+}
+
+// The source contract of S still depends on E when forwarded here.
+function forward<E, S extends IntSlice<E>>(values: S): S {
+  return keep<E, S>(values)
 }
