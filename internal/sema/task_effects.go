@@ -12,7 +12,7 @@ func (c *Checker) isTaskLaunch(call *ast.CallExpr) bool {
 	return c.taskLaunch != nil && c.taskLaunch.Call == call
 }
 
-func (c *Checker) needsPrivateTaskArgumentContext(call *ast.CallExpr, callable Type) bool {
+func (c *Checker) needsPrivateTaskShiftContext(call *ast.CallExpr, callable Type) bool {
 	for i, argument := range call.Arguments {
 		// An inferred local defaults an untyped shift to int or float64.
 		if c.hasDeferredShift(argument) && !typeNameableForEmission(genericArgumentParameter(callable, call, i)) {
@@ -23,21 +23,14 @@ func (c *Checker) needsPrivateTaskArgumentContext(call *ast.CallExpr, callable T
 }
 
 func taskCallShape(call *ast.CallExpr, parameters int, variadic, void bool) ast.TaskCallShape {
-	for _, argument := range call.Arguments {
-		if index, ok := argument.(*ast.IndexExpr); ok && index.CallbackBinding != nil {
-			parameters -= index.CallbackBinding.Consumed
-		}
-	}
-	if variadic {
-		parameters = max(1, parameters)
-	}
+	parameters = remainingCallParameters(call, parameters, variadic)
 	return ast.TaskCallShape{Parameters: parameters, Variadic: variadic, Void: void}
 }
 
 func (c *Checker) checkTaskStart(expr *ast.TaskStartExpr) Type {
 	c.usesTasks = true
 	expr.Inferred = nil
-	expr.InterfaceInputs = nil
+	expr.InputTypes = nil
 	previous := c.taskLaunch
 	c.taskLaunch = expr
 	result := c.checkExpression(expr.Call)

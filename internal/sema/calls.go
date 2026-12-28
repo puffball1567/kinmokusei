@@ -242,7 +242,7 @@ func (c *Checker) checkCall(expr *ast.CallExpr) Type {
 	}
 	checkArgument := func(i int, expected Type) Type {
 		context := goCallbackContext{index: i, signature: signature}
-		return c.checkExpectedSlot(&expr.Arguments[i], expected, &context)
+		return c.checkCallArgumentExpected(expr, i, expected, &context)
 	}
 	// Go permits a multi-result call as the sole, unspread argument. Check
 	// that expression once, then reuse its type on the ordinary scalar path.
@@ -362,11 +362,19 @@ func (c *Checker) recordCallSignature(expr *ast.CallExpr, callable Type) {
 	}
 	expr.GenericCall = expr.GenericCall || callable.Generic
 	controlled := c.callControl != nil && c.callControl.Value == expr
-	inferTaskCapture := c.isTaskLaunch(expr) && c.taskLaunch.Inferred == nil && !expr.GenericCall &&
-		callable.Result.Kind != Result && callable.Result.Kind != MultiValue &&
-		c.needsPrivateTaskArgumentContext(expr, callable)
-	partial := inferTaskCapture
-	if !controlled && expr.CapturesCallbackCallee() {
+	var literal ast.VariadicLiteral
+	inferTaskCapture := false
+	inferSpread := false
+	if c.isTaskLaunch(expr) && c.taskLaunch.Inferred == nil && !expr.GenericCall &&
+		callable.Result.Kind != Result && callable.Result.Kind != MultiValue {
+		literal = privateGoVariadicLiteral(expr, callable)
+		inferTaskCapture = literal != ast.NoVariadicLiteral || c.needsPrivateTaskShiftContext(expr, callable)
+	} else if !expr.GenericCall && !c.isTaskLaunch(expr) && callable.Result.Kind != Result {
+		literal = privateGoVariadicLiteral(expr, callable)
+		inferSpread = literal != ast.NoVariadicLiteral
+	}
+	partial := inferTaskCapture || inferSpread
+	if !controlled && !partial && expr.CapturesCallbackCallee() {
 		result := *callable.Result
 		if !typeNameableForEmission(result) {
 			partial = true
@@ -379,13 +387,17 @@ func (c *Checker) recordCallSignature(expr *ast.CallExpr, callable Type) {
 	if !callable.Generic {
 		c.registerCallbackBindings(expr, partial)
 	}
+	if inferSpread {
+		c.recordGoSpreadCall(expr, callable, literal, 0)
+	}
 	if inferTaskCapture {
 		// Infer the callable first so the launch arguments retain its
 		// private parameter types during eager evaluation.
 		shape := taskCallShape(expr, len(callable.Parameters), callable.Variadic, callable.Result.Kind == Void)
+		shape.VariadicLiteral = literal
 		c.taskLaunch.Inferred = &shape
 	}
-	if controlled && c.callControl.Kind == ast.DeferCall && !callable.Generic {
+	if c.isDeferredCall(expr) && expr.GoSpread == nil && !callable.Generic && !expr.DeferCaptureArguments {
 		ref := typeRefFromType(callable, expr.Span)
 		expr.DeferSignature = &ref
 		for i, argument := range expr.Arguments {

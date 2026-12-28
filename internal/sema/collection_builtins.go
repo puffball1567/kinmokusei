@@ -73,6 +73,7 @@ func (c *Checker) checkCollectionCap(expr *ast.CallExpr) Type {
 
 func (c *Checker) checkCollectionAppend(expr *ast.CallExpr) Type {
 	expr.Builtin = ast.AppendCall
+	expr.InlineAppendElements = false
 	if len(expr.TypeArguments) != 0 {
 		c.report(expr.Span, "append does not accept type arguments")
 	}
@@ -105,11 +106,20 @@ func (c *Checker) checkCollectionAppend(expr *ast.CallExpr) Type {
 		return destination
 	}
 	if expr.Expanded {
+		if len(expr.Arguments) == 2 {
+			literal, isLiteral := expr.Arguments[1].(*ast.ArrayLiteralExpr)
+			if _, goElement := goTypeOf(element); isLiteral && goElement && !typeNameableForEmission(element) {
+				// Go can type each appended operand from the destination slice.
+				expr.InlineAppendElements = true
+				c.checkSliceElements(literal.Elements, element)
+				return destination
+			}
+		}
 		if len(expr.Arguments) != 2 {
 			c.report(expr.Span, fmt.Sprintf("spread append expects a destination and one expanded source, got %d arguments", len(expr.Arguments)))
 		}
 		if len(expr.Arguments) >= 2 {
-			source := c.checkSliceTransferSource(expr.Arguments[1], destination)
+			source := c.checkSliceTransferSource(expr, destination)
 			// Untyped nil acquires the variadic slice type, not the element type.
 			if source.Kind != Nil && !(isBuiltinByte(element) && isByteTransferSource(source)) {
 				sourceElement, sourceOK := c.sliceElementType(source, expr.Arguments[1].GetSpan())
@@ -127,19 +137,30 @@ func (c *Checker) checkCollectionAppend(expr *ast.CallExpr) Type {
 		}
 		return destination
 	}
-	for index := 1; index < len(expr.Arguments); index++ {
-		actual := c.checkStorageExpressionExpectedSlot(&expr.Arguments[index], element)
-		c.requireAssignable(element, actual, expr.Arguments[index].GetSpan())
-	}
+	c.checkSliceElements(expr.Arguments[1:], element)
 	return destination
+}
+
+func (c *Checker) checkSliceElements(elements []ast.Expression, element Type) {
+	for index := range elements {
+		actual := c.checkStorageExpressionExpectedSlot(&elements[index], element)
+		c.requireAssignable(element, actual, elements[index].GetSpan())
+	}
 }
 
 // A fresh literal can use the destination element type before its first
 // element defaults (or when empty). Existing slices keep their own type.
-func (c *Checker) checkSliceTransferSource(input ast.Expression, destination Type) Type {
+func (c *Checker) checkSliceTransferSource(expr *ast.CallExpr, destination Type) Type {
+	input := expr.Arguments[1]
 	if literal, ok := input.(*ast.ArrayLiteralExpr); ok {
 		if element, ok := c.sliceElementType(destination, literal.Span); ok {
-			return c.checkArrayLiteralExpected(literal, Type{Kind: Array, Name: "array", Element: &element})
+			slice := Type{Kind: Array, Name: "array", Element: &element}
+			if _, goElement := goTypeOf(element); expr.Builtin == ast.CopyCall && goElement && !typeNameableForEmission(element) {
+				expr.PrivateCopyLiteral = true
+				c.checkSliceElements(literal.Elements, element)
+				return slice
+			}
+			return c.checkExpressionExpected(literal, slice)
 		}
 	}
 	return c.singleValue(c.checkExpression(input), input.GetSpan())
@@ -147,6 +168,7 @@ func (c *Checker) checkSliceTransferSource(input ast.Expression, destination Typ
 
 func (c *Checker) checkCollectionCopy(expr *ast.CallExpr) Type {
 	expr.Builtin = ast.CopyCall
+	expr.PrivateCopyLiteral = false
 	values, spans := c.checkBuiltinCallInputs(expr, "copy", 2)
 	c.recordBuiltinMultipleResult(expr, builtins["int"])
 	if len(values) < 2 {

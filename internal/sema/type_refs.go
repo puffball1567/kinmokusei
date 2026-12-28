@@ -142,6 +142,7 @@ func (c *Checker) markResolvedTypeRefs(program *ast.Program) {
 			visitExpression(expression.Object)
 			visitExpression(expression.Value)
 			visitType(&expression.ResultType)
+			visitType(expression.GoMethodReceiver)
 		case *ast.UnaryExpr:
 			visitExpression(expression.Operand)
 			visitType(&expression.AssertionType)
@@ -151,8 +152,8 @@ func (c *Checker) markResolvedTypeRefs(program *ast.Program) {
 			visitType(&expression.ResultType)
 		case *ast.TaskStartExpr:
 			visitExpression(expression.Call)
-			for i := range expression.InterfaceInputs {
-				visitType(&expression.InterfaceInputs[i])
+			for i := range expression.InputTypes {
+				visitType(&expression.InputTypes[i])
 			}
 			visitType(&expression.ValueType)
 		case *ast.AwaitExpr:
@@ -171,8 +172,8 @@ func (c *Checker) markResolvedTypeRefs(program *ast.Program) {
 			for i := range expression.CaptureArgumentTypes {
 				visitType(&expression.CaptureArgumentTypes[i])
 			}
-			for i := range expression.DeferInterfaceInputs {
-				visitType(&expression.DeferInterfaceInputs[i])
+			for i := range expression.DeferInputTypes {
+				visitType(&expression.DeferInputTypes[i])
 			}
 			if expression.DeferSignature != nil {
 				visitType(expression.DeferSignature)
@@ -213,7 +214,11 @@ func (c *Checker) markResolvedTypeRefs(program *ast.Program) {
 				visitExpression(element)
 			}
 		case *ast.ObjectLiteralExpr:
-			visitType(expression.ResolvedMapType)
+			if expression.ResolvedMapType != nil {
+				visitType(&expression.ResolvedMapType.Type)
+				visitType(expression.ResolvedMapType.FirstKeyType)
+				visitType(expression.ResolvedMapType.FirstValueType)
+			}
 			for i := range expression.ResolvedFieldTypes {
 				visitType(&expression.ResolvedFieldTypes[i])
 			}
@@ -222,7 +227,11 @@ func (c *Checker) markResolvedTypeRefs(program *ast.Program) {
 				visitExpression(field.Value)
 			}
 		case *ast.GoCompositeLiteralExpr:
-			visitType(expression.ResolvedMapType)
+			if expression.ResolvedMapType != nil {
+				visitType(&expression.ResolvedMapType.Type)
+				visitType(expression.ResolvedMapType.FirstKeyType)
+				visitType(expression.ResolvedMapType.FirstValueType)
+			}
 			visitType(&expression.Type)
 			for _, field := range expression.Fields {
 				visitExpression(field.Key)

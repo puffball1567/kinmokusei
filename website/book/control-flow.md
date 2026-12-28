@@ -529,7 +529,21 @@ An untyped comparison argument takes its boolean type from the deferred
 call's parameter. Its value is captured when the defer is registered.
 An imported generic Go call uses its inferred parameter types when registering
 a defer. A concrete argument passed to an interface retains its dynamic type,
-including a typed nil pointer.
+including a typed nil pointer. A named array passed to an unnamed array
+parameter is copied at registration, while an equivalent slice argument
+continues to share its backing storage.
+If the generic function can be instantiated with accessible type arguments,
+its signature can also supply an unexported interface or integer parameter
+type. Callback inference, spread and shift expressions use that context.
+Calls that infer an unexported type argument can capture typed values and
+preserve the original Go call. A runtime shift can use the exact integer type
+of another argument, including an unexported type. The shift still evaluates
+in argument order. If the shift needs an unexported type and no other argument
+has that type, the call must supply the type through its callable signature
+or pass an already typed value.
+A shift passed to an interface keeps Go's concrete value type. For example,
+`1 << count` has dynamic type `int`, and a shift of an untyped Go rune
+constant has dynamic type `rune`.
 The [exception-block example](../examples/control-flow-boundaries#defer-inside-exception-blocks)
 shows the difference between leaving a block and returning from a function.
 

@@ -50,7 +50,7 @@ func (c *Checker) checkGenericCallbackArguments(call *ast.CallExpr, callable Typ
 				c.inferNativeConstraintArguments(callable.TypeParameters, contexts)
 				context := c.substituteNativeTypeParameters(formal, contexts)
 				if !containsUnboundCallbackType(context, contexts) {
-					actual = c.checkExpressionExpectedSlot(&call.Arguments[i], context)
+					actual = c.checkCallArgumentExpected(call, i, context, nil)
 				} else if canDeferGenericLiteral(argument) {
 					literals = append(literals, i)
 					continue

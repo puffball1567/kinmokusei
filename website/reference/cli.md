@@ -30,6 +30,9 @@ arguments are source inputs. To pass program arguments, use `build` and
 invoke the output directly. Core compilation commands consume the locked
 target and dependencies without updating them.
 
+Native programs started by `keika run` inherit the invocation directory.
+Relative paths opened by the program are resolved from that directory.
+
 ## Running WebAssembly
 
 **Since v0.4.18.** Set the [project target](./project-files#target) to

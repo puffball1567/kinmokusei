@@ -238,11 +238,64 @@ the original interface. Variadic arguments are converted individually.
 Expanding a slice still requires an assignable slice type. For example,
 `[]int` cannot expand into `...any`.
 
+In ordinary calls, `go` statements, Tasks, and `defer`, a fresh spread
+literal uses the Go variadic element type. The type can be private to the
+Go package when the callable signature supplies it, including a signature
+inferred from fixed arguments. For example, `lib.Inspect([lib.Item(3), nil]...)`
+can supply pointers to a private type, and `lib.Sum([1, 127 << bits]...)`
+uses the width of the Go numeric element type. Spreading `[]...` passes
+a non-nil empty slice with zero capacity. A `defer` evaluates the callee
+and literal elements when it registers the call, and the deferred Go
+function can call `recover()` directly during unwinding.
+
+For an ordinary slice parameter, `lib.Batch([lib.Seed(3), 1])` can also
+use a private Go element type. The first value must already have the
+parameter's element type. Later values use the same assignment rules as
+elements in a Go slice literal. This works with unnamed slices and Go
+parameters declared with a private named slice type. For an empty slice,
+use a value of the required slice type returned by the Go package.
+
+A slice literal can also supply the type argument to a generic Go call.
+In `lib.Total([lib.Seed(3), 1]...)`, the first element determines the slice
+element type when no parameter context fixes it. Go then infers the type
+argument from that slice, even when `Seed` returns a private type.
+
+With `append(dst, [1, 2]...)`, the destination slice determines
+the element type even if it is private to a Go package. The output retains
+the destination's Go slice type. `append(dst, []...)` preserves its length,
+capacity, and nil state.
+
+`copy(dst, [1, 2])` writes `1` and `2` into the first two positions of `dst`
+when it has room for both. It returns the number of elements written and
+leaves any remaining positions alone. The destination supplies the element
+type, including a private Go type. `go copy(...)` and `defer copy(...)`
+evaluate the destination and source when the call is scheduled.
+
+If `lib.UsePair` takes a fixed array of two private Go values, you can call
+`lib.UsePair([lib.Element(1), 2])` when `Element` returns the array's element
+type. The first value supplies that type, and the parameter supplies the
+length. The same rule applies when a Go map key supplies the fixed array
+type.
+
+For a map parameter with private Go types, the first entry supplies the
+types that cannot be named from the caller. If the key type is private and
+the value type is `byte`, `lib.UseTable({[lib.Key(1)]: 255})` gets the key
+type from `Key` and the value type from the parameter. An accessible pointer
+or interface type can also give `nil` its type. Later entries use the same
+map types. Use a map value returned by the Go package for an empty map of
+private types.
+
 When a public Go bound uses `comparable` to filter array or struct types,
 declare the element type parameters before the bound that depends on them.
 For example, with `Pair<E>` combining `~[2]E` and `comparable`, write
 `<E extends comparable, T extends Pair<E>>`. This order lets Go load the
 generated package from a separate module.
+
+Go interfaces with type sets, such as `cmp.Ordered`, can be used as generic
+bounds (`T extends cmp.Ordered`) and in constraint declarations. `keika check`
+reports an error when a value type such as a parameter or slice element uses
+`cmp.Ordered` directly. Parameters and slice elements may use the bound type
+parameter `T`.
 
 ## Calls and operations
 

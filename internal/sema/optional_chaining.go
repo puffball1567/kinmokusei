@@ -2,11 +2,14 @@ package sema
 
 import (
 	"fmt"
+	gotypes "go/types"
+
 	"github.com/puffball1567/kinmokusei/internal/ast"
 )
 
 func (c *Checker) checkOptionalChain(expr *ast.OptionalChainExpr, expected *Type) Type {
 	expr.ResultType, expr.Checked, expr.ForwardChecked = ast.TypeRef{}, false, false
+	expr.GoMethodReceiver = nil
 	object := c.singleValue(c.checkExpression(expr.Object), expr.Object.GetSpan())
 	base := baseOfNullable(object)
 	if base.Kind == Invalid {
@@ -58,12 +61,13 @@ func (c *Checker) checkOptionalChain(expr *ast.OptionalChainExpr, expected *Type
 		c.report(expr.Value.GetSpan(), "optional chaining requires an ordinary value or void call; handle Result, Task and multiple results explicitly")
 		return Type{Kind: Invalid}
 	}
-	if !typeNameableForEmission(value) {
+	if typeNameableForEmission(value) {
+		c.prepareGoTypeForEmission(&value, expr.Span)
+		expr.ResultType = typeRefFromType(value, expr.Span)
+	} else if !c.prepareInferredOptionalGoMethod(expr, base, value) {
 		c.report(expr.Span, "optional chaining result contains a private Go type; add an explicit public interface or named type context")
 		return Type{Kind: Invalid}
 	}
-	c.prepareGoTypeForEmission(&value, expr.Span)
-	expr.ResultType = typeRefFromType(value, expr.Span)
 	if value.Kind == Void {
 		return value
 	}
@@ -75,4 +79,41 @@ func (c *Checker) checkOptionalChain(expr *ast.OptionalChainExpr, expected *Type
 	}
 	expr.Checked = true
 	return Type{Kind: MultiValue, Results: []Type{value, builtins["boolean"]}}
+}
+
+// A Go method expression tells the helper the exact result type without
+// evaluating the method or requiring the generated package to name its result.
+func (c *Checker) prepareInferredOptionalGoMethod(expr *ast.OptionalChainExpr, receiver, value Type) bool {
+	call, ok := expr.Value.(*ast.CallExpr)
+	if !ok || len(call.Arguments) != 0 {
+		return false
+	}
+	member, ok := call.Callee.(*ast.MemberExpr)
+	if !ok || !member.Go || member.Object != expr.Receiver || receiver.GoType == nil {
+		return false
+	}
+	// A named Go function receiver needs only its declared name and type
+	// arguments. Its callable signature can mention additional private types.
+	if receiver.Kind == Function && goTypeNameObject(receiver.GoType) != nil {
+		receiver = Type{
+			Kind: GoNamed, Name: receiver.Name, GoType: receiver.GoType,
+			GoQualifier: receiver.GoQualifier, TypeArguments: receiver.TypeArguments,
+		}
+	}
+	if !typeNameableForEmission(receiver) || !gotypes.AssignableTo(gotypes.Typ[gotypes.UntypedNil], receiver.GoType) {
+		return false
+	}
+	selection := gotypes.NewMethodSet(receiver.GoType).Lookup(nil, member.Name)
+	if selection == nil || !selection.Obj().Exported() {
+		return false
+	}
+	signature := selection.Type().(*gotypes.Signature)
+	result, ok := goTypeOf(value)
+	if !ok || signature.Params().Len() != 0 || signature.Results().Len() != 1 || !gotypes.Identical(result, signature.Results().At(0).Type()) {
+		return false
+	}
+	c.prepareGoTypeForEmission(&receiver, expr.Span)
+	ref := typeRefFromType(receiver, expr.Span)
+	expr.GoMethodReceiver = &ref
+	return true
 }

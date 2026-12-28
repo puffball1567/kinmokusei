@@ -10,7 +10,7 @@ import (
 	kinmokuseiAST "github.com/puffball1567/kinmokusei/internal/ast"
 )
 
-func generateMapLiteral(target kinmokuseiAST.TypeRef, fields []kinmokuseiAST.ObjectField) (goast.Expr, error) {
+func generateMapLiteral(target kinmokuseiAST.MapLiteralType, fields []kinmokuseiAST.ObjectField) (goast.Expr, error) {
 	elements := make([]goast.Expr, len(fields))
 	for i, field := range fields {
 		key, err := generateExpression(field.MapKey())
@@ -24,7 +24,10 @@ func generateMapLiteral(target kinmokuseiAST.TypeRef, fields []kinmokuseiAST.Obj
 		elements[i] = &goast.KeyValueExpr{Key: key, Value: value}
 	}
 	orderFieldValues(fields, elements)
-	literal := &goast.CompositeLit{Type: goType(target), Elts: elements}
+	if target.InferFromFirst {
+		return inferredGoMapLiteral(target, elements), nil
+	}
+	literal := &goast.CompositeLit{Type: goType(target.Type), Elts: elements}
 	// Named literals in Go control-flow headers need parentheses.
 	return &goast.ParenExpr{X: literal}, nil
 }
@@ -280,14 +283,22 @@ func generateUncheckedExpression(expr kinmokuseiAST.Expression, storePath bool) 
 			}
 			return &goast.CallExpr{Fun: goast.NewIdent("close"), Args: args}, nil
 		}
+		if expr.PrivateCopyLiteral {
+			return generatePrivateCopyLiteral(expr)
+		}
 		if expr.Builtin >= kinmokuseiAST.LenCall && expr.Builtin <= kinmokuseiAST.ImagCall {
 			name := map[kinmokuseiAST.BuiltinCallKind]string{
 				kinmokuseiAST.LenCall: "len", kinmokuseiAST.CapCall: "cap", kinmokuseiAST.AppendCall: "append", kinmokuseiAST.CopyCall: "copy", kinmokuseiAST.DeleteCall: "delete",
 				kinmokuseiAST.ClearCall: "clear", kinmokuseiAST.MinCall: "min", kinmokuseiAST.MaxCall: "max",
 				kinmokuseiAST.ComplexCall: "complex", kinmokuseiAST.RealCall: "real", kinmokuseiAST.ImagCall: "imag",
 			}[expr.Builtin]
-			args := make([]goast.Expr, len(expr.Arguments))
-			for i, argument := range expr.Arguments {
+			arguments := expr.Arguments
+			if expr.InlineAppendElements {
+				literal := arguments[1].(*kinmokuseiAST.ArrayLiteralExpr)
+				arguments = append([]kinmokuseiAST.Expression{arguments[0]}, literal.Elements...)
+			}
+			args := make([]goast.Expr, len(arguments))
+			for i, argument := range arguments {
 				generated, err := generateExpression(argument)
 				if err != nil {
 					return nil, err
@@ -295,11 +306,15 @@ func generateUncheckedExpression(expr kinmokuseiAST.Expression, storePath bool) 
 				args[i] = generated
 			}
 			call := &goast.CallExpr{Fun: goast.NewIdent(name), Args: args}
-			orderExpressionList(expr.Arguments, args)
+			orderExpressionList(arguments, args)
 			if expr.MultipleArgumentCount > 0 && expr.MultipleArgumentResult != nil {
 				return generateCapturedMultipleCall(expr, call), nil
 			}
-			if expr.Expanded {
+			if expr.InlineAppendElements && len(args) == 1 {
+				// An empty source preserves the destination's length, capacity and nil state.
+				call.Args = append(args, goast.NewIdent("nil"))
+				call.Ellipsis = token.Pos(1)
+			} else if expr.Expanded && !expr.InlineAppendElements {
 				call.Ellipsis = token.Pos(1)
 			}
 			return call, nil
@@ -411,6 +426,12 @@ func generateUncheckedExpression(expr kinmokuseiAST.Expression, storePath bool) 
 		if expr.Expanded {
 			call.Ellipsis = token.Pos(1)
 		}
+		if spread := expr.GoSpread; spread != nil {
+			if err := expandGoVariadicLiteral(call); err != nil {
+				return nil, err
+			}
+			bindGoCall(call, goast.NewIdent(goSpreadBinderName(*spread)), spread.BoundArguments)
+		}
 		if expr.CallbackResult != nil {
 			return scopedCallbackCall(call, *expr.CallbackResult), nil
 		}
@@ -464,6 +485,12 @@ func generateUncheckedExpression(expr kinmokuseiAST.Expression, storePath bool) 
 			elements = append(elements, generated)
 		}
 		orderExpressionList(expr.Elements, elements)
+		if expr.InferredGoElement {
+			if expr.ResolvedType.IsFixedArray() {
+				return inferredGoFixedArrayLiteral(elements), nil
+			}
+			return inferredGoSliceLiteral(elements), nil
+		}
 		literal := &goast.CompositeLit{Type: goType(expr.ResolvedType), Elts: elements}
 		if !expr.ResolvedType.IsArray() {
 			// Go can parse the opening brace of a named literal in an if,

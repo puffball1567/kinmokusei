@@ -35,7 +35,7 @@ func (c *Checker) checkReadyGenericLiterals(call *ast.CallExpr, callable Type, b
 			remaining = append(remaining, i)
 			continue
 		}
-		actual := c.checkExpressionExpectedSlot(&call.Arguments[i], context)
+		actual := c.checkCallArgumentExpected(call, i, context, nil)
 		actuals[i] = c.singleValue(actual, call.Arguments[i].GetSpan())
 		c.inferGenericArgumentContext(formal, actuals[i], bindings)
 	}

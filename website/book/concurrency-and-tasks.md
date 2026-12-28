@@ -42,6 +42,17 @@ defined boolean type from a Go package.
 A runtime shift such as `1.0 << count` also retains the Go parameter's
 integer type, including an unexported type. A negative shift count panics
 during argument evaluation before the task starts.
+An imported generic Go call also applies the original assignment rules to
+direct and forwarded arguments. A named slice can supply an unnamed slice
+parameter, and a bidirectional channel can supply a directional parameter.
+Leading arguments can infer a private Go type while later arguments are
+assigned to a private Go interface. A typed nil pointer still has a dynamic
+type after assignment to an interface.
+For a variadic Go parameter with a private interface type, a Task can spread
+an inline literal such as `const task = go ops.Inspect([ops.Item(3)]...);`.
+The elements use the parameter's type context and are evaluated before launch.
+Spreading `[]...` supplies a non-nil empty slice. Omitting all variadic
+arguments supplies a nil slice.
 
 The compiler rejects copying, reassigning, capturing, storing, escaping, returning, or multiply consuming a task.
 

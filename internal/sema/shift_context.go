@@ -3,9 +3,86 @@ package sema
 import (
 	goast "go/ast"
 	gotypes "go/types"
+	"slices"
 
 	"github.com/puffball1567/kinmokusei/internal/ast"
 )
+
+// A deferred shift must get its integer width at registration. An earlier
+// argument can supply the exact type of its temporary. If only a later
+// argument has that type, capture in the underlying integer type first and
+// restore the named type after the later argument has been evaluated.
+func (c *Checker) prepareDeferredShiftCaptures(call *ast.CallExpr, probe goGenericCallProbe, instance gotypes.Instance) bool {
+	signature := instance.Type.(*gotypes.Signature)
+	var targets []Type
+	var witnesses []int
+	for i, argument := range call.Arguments {
+		actual, _ := goTypeOf(probe.actuals[i])
+		if !isUntypedCaptureInput(actual) || isUntypedBoolean(probe.actuals[i]) || !c.hasDeferredShift(argument) {
+			continue
+		}
+		formal := goGenericCallParameter(signature, i, probe.expanded)
+		if _, parameter := gotypes.Unalias(formal).(*gotypes.TypeParam); !parameter && underlyingGoInterface(formal) != nil {
+			// Go boxes an untyped shift using its default concrete type.
+			// Keep that value in the temporary even when the interface is private.
+			formal = gotypes.Default(actual)
+		}
+		target, err := kinmokuseiTypeFromGo(formal)
+		if err != nil || !target.IsInteger() {
+			return false
+		}
+		if targets == nil {
+			targets = make([]Type, len(call.Arguments))
+			witnesses = make([]int, len(call.Arguments))
+			probe.actuals = slices.Clone(probe.actuals)
+			probe.numeric = slices.Clone(probe.numeric)
+		}
+		storage := target
+		if !typeNameableForEmission(target) {
+			witnesses[i] = deferredShiftTypeWitness(probe.actuals, witnesses, i, formal)
+			if witnesses[i] == 0 {
+				return false
+			}
+			if witnesses[i] > i+1 {
+				storage, err = kinmokuseiTypeFromGo(formal.Underlying())
+				if err != nil || !storage.IsInteger() {
+					return false
+				}
+			}
+		}
+		targets[i] = storage
+		probe.actuals[i] = target
+		probe.numeric[i] = gotypes.TypeAndValue{}
+	}
+	if !probe.matches(instance, false) {
+		return false
+	}
+	if targets != nil {
+		call.DeferArgumentWitnesses = witnesses
+		call.CaptureArgumentTypes = make([]ast.TypeRef, len(targets))
+		for i, target := range targets {
+			if target.Kind != Invalid && (witnesses[i] == 0 || witnesses[i] > i+1) {
+				span := call.Arguments[i].GetSpan()
+				c.prepareGoTypeForEmission(&target, span)
+				call.CaptureArgumentTypes[i] = typeRefFromType(target, span)
+			}
+		}
+	}
+	return true
+}
+
+func deferredShiftTypeWitness(arguments []Type, witnesses []int, shift int, target gotypes.Type) int {
+	for i, argument := range arguments {
+		// A shift waiting for a later argument still holds its underlying type.
+		if i == shift || witnesses[i] > i+1 {
+			continue
+		}
+		if typ, ok := goTypeOf(argument); ok && gotypes.Identical(typ, target) {
+			return i + 1
+		}
+	}
+	return 0
+}
 
 // A runtime shift of an untyped constant acquires its type from its context.
 // Preserve that expression until a destination or typed peer is available:

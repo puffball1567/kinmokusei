@@ -14,11 +14,17 @@ func inferredTaskName(shape ast.TaskCallShape) string {
 	if shape.InferCallee {
 		kind = "TaskCall"
 	}
+	if shape.BoundArguments > 0 {
+		kind = fmt.Sprintf("TaskBind%d", shape.BoundArguments)
+	}
 	if shape.Void {
 		kind = "Void" + kind
 	}
 	if arity := len(shape.TupleLayout); arity > 0 {
 		kind += fmt.Sprintf("Tuple%d", arity)
+	}
+	if shape.VariadicLiteral == ast.EmptyVariadicSlice {
+		kind += "EmptySpread"
 	}
 	return fmt.Sprintf("__kinmokusei%s_%d_%t", kind, shape.Parameters, shape.Variadic)
 }
@@ -27,7 +33,7 @@ func inferredTaskName(shape ast.TaskCallShape) string {
 // result from fn, and the second call retains the original parameter context
 // for untyped constants, nil, generic functions and variadic arguments.
 // If fn still needs argument context, sema has verified that taskCall(fn,
-// args...) infers the same instantiation as fn(args...).
+// args...) or taskBind(fn, prefix...)(suffix...) infers the same instantiation.
 func generateInferredTask(expr *ast.TaskStartExpr) (goast.Expr, error) {
 	value, err := generateExpression(expr.Call)
 	if err != nil {
@@ -35,22 +41,27 @@ func generateInferredTask(expr *ast.TaskStartExpr) (goast.Expr, error) {
 	}
 	call := value.(*goast.CallExpr)
 	launcher := goast.NewIdent(inferredTaskName(*expr.Inferred))
+	if expr.Inferred.VariadicLiteral != ast.NoVariadicLiteral {
+		if err := expandGoVariadicLiteral(call); err != nil {
+			return nil, err
+		}
+	}
 	if layout := expr.Inferred.TupleLayout; layout != "" {
 		// The producer is the sole argument to the packer and runs before
 		// launch. No producer expression is copied into the worker.
 		var explicit []ast.TypeRef
-		for _, ref := range expr.InterfaceInputs {
+		for _, ref := range expr.InputTypes {
 			if ref.IsSpecified() {
 				explicit = append(explicit, ref)
 			}
 		}
 		pack := indexedGoType(goast.NewIdent(taskTuplePackerName(layout)), explicit)
 		call.Args = []goast.Expr{&goast.CallExpr{Fun: pack, Args: call.Args}}
-	} else if len(expr.InterfaceInputs) != 0 {
-		if len(expr.InterfaceInputs) != len(call.Args) {
-			return nil, fmt.Errorf("generic Task has %d input contexts for %d arguments", len(expr.InterfaceInputs), len(call.Args))
+	} else if len(expr.InputTypes) != 0 {
+		if len(expr.InputTypes) != len(call.Args) {
+			return nil, fmt.Errorf("generic Task has %d input contexts for %d arguments", len(expr.InputTypes), len(call.Args))
 		}
-		for i, ref := range expr.InterfaceInputs {
+		for i, ref := range expr.InputTypes {
 			if ref.IsSpecified() {
 				call.Args[i] = &goast.CallExpr{Fun: goType(ref), Args: []goast.Expr{call.Args[i]}}
 			}
@@ -60,7 +71,7 @@ func generateInferredTask(expr *ast.TaskStartExpr) (goast.Expr, error) {
 		call.Args = append([]goast.Expr{call.Fun}, call.Args...)
 		call.Fun = launcher
 	} else {
-		call.Fun = &goast.CallExpr{Fun: launcher, Args: []goast.Expr{call.Fun}}
+		bindGoCall(call, launcher, expr.Inferred.BoundArguments)
 	}
 	return call, nil
 }
@@ -134,16 +145,7 @@ func __kinmokuseiAwait[R any](task *__kinmokuseiTask[R]) R {
 			continue
 		}
 		launched[name] = true
-		var types, params, args []string
-		for i := 0; i < shape.Parameters; i++ {
-			typ, arg := fmt.Sprintf("P%d", i), fmt.Sprintf("a%d", i)
-			types = append(types, typ)
-			if shape.Variadic && i == shape.Parameters-1 {
-				typ, arg = "..."+typ, arg+"..."
-			}
-			params = append(params, fmt.Sprintf("a%d %s", i, typ))
-			args = append(args, arg)
-		}
+		types, params, args := goCallParameters(shape.Parameters, shape.Variadic)
 		parameters := strings.Join(params, ",")
 		fn := "func(" + parameters + ") R"
 		launchParameters := parameters
@@ -165,12 +167,15 @@ func __kinmokuseiAwait[R any](task *__kinmokuseiTask[R]) R {
 		} else {
 			types = append(types, "R")
 		}
-		head := fmt.Sprintf("func %s[%s any](fn %s", name, strings.Join(types, ","), fn)
 		if shape.InferCallee {
+			head := fmt.Sprintf("func %s[%s any](fn %s", name, strings.Join(types, ","), fn)
 			helpers = append(helpers, fmt.Sprintf("%s, %s) %s { return %s }\n", head, launchParameters, result, start))
 		} else {
-			closure := "func(" + parameters + ") " + result
-			helpers = append(helpers, fmt.Sprintf("%s) %s { return %s { return %s } }\n", head, closure, closure, start))
+			setup := ""
+			if shape.VariadicLiteral == ast.EmptyVariadicSlice {
+				setup = emptyGoVariadicSlice(shape.Parameters - 1)
+			}
+			helpers = append(helpers, goCallBinder(name, types, params, shape.BoundArguments, fn, " "+result, setup+"return "+start))
 		}
 	}
 	sort.Strings(helpers)

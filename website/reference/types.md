@@ -736,6 +736,15 @@ absent. Optional void calls can stand alone as statements. Result, Task and
 ordinary multiple-result calls require an explicit receiver guard and their
 normal handling.
 
+**Since v0.4.20.** An imported Go value with an accessible, nil-capable type
+can call a zero-argument method through `?.` even if it returns a private Go
+type. This also works with a type parameter whose bound permits a nil
+comparison and declares the method. If `Score()` returns a private integer
+type, use `const [score, present] = holder?.Score()` and check `present`. If
+`Payload()` returns a pointer to a private type, use
+`const payload = holder?.Payload()` and check `payload !== null`.
+Postfix `!` requires a type accessible to the generated Go package.
+
 The operator protects only the receiver immediately before `?.`. For example,
 if `user.next` is nullable, use `user?.next?.name`, rather than
 `user?.next.name`. Parentheses end the short-circuited chain:

@@ -18,6 +18,7 @@ type goGenericCallProbe struct {
 	numeric      []gotypes.TypeAndValue
 	callbacks    goCallbackProbes
 	captureTuple bool
+	boundPrefix  int
 }
 
 func (p goGenericCallProbe) matches(want gotypes.Instance, capture bool) bool {
@@ -25,22 +26,41 @@ func (p goGenericCallProbe) matches(want gotypes.Instance, capture bool) bool {
 	return err == nil && sameGoInstantiation(got, want)
 }
 
+// Bind the shortest prefix that infers the original function. The returned
+// function supplies the original assignment context for the remaining arguments.
+func (p goGenericCallProbe) matchingBoundPrefix(want gotypes.Instance) int {
+	for n := 1; n <= min(len(p.actuals), p.signature.Params().Len()-1); n++ {
+		p.boundPrefix = n
+		if p.matches(want, true) {
+			return n
+		}
+	}
+	return 0
+}
+
 // A generic capture helper infers each parameter from both fn and its input.
-// A concrete value assignable to an interface can make those two inferences
-// conflict. Apply only the interface conversions in the original checked call,
-// then require the helper to reproduce that call's complete instantiation.
-func (probe goGenericCallProbe) interfaceInputs(instance gotypes.Instance) []Type {
+// Ordinary assignment can admit different types, such as a named slice for
+// an unnamed parameter or a bidirectional channel for a send-only parameter.
+// Use the checked parameter type if the helper can then infer the same call.
+func (probe goGenericCallProbe) assignmentInputs(instance gotypes.Instance) []Type {
 	sig := instance.Type.(*gotypes.Signature)
 	var targets []Type
 	for i, actual := range probe.actuals {
 		formal := goGenericCallParameter(sig, i, probe.expanded)
-		if _, ok := probe.callbacks[i]; ok || underlyingGoInterface(formal) == nil {
+		if _, ok := probe.callbacks[i]; ok {
 			continue
 		}
 		if _, param := gotypes.Unalias(formal).(*gotypes.TypeParam); param {
 			continue
 		}
-		if typ, ok := goTypeOf(actual); ok && gotypes.Identical(typ, formal) {
+		typ, typed := goTypeOf(actual)
+		if typed && gotypes.Identical(typ, formal) {
+			continue
+		}
+		// Keep numeric literals and runtime shifts in the original context.
+		// The interface path also supports nil and native method projections
+		// whose expression types the Go probe cannot represent directly.
+		if underlyingGoInterface(formal) == nil && (!typed || !gotypes.AssignableTo(typ, formal) || isUntypedCaptureInput(typ)) {
 			continue
 		}
 		target, err := kinmokuseiTypeFromGo(formal)
@@ -62,6 +82,11 @@ func (probe goGenericCallProbe) interfaceInputs(instance gotypes.Instance) []Typ
 		return nil
 	}
 	return targets
+}
+
+func isUntypedCaptureInput(typ gotypes.Type) bool {
+	basic, _ := typ.(*gotypes.Basic)
+	return basic != nil && basic.Info()&gotypes.IsUntyped != 0
 }
 
 func sameGoInstantiation(a, b gotypes.Instance) bool {
@@ -161,9 +186,18 @@ func (p goGenericCallProbe) infer(capture bool) (gotypes.Instance, error) {
 			packageInfo.Scope().Insert(gotypes.NewVar(0, packageInfo, tuple, goTaskTupleType(tupleFields)))
 			arguments = []goast.Expr{goast.NewIdent(tuple)}
 		}
-		packageInfo.Scope().Insert(gotypes.NewFunc(gotoken.NoPos, packageInfo, name, goCaptureSignature(p.signature, tupleArity)))
-		arguments = append([]goast.Expr{functionExpression}, arguments...)
-		functionExpression = goast.NewIdent(name)
+		packageInfo.Scope().Insert(gotypes.NewFunc(gotoken.NoPos, packageInfo, name, goCaptureSignature(p.signature, tupleArity, p.boundPrefix)))
+		helper := goast.NewIdent(name)
+		if p.boundPrefix > 0 {
+			functionExpression = &goast.CallExpr{
+				Fun:  helper,
+				Args: append([]goast.Expr{functionExpression}, arguments[:p.boundPrefix]...),
+			}
+			arguments = arguments[p.boundPrefix:]
+		} else {
+			arguments = append([]goast.Expr{functionExpression}, arguments...)
+			functionExpression = helper
+		}
 	}
 	call := &goast.CallExpr{Fun: functionExpression, Args: arguments}
 	packageInfo.MarkComplete()
@@ -198,7 +232,7 @@ func (p goGenericCallProbe) infer(capture bool) (gotypes.Instance, error) {
 
 // Both Task launch and defer registration can pass the function and its
 // arguments to one helper. Model each parameter and result independently.
-func goCaptureSignature(signature *gotypes.Signature, tupleArity int) *gotypes.Signature {
+func goCaptureSignature(signature *gotypes.Signature, tupleArity, boundPrefix int) *gotypes.Signature {
 	args := make([]*gotypes.Var, signature.Params().Len())
 	results := make([]*gotypes.Var, signature.Results().Len())
 	parameters := make([]*gotypes.TypeParam, len(args)+len(results))
@@ -216,6 +250,14 @@ func goCaptureSignature(signature *gotypes.Signature, tupleArity int) *gotypes.S
 		}
 	}
 	fn := gotypes.NewSignatureType(nil, nil, nil, gotypes.NewTuple(args...), gotypes.NewTuple(results...), signature.Variadic())
+	var helperResults *gotypes.Tuple
+	variadic := signature.Variadic()
+	if boundPrefix > 0 {
+		tail := gotypes.NewSignatureType(nil, nil, nil, gotypes.NewTuple(args[boundPrefix:]...), nil, variadic)
+		helperResults = gotypes.NewTuple(gotypes.NewParam(0, nil, "", tail))
+		args = args[:boundPrefix]
+		variadic = false
+	}
 	if tupleArity > 0 {
 		fields := make([]gotypes.Type, tupleArity)
 		for i := range fields {
@@ -223,9 +265,10 @@ func goCaptureSignature(signature *gotypes.Signature, tupleArity int) *gotypes.S
 			fields[i] = parameters[min(i, len(args)-1)]
 		}
 		args = []*gotypes.Var{gotypes.NewParam(0, nil, "", goTaskTupleType(fields))}
+		variadic = false
 	}
 	all := append([]*gotypes.Var{gotypes.NewParam(0, nil, "", fn)}, args...)
-	return gotypes.NewSignatureType(nil, nil, parameters, gotypes.NewTuple(all...), nil, signature.Variadic() && tupleArity == 0)
+	return gotypes.NewSignatureType(nil, nil, parameters, gotypes.NewTuple(all...), helperResults, variadic)
 }
 
 func goTaskTupleType(types []gotypes.Type) *gotypes.Struct {

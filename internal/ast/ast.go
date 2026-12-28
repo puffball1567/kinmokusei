@@ -36,6 +36,7 @@ type Program struct {
 	NativeTypeMethodSets map[source.Span]NativeTypeMethodSet
 	CallbackBindings     map[CallbackBinding]bool
 	InferredTasks        map[TaskCallShape]bool
+	GoSpreadCalls        map[GoSpreadCallShape]bool
 	// UnimportedReferences prevents aliases from exposing their runtime target's
 	// original source spelling after modules are flattened.
 	UnimportedReferences map[source.Span]bool
@@ -1052,23 +1053,45 @@ func (e *PropagateExpr) GetSpan() source.Span { return e.Span }
 // TaskCallShape describes the callable remaining after any callback prefixes
 // have been captured. Go infers its parameter types and optional result.
 type TaskCallShape struct {
-	Parameters  int
-	Variadic    bool
-	Void        bool
-	InferCallee bool   // Pass the generic Go function and its arguments together.
-	TupleLayout string // One byte per forwarded result: 'e' for explicit type, 'i' for inferred.
+	Parameters      int
+	Variadic        bool
+	Void            bool
+	InferCallee     bool   // Pass the generic Go function and its arguments together.
+	BoundArguments  int    // Pass just these leading arguments with the callee.
+	TupleLayout     string // One byte per forwarded result: 'e' for explicit type, 'i' for inferred.
+	VariadicLiteral VariadicLiteral
+}
+
+// VariadicLiteral describes a spread literal whose element type must be
+// inferred from the callee.
+type VariadicLiteral uint8
+
+const (
+	NoVariadicLiteral VariadicLiteral = iota
+	VariadicElements
+	EmptyVariadicSlice
+)
+
+// GoSpreadCallShape describes a callable after any contextual callbacks
+// have captured their prefixes.
+type GoSpreadCallShape struct {
+	Parameters     int
+	Results        int
+	BoundArguments int
+	Empty          bool
+	Deferred       bool
 }
 
 type TaskStartExpr struct {
-	// InterfaceInputs describes conversions in a generic launch, indexed by
+	// InputTypes records assignment conversions in a generic launch, indexed by
 	// argument or by result for a sole multi-result argument.
-	InterfaceInputs []TypeRef
-	Inferred        *TaskCallShape
-	Call            *CallExpr
-	ValueType       TypeRef
-	ResultTask      bool
-	Void            bool
-	Span            source.Span
+	InputTypes []TypeRef
+	Inferred   *TaskCallShape
+	Call       *CallExpr
+	ValueType  TypeRef
+	ResultTask bool
+	Void       bool
+	Span       source.Span
 }
 
 func (*TaskStartExpr) expression()            {}
@@ -1098,6 +1121,7 @@ type CallExpr struct {
 	// MultipleArgumentCount records sole-call result expansion for capture lowering.
 	MultipleArgumentCount  int
 	MultipleArgumentResult *TypeRef
+	GoSpread               *GoSpreadCallShape
 	// CallbackResult is the result signature of a direct call that must save
 	// its dynamic callee. Statement and Task captures use their own scope.
 	CallbackResult       *TypeRef
@@ -1106,14 +1130,26 @@ type CallExpr struct {
 	// DeferSignature provides call-context types for runtime shifts captured by
 	// function-scoped defer lowering. It is metadata, never a source annotation.
 	DeferSignature *TypeRef
-	// DeferInterfaceInputs records the interface conversions needed to
+	// DeferInputTypes records the assignment conversions needed to
 	// preserve the Go instantiation during generic defer registration.
-	DeferInterfaceInputs []TypeRef
-	Arguments            []Expression
+	DeferInputTypes []TypeRef
+	// DeferContextFromCallee binds an instantiated Go function before supplying
+	// the arguments, so its private parameter types can be inferred.
+	DeferContextFromCallee bool
+	// DeferCaptureArguments snapshots inputs and preserves inference at the
+	// deferred invocation of a Go package function.
+	DeferCaptureArguments bool
+	// DeferArgumentWitnesses gives the one-based index of the argument
+	// supplying a private shift type. Zero means no witness. A later witness
+	// restores the named type after capture in CaptureArgumentTypes storage.
+	DeferArgumentWitnesses []int
+	Arguments              []Expression
 	// IntegerSizeArguments marks untyped numeric sizes that need an integer
 	// context when lowering introduces evaluation-order temporaries.
 	IntegerSizeArguments   []bool
 	MakeSliceTarget        bool // make[T] has a checked slice target, not a map hint or channel capacity.
+	InlineAppendElements   bool // The destination supplies a private Go type to the spread literal.
+	PrivateCopyLiteral     bool // Infer the source literal's element type from the destination slice.
 	Expanded               bool
 	Conversion             bool
 	NonNullConversion      bool // Native reference conversion validates the resulting non-null contract.
@@ -1213,9 +1249,10 @@ func (*ArrowExpr) expression()            {}
 func (e *ArrowExpr) GetSpan() source.Span { return e.Span }
 
 type ArrayLiteralExpr struct {
-	Elements     []Expression
-	ResolvedType TypeRef
-	Span         source.Span
+	Elements          []Expression
+	ResolvedType      TypeRef
+	InferredGoElement bool // The first value supplies a private Go element type.
+	Span              source.Span
 }
 
 func (*ArrayLiteralExpr) expression()            {}
@@ -1239,8 +1276,15 @@ func (f ObjectField) MapKey() Expression {
 	return &LiteralExpr{Kind: StringLiteral, Text: strconv.Quote(f.Name), Span: f.NameSpan}
 }
 
+type MapLiteralType struct {
+	Type           TypeRef
+	InferFromFirst bool
+	FirstKeyType   *TypeRef
+	FirstValueType *TypeRef
+}
+
 type ObjectLiteralExpr struct {
-	ResolvedMapType    *TypeRef
+	ResolvedMapType    *MapLiteralType
 	Fields             []ObjectField
 	ResolvedFieldTypes []TypeRef
 	ResolvedFieldNames []string
@@ -1251,7 +1295,7 @@ func (*ObjectLiteralExpr) expression()            {}
 func (e *ObjectLiteralExpr) GetSpan() source.Span { return e.Span }
 
 type GoCompositeLiteralExpr struct {
-	ResolvedMapType    *TypeRef
+	ResolvedMapType    *MapLiteralType
 	Type               TypeRef
 	Fields             []ObjectField
 	ResolvedFieldNames []string
@@ -1325,13 +1369,14 @@ func (e *MemberExpr) GetSpan() source.Span { return e.Span }
 // OptionalChainExpr captures Object once and evaluates Value only when it is
 // non-nil. Receiver is a synthetic reference to that captured snapshot.
 type OptionalChainExpr struct {
-	Object         Expression
-	Value          Expression
-	Receiver       *OptionalReceiverExpr
-	ResultType     TypeRef
-	Checked        bool // Value uses an explicit (payload, present) representation.
-	ForwardChecked bool // A nested chain already supplies the presence flag.
-	Span           source.Span
+	Object           Expression
+	Value            Expression
+	Receiver         *OptionalReceiverExpr
+	ResultType       TypeRef
+	GoMethodReceiver *TypeRef // A Go method expression supplies an inaccessible result type.
+	Checked          bool     // Value uses an explicit (payload, present) representation.
+	ForwardChecked   bool     // A nested chain already supplies the presence flag.
+	Span             source.Span
 }
 
 func (*OptionalChainExpr) expression()            {}

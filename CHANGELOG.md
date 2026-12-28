@@ -11,6 +11,86 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+## [0.4.20] - 2026-12-28
+
+- Infer private Go return types for optional zero-argument method calls on
+  accessible nil-capable Go receivers, including pointers, interfaces,
+  named collections and constrained type parameters. A nil receiver skips
+  the method, and a checked scalar result distinguishes a present zero from
+  an absent result.
+
+- Construct contextual map literals with private Go key or value types
+  when the first entry supplies the inaccessible types. The parameter's
+  accessible types provide context for constants, interface values and `nil`.
+
+- Pass slice literals to ordinary Go slice parameters with private element
+  types when the first value supplies that type. The remaining elements keep
+  the Go parameter's assignment context.
+
+- Reject Go constraint-only interfaces such as `cmp.Ordered` in value types
+  during `keika check`. They remain valid as generic bounds.
+
+- Run native executables from the directory where `keika run` was invoked so
+  relative file paths resolve from the caller's working directory.
+
+- Infer the element type of a slice literal from its first value when the
+  type is private to a Go package. A generic Go variadic call can infer its
+  type arguments from that slice.
+
+- Construct contextual fixed arrays with private Go element types when the
+  first value supplies the type. Pass them to Go functions or use them as
+  map keys without exposing the private type name in generated Go.
+
+- Expand variadic slice literals with private Go value types, including
+  named numbers, pointers, structs, and function values. Retain Go's
+  numeric context and recognize the visibility of a Go alias by its name.
+
+- Let spread literals passed to `append` get private Go element types from
+  the destination slice. Empty literals preserve the destination's nil state.
+
+- Let `copy` infer a private Go element type from the destination slice when
+  the source is a literal. Preserve eager argument capture in `go` and `defer`.
+
+- Expand slice literals into private Go variadic interface parameters in
+  `defer`. Evaluate arguments at registration and preserve direct Go
+  `recover()` during unwinding, including across `try/finally`.
+
+- Expand slice literals into private Go variadic interface parameters in
+  ordinary calls and `go` statements. Preserve the Go result list, callback
+  inference, and the distinction between empty and nil slices.
+
+- Expand inline slice literals when a Task calls a Go variadic function
+  with a private interface parameter. Empty literals preserve Go's non-nil
+  empty slice semantics.
+
+- Start a Task from a generic Go call when leading arguments infer a private
+  type and later concrete arguments are assigned to a private Go interface.
+  Preserve callback inference, variadic arguments and eager argument evaluation.
+
+- Preserve Go's default integer type when a deferred runtime shift is passed
+  to an interface, including private interfaces and variadic arguments.
+
+- Preserve a private integer type when the argument supplying it follows a
+  deferred runtime shift. Evaluate the shift in its original position and
+  restore the named type before registering the call.
+
+- Preserve the integer type of a runtime shift in a deferred generic Go call.
+  Registration can infer a private integer type from an earlier argument
+  with the same type, without evaluating that argument again.
+
+- Capture deferred generic Go calls that infer a private type argument and
+  accept an unexported interface parameter. Preserve typed nils, callback
+  inference, variadic calls, and panic recovery through exception blocks.
+
+- Register deferred generic Go calls with unexported parameter types when
+  the function's type arguments can be emitted. Preserve callback inference,
+  variadic arguments, and the integer type of runtime shifts.
+
+- Preserve Go assignment conversions when generic calls are captured by a Task
+  or `defer`. Named slices, maps, arrays and function values keep Go's
+  assignment rules, and bidirectional channels can supply directional inputs.
+  The same conversions apply to results forwarded as Task arguments.
+
 ## [0.4.19] - 2026-12-20
 
 - Preserve interface arguments when registering deferred generic Go calls,
@@ -1824,7 +1904,8 @@ changes source/public APIs and requires the migration described below.
 - Release archives built with Go 1.27 and checked against supported Go 1.23,
   Go 1.26, and Go 1.27 toolchains.
 
-[Unreleased]: https://github.com/puffball1567/kinmokusei/compare/v0.4.19...HEAD
+[Unreleased]: https://github.com/puffball1567/kinmokusei/compare/v0.4.20...HEAD
+[0.4.20]: https://github.com/puffball1567/kinmokusei/compare/v0.4.19...v0.4.20
 [0.4.19]: https://github.com/puffball1567/kinmokusei/compare/v0.4.18...v0.4.19
 [0.4.18]: https://github.com/puffball1567/kinmokusei/compare/v0.4.17...v0.4.18
 [0.4.17]: https://github.com/puffball1567/kinmokusei/compare/v0.4.16...v0.4.17

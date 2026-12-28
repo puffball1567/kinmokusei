@@ -1,6 +1,7 @@
 package codegen
 
 import (
+	"fmt"
 	goast "go/ast"
 	"go/token"
 	"sort"
@@ -10,6 +11,7 @@ import (
 )
 
 const sourceDeferName = "__kinmokuseiSourceDefer"
+const sourceSpreadDeferName = "__kinmokuseiSourceSpreadDefer"
 const sourceCallableName = "__kinmokuseiSourceCallable"
 
 // These transient markers distinguish source callables/defers from exception
@@ -20,7 +22,7 @@ func sourceCallableMarker() goast.Stmt {
 }
 
 func markSourceDefer(source *ast.CallExpr, call *goast.CallExpr) goast.Stmt {
-	for i, target := range source.DeferInterfaceInputs {
+	for i, target := range source.DeferInputTypes {
 		if target.IsSpecified() {
 			call.Args[i] = &goast.CallExpr{Fun: goType(target), Args: []goast.Expr{call.Args[i]}}
 		}
@@ -52,7 +54,7 @@ func markSourceDefer(source *ast.CallExpr, call *goast.CallExpr) goast.Stmt {
 		tuple = 0 // The factory already captures the expanded result tuple.
 	}
 	context := goast.Expr(goast.NewIdent("nil"))
-	if source.DeferSignature != nil {
+	if source.DeferSignature != nil && !source.DeferCaptureArguments {
 		context = goType(*source.DeferSignature)
 		if signature, ok := context.(*goast.FuncType); ok {
 			for i := 0; i < offset; i++ {
@@ -64,10 +66,18 @@ func markSourceDefer(source *ast.CallExpr, call *goast.CallExpr) goast.Stmt {
 		&goast.BasicLit{Kind: token.STRING, Value: strconv.Quote(string(mask))},
 		goast.NewIdent(strconv.FormatBool(capture)),
 		&goast.BasicLit{Kind: token.INT, Value: strconv.Itoa(tuple)}, context,
+		goast.NewIdent(strconv.FormatBool(source.DeferContextFromCallee)),
 	}
 	for i := range call.Args {
 		context := goast.Expr(goast.NewIdent("nil"))
-		if index := i - offset; index >= 0 && index < len(source.CaptureArgumentTypes) {
+		index := i - offset
+		if index >= 0 && index < len(source.DeferArgumentWitnesses) && source.DeferArgumentWitnesses[index] != 0 {
+			witness := offset + source.DeferArgumentWitnesses[index] - 1
+			context = &goast.BasicLit{Kind: token.INT, Value: strconv.Itoa(witness)}
+			if witness > i {
+				context = &goast.KeyValueExpr{Key: context, Value: goType(source.CaptureArgumentTypes[index])}
+			}
+		} else if index >= 0 && index < len(source.CaptureArgumentTypes) {
 			ref := source.CaptureArgumentTypes[index]
 			if ref.Name != "" || ref.IsArray() || ref.IsPointer() || ref.IsFunction() {
 				context = goType(ref)
@@ -79,6 +89,28 @@ func markSourceDefer(source *ast.CallExpr, call *goast.CallExpr) goast.Stmt {
 		&goast.ExprStmt{X: &goast.CallExpr{Fun: goast.NewIdent(sourceDeferName), Args: arguments}},
 		&goast.DeferStmt{Call: call},
 	}}
+}
+
+// Keep the assignment and the actual native defer together so the lexical
+// callable can register them directly or pass them to its defer frame.
+func markSourceSpreadDefer(capture *goast.CallExpr, parameters int) goast.Stmt {
+	input := goast.NewIdent("__kinmokuseiDeferInputs")
+	call := &goast.CallExpr{
+		Fun:      &goast.SelectorExpr{X: input, Sel: goast.NewIdent("callee")},
+		Ellipsis: token.Pos(1),
+	}
+	for i := 0; i < parameters; i++ {
+		call.Args = append(call.Args, &goast.SelectorExpr{X: input, Sel: goast.NewIdent(fmt.Sprintf("a%d", i))})
+	}
+	return &goast.BlockStmt{List: []goast.Stmt{
+		&goast.ExprStmt{X: &goast.CallExpr{Fun: goast.NewIdent(sourceSpreadDeferName)}},
+		&goast.AssignStmt{Lhs: []goast.Expr{input}, Tok: token.DEFINE, Rhs: []goast.Expr{capture}},
+		&goast.DeferStmt{Call: call},
+	}}
+}
+
+func markedSpreadDefer(block *goast.BlockStmt) bool {
+	return len(block.List) == 3 && sourceMarker(block.List[0], sourceSpreadDeferName) != nil
 }
 
 func sourceMarker(stmt goast.Stmt, name string) *goast.CallExpr {
@@ -101,9 +133,23 @@ func markedSourceCallable(body *goast.BlockStmt) bool {
 	return len(body.List) != 0 && sourceMarker(body.List[0], sourceCallableName) != nil
 }
 
+type deferContexts struct {
+	functions     map[string]*goast.FuncDecl
+	importAliases map[string]bool
+}
+
 func lowerSourceDefers(file *goast.File) ([]goast.Decl, error) {
 	needed := false
-	contexts := map[string]*goast.FuncDecl{}
+	contexts := deferContexts{functions: map[string]*goast.FuncDecl{}, importAliases: map[string]bool{}}
+	for _, decl := range file.Decls {
+		if imports, ok := decl.(*goast.GenDecl); ok && imports.Tok == token.IMPORT {
+			for _, spec := range imports.Specs {
+				if imported := spec.(*goast.ImportSpec); imported.Name != nil {
+					contexts.importAliases[imported.Name.Name] = true
+				}
+			}
+		}
+	}
 	goast.Inspect(file, func(node goast.Node) bool {
 		switch fn := node.(type) {
 		case *goast.FuncDecl:
@@ -128,18 +174,18 @@ func lowerSourceDefers(file *goast.File) ([]goast.Decl, error) {
 	if err != nil {
 		return nil, err
 	}
-	names := make([]string, 0, len(contexts))
-	for name := range contexts {
+	names := make([]string, 0, len(contexts.functions))
+	for name := range contexts.functions {
 		names = append(names, name)
 	}
 	sort.Strings(names)
 	for _, name := range names {
-		declarations = append(declarations, contexts[name])
+		declarations = append(declarations, contexts.functions[name])
 	}
 	return declarations, nil
 }
 
-func lowerCallableDefers(signature *goast.FuncType, body *goast.BlockStmt, contexts map[string]*goast.FuncDecl) bool {
+func lowerCallableDefers(signature *goast.FuncType, body *goast.BlockStmt, contexts deferContexts) bool {
 	if markedSourceCallable(body) {
 		body.List = body.List[1:]
 	}
@@ -158,9 +204,11 @@ func lowerCallableDefers(signature *goast.FuncType, body *goast.BlockStmt, conte
 				}
 				return false
 			}
-			if block, ok := node.(*goast.BlockStmt); ok && len(block.List) == 2 && sourceMarker(block.List[0], sourceDeferName) != nil {
-				registrations = append(registrations, block)
-				crossesFrame = crossesFrame || depth > 0
+			if block, ok := node.(*goast.BlockStmt); ok {
+				if markedSpreadDefer(block) || (len(block.List) == 2 && sourceMarker(block.List[0], sourceDeferName) != nil) {
+					registrations = append(registrations, block)
+					crossesFrame = crossesFrame || depth > 0
+				}
 			}
 			return true
 		})
@@ -170,13 +218,21 @@ func lowerCallableDefers(signature *goast.FuncType, body *goast.BlockStmt, conte
 		// Leave ordinary defer-only functions as direct, idiomatic Go.
 		plain := map[*goast.BlockStmt]goast.Stmt{}
 		for _, block := range registrations {
-			plain[block] = block.List[1]
+			if markedSpreadDefer(block) {
+				block.List = block.List[1:]
+			} else {
+				plain[block] = block.List[1]
+			}
 		}
 		unwrapSourceDefers(body, plain)
 		return needed
 	}
 	for _, block := range registrations {
-		captureSourceDefer(block, contexts)
+		if markedSpreadDefer(block) {
+			captureSourceSpreadDefer(block)
+		} else {
+			captureSourceDefer(block, contexts)
+		}
 	}
 	wrapDeferredCallable(signature, body)
 	return true

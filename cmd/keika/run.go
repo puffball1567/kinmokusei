@@ -55,7 +55,7 @@ func runGeneratedModule(directory string, target project.BuildTarget, hasTarget 
 		command = exec.Command(executable)
 	}
 	command.Env = environment
-	if runner == "" {
+	if target.GOARCH == "wasm" && runner == "" {
 		command.Dir = directory
 	}
 	command.Stdin, command.Stdout, command.Stderr = os.Stdin, os.Stdout, os.Stderr

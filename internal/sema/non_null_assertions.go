@@ -18,6 +18,10 @@ func (c *Checker) checkNonNullAssertion(expr *ast.UnaryExpr) Type {
 	}
 	value := c.checkExpression(expr.Operand)
 	if chain, ok := expr.Operand.(*ast.OptionalChainExpr); ok && chain.Checked && value.Kind == MultiValue && len(value.Results) == 2 {
+		if !typeNameableForEmission(value.Results[0]) {
+			c.report(expr.Span, "postfix ! requires an accessible Go type; use a checked binding")
+			return Type{Kind: Invalid}
+		}
 		expr.AssertionType = typeRefFromType(value.Results[0], expr.Span)
 		return value.Results[0]
 	}
@@ -30,6 +34,10 @@ func (c *Checker) checkNonNullAssertion(expr *ast.UnaryExpr) Type {
 	}
 	if value.Kind == Nil || value.Kind == Null || !isNilable(value) {
 		c.report(expr.Span, fmt.Sprintf("postfix ! requires a nullable or nil-capable reference value, got %s", value.String()))
+		return Type{Kind: Invalid}
+	}
+	if !typeNameableForEmission(value) {
+		c.report(expr.Span, "postfix ! requires an accessible Go type; use a null check")
 		return Type{Kind: Invalid}
 	}
 	expr.AssertionType = typeRefFromType(value, expr.Span)

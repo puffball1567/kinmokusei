@@ -10,7 +10,7 @@ import (
 // Capture constants as constants, not default-typed variables: an untyped
 // integer may need a uint64 context, and nil needs its original call context.
 // Inferred temporaries retain even Go types that cannot be named by clients.
-func captureSourceDefer(block *goast.BlockStmt, contexts map[string]*goast.FuncDecl) {
+func captureSourceDefer(block *goast.BlockStmt, contexts deferContexts) {
 	marker := sourceMarker(block.List[0], sourceDeferName)
 	mask, _ := strconv.Unquote(marker.Args[0].(*goast.BasicLit).Value)
 	capture := marker.Args[1].(*goast.Ident).Name == "true"
@@ -18,9 +18,8 @@ func captureSourceDefer(block *goast.BlockStmt, contexts map[string]*goast.FuncD
 	call := block.List[1].(*goast.DeferStmt).Call
 	block.List = nil
 	if signature, ok := marker.Args[3].(*goast.FuncType); ok && !capture && tuple == 0 {
-		// Let Go infer a generic function value together with all arguments.
-		// This preserves private inferred types and contextual runtime shifts.
-		block.List = []goast.Stmt{appendDeferredThunk(genericDeferThunk(signature, call, contexts))}
+		bindCallee := marker.Args[4].(*goast.Ident).Name == "true"
+		block.List = []goast.Stmt{appendDeferredThunk(genericDeferThunk(signature, call, bindCallee, contexts.functions))}
 		return
 	}
 	used := map[string]bool{}
@@ -73,10 +72,19 @@ func captureSourceDefer(block *goast.BlockStmt, contexts map[string]*goast.FuncD
 			if builtin, ok := call.Fun.(*goast.Ident); ok && builtin.Name == "delete" && i == 1 && mask[i] != 'c' {
 				argument = &goast.CallExpr{Fun: goast.NewIdent("__kinmokuseiDeferMapKey"), Args: []goast.Expr{call.Args[0], argument}}
 			}
-			context := marker.Args[4+i]
-			if identifier, nilContext := context.(*goast.Ident); !nilContext || identifier.Name != "nil" {
+			context := marker.Args[5+i]
+			if later, ok := context.(*goast.KeyValueExpr); ok {
+				context = later.Value
+			}
+			if witness, ok := context.(*goast.BasicLit); ok {
+				index, _ := strconv.Atoi(witness.Value)
+				block.List = append(block.List,
+					&goast.AssignStmt{Lhs: []goast.Expr{name}, Tok: token.DEFINE, Rhs: []goast.Expr{call.Args[index]}},
+					&goast.AssignStmt{Lhs: []goast.Expr{name}, Tok: token.ASSIGN, Rhs: []goast.Expr{argument}},
+				)
+			} else if identifier, nilContext := context.(*goast.Ident); !nilContext || identifier.Name != "nil" {
 				if signature, ok := marker.Args[3].(*goast.FuncType); ok && capture {
-					argument = contextualDeferArgument(signature, len(call.Args), i, call.Ellipsis.IsValid(), call.Fun, argument, contexts)
+					argument = contextualDeferArgument(signature, len(call.Args), i, call.Ellipsis.IsValid(), call.Fun, argument, contexts.functions)
 					block.List = append(block.List, &goast.AssignStmt{Lhs: []goast.Expr{name}, Tok: token.DEFINE, Rhs: []goast.Expr{argument}})
 				} else {
 					block.List = append(block.List, &goast.DeclStmt{Decl: &goast.GenDecl{Tok: token.VAR, Specs: []goast.Spec{
@@ -92,17 +100,39 @@ func captureSourceDefer(block *goast.BlockStmt, contexts map[string]*goast.FuncD
 			}
 			call.Args[i] = name
 		}
+		for i, argument := range call.Args {
+			later, ok := marker.Args[5+i].(*goast.KeyValueExpr)
+			if !ok {
+				continue
+			}
+			index, _ := strconv.Atoi(later.Key.(*goast.BasicLit).Value)
+			converted := restoreDeferredShiftType(later.Value.(*goast.Ident), call.Args[index], argument, contexts)
+			name := fresh()
+			block.List = append(block.List, &goast.AssignStmt{
+				Lhs: []goast.Expr{name}, Tok: token.DEFINE, Rhs: []goast.Expr{converted},
+			})
+			call.Args[i] = name
+		}
 	}
 	next := goast.NewIdent("__kinmokuseiDeferNext")
 	for used[next.Name] {
 		next.Name += "_"
 	}
-	thunk := &goast.FuncLit{Type: &goast.FuncType{Params: &goast.FieldList{List: []*goast.Field{{
+	block.List = append(block.List, appendDeferredThunk(deferredCallThunk(call, next)))
+}
+
+func captureSourceSpreadDefer(block *goast.BlockStmt) {
+	call := block.List[2].(*goast.DeferStmt).Call
+	thunk := deferredCallThunk(call, goast.NewIdent("__kinmokuseiDeferNext"))
+	block.List = []goast.Stmt{block.List[1], appendDeferredThunk(thunk)}
+}
+
+func deferredCallThunk(call *goast.CallExpr, next *goast.Ident) *goast.FuncLit {
+	return &goast.FuncLit{Type: &goast.FuncType{Params: &goast.FieldList{List: []*goast.Field{{
 		Names: []*goast.Ident{next}, Type: &goast.FuncType{Params: &goast.FieldList{}},
 	}}}}, Body: &goast.BlockStmt{List: []goast.Stmt{
 		&goast.DeferStmt{Call: call}, &goast.ExprStmt{X: &goast.CallExpr{Fun: next}},
 	}}}
-	block.List = append(block.List, appendDeferredThunk(thunk))
 }
 
 func appendDeferredThunk(thunk goast.Expr) goast.Stmt {

@@ -181,7 +181,7 @@ func (c *Checker) resolveNativeTypeParameterConstraint(ref ast.TypeRef, paramete
 			return bound, shapes, valid
 		}
 	}
-	resolved := c.resolveType(ref)
+	resolved := c.resolveTypeRef(ref, false)
 	if resolved.Kind == Invalid {
 		return nil, nil, false
 	}

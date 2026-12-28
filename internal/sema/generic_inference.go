@@ -603,18 +603,6 @@ func (c *Checker) checkImportedGenericCall(expr *ast.CallExpr, callableName stri
 		signature: signature, actuals: actualTypes, explicit: typeArguments,
 		expanded: expr.Expanded, numeric: numericArguments, callbacks: callbacks,
 	}
-	deferred := c.callControl != nil && c.callControl.Value == expr && c.callControl.Kind == ast.DeferCall
-	if (deferred && !multiple || len(callbacks) != 0) && !probe.matches(instance, deferred) {
-		// Unlike the original Go call, the registration helper infers each
-		// parameter from the callee and the corresponding argument.
-		if deferred && !multiple {
-			c.recordDeferInterfaceInputs(expr, probe.interfaceInputs(instance))
-		}
-		if len(callbacks) != 0 && expr.DeferInterfaceInputs == nil {
-			c.report(expr.Span, "cannot preserve private callback inference in this generic Go call; use a non-generic Go wrapper")
-			return Type{Kind: Invalid, Name: "<invalid>"}
-		}
-	}
 	converted, err := kinmokuseiFunctionFromGo(instance.Type.(*gotypes.Signature))
 	if err != nil {
 		kind := "instantiated"
@@ -629,9 +617,24 @@ func (c *Checker) checkImportedGenericCall(expr *ast.CallExpr, callableName stri
 		c.report(expr.Span, "Go generic calls cannot preserve a verified native text contract; use bstring/raw storage")
 		return Type{Kind: Invalid, Name: "<invalid>"}
 	}
-	if c.isTaskLaunch(expr) && converted.Result.Kind != MultiValue &&
-		(!typeNameableForEmission(*converted.Result) || c.needsPrivateTaskArgumentContext(expr, converted)) {
-		c.prepareGenericGoTask(expr, probe, instance, multiple)
+	literal := privateGoVariadicLiteral(expr, converted)
+	ordinaryDefer := c.isDeferredCall(expr) && literal == ast.NoVariadicLiteral
+	if (ordinaryDefer && !multiple || len(callbacks) != 0) && !probe.matches(instance, ordinaryDefer) {
+		// Unlike the original Go call, the registration helper infers each
+		// parameter from the callee and the corresponding argument.
+		preserved := ordinaryDefer && !multiple && c.prepareGenericGoDefer(expr, probe, instance)
+		if len(callbacks) != 0 && !preserved {
+			c.report(expr.Span, "cannot preserve private callback inference in this generic Go call; use a non-generic Go wrapper")
+			return Type{Kind: Invalid, Name: "<invalid>"}
+		}
+	}
+	if c.isTaskLaunch(expr) {
+		if converted.Result.Kind != MultiValue && (literal != ast.NoVariadicLiteral ||
+			!typeNameableForEmission(*converted.Result) || c.needsPrivateTaskShiftContext(expr, converted)) {
+			c.prepareGenericGoTask(expr, probe, instance, multiple, literal)
+		}
+	} else if literal != ast.NoVariadicLiteral {
+		c.prepareGenericGoSpread(expr, converted, probe, instance, literal)
 	}
 	c.recordCallSignature(expr, converted)
 	if multiple {
@@ -641,16 +644,70 @@ func (c *Checker) checkImportedGenericCall(expr *ast.CallExpr, callableName stri
 	return *converted.Result
 }
 
-func (c *Checker) recordDeferInterfaceInputs(call *ast.CallExpr, targets []Type) {
-	if targets == nil {
-		return
+// Resolve a generic function value without spelling private type arguments.
+// Register imports only after every inferred argument can be emitted.
+func (c *Checker) explicitGoCaptureTypeArguments(call *ast.CallExpr, typeArgs *gotypes.TypeList) ([]ast.TypeRef, error) {
+	inferred := make([]Type, typeArgs.Len()-len(call.TypeArguments))
+	for i := range inferred {
+		index := len(call.TypeArguments) + i
+		value, err := kinmokuseiTypeFromGo(typeArgs.At(index))
+		if err != nil {
+			return nil, fmt.Errorf("cannot represent type argument %d: %w", index+1, err)
+		}
+		value = c.restoreNativeRangeType(value)
+		if !typeNameableForEmission(value) {
+			return nil, nil
+		}
+		inferred[i] = value
 	}
-	call.DeferInterfaceInputs = make([]ast.TypeRef, len(targets))
+	refs := make([]ast.TypeRef, typeArgs.Len())
+	copy(refs, call.TypeArguments)
+	for i, value := range inferred {
+		c.prepareGoTypeForEmission(&value, call.Span)
+		refs[len(call.TypeArguments)+i] = typeRefFromType(value, call.Span)
+	}
+	return refs, nil
+}
+
+func (c *Checker) prepareGenericGoDefer(call *ast.CallExpr, probe goGenericCallProbe, instance gotypes.Instance) bool {
+	if targets := probe.assignmentInputs(instance); targets != nil {
+		c.recordDeferInputTypes(call, targets)
+		return true
+	}
+	// Once the callee is explicitly instantiated, bind it separately and let
+	// the resulting function supply the parameter context, even for a private
+	// Go interface or numeric type. Verify contextual callbacks still match.
+	specialized := probe
+	specialized.explicit = make([]gotypes.Type, instance.TypeArgs.Len())
+	for i := range specialized.explicit {
+		specialized.explicit[i] = instance.TypeArgs.At(i)
+	}
+	if specialized.matches(instance, false) {
+		refs, err := c.explicitGoCaptureTypeArguments(call, instance.TypeArgs)
+		if err == nil && refs != nil {
+			call.ResolvedTypeArguments = refs
+			call.DeferContextFromCallee = true
+			return true
+		}
+	}
+
+	// A package function can remain in the deferred invocation. Capturing
+	// typed inputs and preserving untyped constants, comparisons, and bare
+	// callback declarations lets Go infer the original call when it runs.
+	if !call.StaticCallee || !c.prepareDeferredShiftCaptures(call, probe, instance) {
+		return false
+	}
+	call.DeferCaptureArguments = true
+	return true
+}
+
+func (c *Checker) recordDeferInputTypes(call *ast.CallExpr, targets []Type) {
+	call.DeferInputTypes = make([]ast.TypeRef, len(targets))
 	for i, target := range targets {
 		if target.Kind != Invalid {
 			span := call.Arguments[i].GetSpan()
 			c.prepareGoTypeForEmission(&target, span)
-			call.DeferInterfaceInputs[i] = typeRefFromType(target, span)
+			call.DeferInputTypes[i] = typeRefFromType(target, span)
 		}
 	}
 }

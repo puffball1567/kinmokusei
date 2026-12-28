@@ -35,7 +35,12 @@ func (c *Checker) declareStruct(decl *ast.StructDecl) {
 			c.report(field.Span, fmt.Sprintf("duplicate struct field %q", field.Name))
 			continue
 		}
-		fieldType := c.resolveType(field.Type)
+		var fieldType Type
+		if field.Embedded {
+			fieldType = c.resolveTypeRef(field.Type, false)
+		} else {
+			fieldType = c.resolveType(field.Type)
+		}
 		if fieldType.Kind == Void {
 			c.report(field.Type.Span, fmt.Sprintf("struct field %q cannot have type void", field.Name))
 		}
