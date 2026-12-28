@@ -78,7 +78,7 @@ type Checker struct {
 	parameterRangeShapes       map[*gotypes.TypeParam]Type
 	parameterDeleteKeys        map[*gotypes.TypeParam]Type
 	parameterCollectionTerms   map[*gotypes.TypeParam][]Type
-	deferredIntersectionTerms  map[*gotypes.TypeParam][]deferredIntersectionTerm
+	deferredIntersectionTerms  map[*gotypes.TypeParam][][]deferredIntersectionTerm
 	functionTypeParameters     map[*ast.FunctionDecl]map[string]Type
 	receiverTypeParameters     map[*ast.MethodDecl]map[string]Type
 	methodTypeParameters       map[*ast.MethodDecl]map[string]Type
@@ -153,7 +153,7 @@ func CheckScopedWithGoImporterAndPolicy(program *ast.Program, allowed map[string
 		callbackBindings:          map[ast.CallbackBinding]bool{},
 		inferredTasks:             map[ast.TaskCallShape]bool{},
 		goSpreadCalls:             map[ast.GoSpreadCallShape]bool{},
-		deferredIntersectionTerms: map[*gotypes.TypeParam][]deferredIntersectionTerm{},
+		deferredIntersectionTerms: map[*gotypes.TypeParam][][]deferredIntersectionTerm{},
 		nativeTypeMethodSets:      map[source.Span]ast.NativeTypeMethodSet{},
 
 		nativeInterfaceDeclarations:  map[string]*ast.InterfaceDecl{},

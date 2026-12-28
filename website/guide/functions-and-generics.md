@@ -332,19 +332,21 @@ Ordinary Go interfaces can add method requirements:
 integer operators and `value.String()`. `constraint Stream = io.Reader & io.Closer`
 combines method contracts without restricting the underlying type.
 
-When each operand contributes one type term, its overlap may be determined
-at the call site. Kinmokusei can infer the missing type arguments from the
-value passed to the function.
+When the intersection has no common type until the type arguments are known,
+Kinmokusei can determine the overlap at the call site. Each operand can list
+alternatives, and the value passed to the function helps select matching types.
 
 <<< ../snippets/deferred-constraint-inference.km{ts}
 
-This prints `1`. The compiler infers `E` and `F` as `int` and `S` as
-`int[]`, then checks both bounds. For example,
-`keep<int, int8>(values)` fails because `int[]` cannot satisfy both terms.
-Inside the generic body, indexing `values` requires a bound that already
-establishes a common collection shape. Intersections with unresolved union
-alternatives and forwarding an unresolved bound to another generic declaration
-are still restricted.
+This prints `1` and `4`. The first call infers two `int` element types.
+The second selects the fixed-array alternative and keeps the type `[2]int`.
+If the matching alternatives leave a type argument unresolved, provide it
+explicitly. The compiler checks every operand after inference.
+
+Inside the generic body, indexing requires a bound that already establishes
+a common collection shape. Bounds that have a known match alongside other
+possible matches after substitution, and forwarding a still-unresolved bound
+to another generic declaration, remain restricted.
 
 Since v0.4.7, native classes, structs/pointers,
 source interface values and distinct types can satisfy these Go method contracts
