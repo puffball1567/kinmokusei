@@ -1,0 +1,12 @@
+import go { Println } from "fmt"
+
+constraint Shared<E, F> = ~E[] & ~F[]
+
+function keep<E, F, S extends Shared<E, F>>(values: S): S {
+  return values
+}
+
+function main(): void {
+  const values = keep([1, 2])
+  Println(values[0])
+}

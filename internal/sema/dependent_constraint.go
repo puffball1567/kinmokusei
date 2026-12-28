@@ -297,6 +297,7 @@ func (c *Checker) inferNativeConstraintArguments(parameters []Type, bindings nat
 				}
 				c.inferNativeStructConstraintArguments(parameter.GoType.(*gotypes.TypeParam), value, bindings)
 				c.inferNativeCallableConstraintArguments(parameter, value, bindings)
+				c.inferDeferredIntersectionArguments(parameter.GoType.(*gotypes.TypeParam), value, bindings)
 			}
 		}
 		after := 0
