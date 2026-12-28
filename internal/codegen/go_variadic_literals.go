@@ -56,6 +56,21 @@ func goCallParameters(count int, variadic bool) (types, params, args []string) {
 	return types, params, args
 }
 
+func goCallResults(count int) ([]string, string) {
+	types := make([]string, count)
+	for i := range types {
+		types[i] = fmt.Sprintf("R%d", i)
+	}
+	switch count {
+	case 0:
+		return types, ""
+	case 1:
+		return types, " " + types[0]
+	default:
+		return types, " (" + strings.Join(types, ",") + ")"
+	}
+}
+
 func emptyGoVariadicSlice(last int) string {
 	// Omitting a variadic argument supplies nil. An empty spread literal
 	// instead supplies a non-nil slice with zero length and capacity.
@@ -87,19 +102,8 @@ func goSpreadDeclarations(shapes map[ast.GoSpreadCallShape]bool) ([]goast.Decl, 
 	helpers := make([]string, 0, len(shapes))
 	for shape := range shapes {
 		types, params, args := goCallParameters(shape.Parameters, true)
-		results := make([]string, shape.Results)
-		for i := range results {
-			results[i] = fmt.Sprintf("R%d", i)
-		}
+		results, output := goCallResults(shape.Results)
 		types = append(types, results...)
-		output := ""
-		switch len(results) {
-		case 0:
-		case 1:
-			output = " " + results[0]
-		default:
-			output = " (" + strings.Join(results, ",") + ")"
-		}
 		signature := "func(" + strings.Join(params, ",") + ")" + output
 		body := ""
 		if shape.Empty {

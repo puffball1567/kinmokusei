@@ -156,6 +156,9 @@ func TestUpstreamGo123PrivateVariadicValueLiterals(t *testing.T) {
 			{"inferred literal rejects a mismatched typed value", `_=Total([]digit{Seed(4),n}...) // want-error`, `_=ops.Total([ops.Seed(4),n]...); // want-error`, "cannot use", "cannot use"},
 			{"fixed argument with private slice elements", `_=Batch([]digit{Seed(4),127<<n})`, `_=ops.Batch([ops.Seed(4),127<<n]);`, "", ""},
 			{"fixed argument with a private named slice", `_=NamedBatch(batch{Seed(4),2})`, `_=ops.NamedBatch([ops.Seed(4),2]);`, "", ""},
+			{"empty fixed argument with a private element", `_=Batch([]digit{})`, `_=ops.Batch([]);`, "", ""},
+			{"empty fixed argument with a private named slice", `_=NamedBatch(batch{})`, `_=ops.NamedBatch([]);`, "", ""},
+			{"empty fixed argument with a private pointer element", `_=PointerBatch([]*item{})`, `_=ops.PointerBatch([]);`, "", ""},
 			{"fixed argument with private pointer elements", `_=PointerBatch([]*item{Item(4),nil})`, `_=ops.PointerBatch([ops.Item(4),nil]);`, "", ""},
 			{"generic fixed argument with private slice elements", `_=BatchWith(Seed(4),[]digit{Seed(5),127<<n})`, `_=ops.BatchWith(ops.Seed(4),[ops.Seed(5),127<<n]);`, "", ""},
 			{"append of a private slice literal", `_=append(Digits(n),[]digit{Seed(4),127<<n}...)`, `_=append(ops.Digits(n),[ops.Seed(4),127<<n]...);`, "", ""},
@@ -186,7 +189,6 @@ func TestCheckRejectsPrivateFixedSliceWithoutTypedFirstElement(t *testing.T) {
 	path := filepath.Join(root, "entry.km")
 	const source = `import go ops from "example.com/variadic-values";
 function probe(): void {
-  _ = ops.Batch([]);
   _ = ops.Batch([1, ops.Seed(2)]);
   _ = ops.PointerBatch([nil, ops.Item(2)]);
 }
@@ -198,7 +200,7 @@ function probe(): void {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"a first element that supplies its type", "must already have the private Go element type", "must already have the private Go element type"}
+	want := []string{"must already have the private Go element type", "must already have the private Go element type"}
 	if len(result.Diagnostics) != len(want) {
 		t.Fatalf("check diagnostics: %v", result.Diagnostics)
 	}

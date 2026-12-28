@@ -270,11 +270,11 @@ func generateWithTarget(program *kinmokuseiAST.Program, packageName string, goIm
 		return nil, nil, err
 	}
 	file.Decls = append(file.Decls, coalescing...)
-	optionalGoMethods, err := optionalGoMethodDeclarations(file)
+	inferredGo, err := inferredGoDeclarations(file)
 	if err != nil {
 		return nil, nil, err
 	}
-	file.Decls = append(file.Decls, optionalGoMethods...)
+	file.Decls = append(file.Decls, inferredGo...)
 	set := token.NewFileSet()
 	var output bytes.Buffer
 	if err := format.Node(&output, set, file); err != nil {

@@ -81,6 +81,8 @@ func TestUpstreamGo123PrivateMapLiterals(t *testing.T) {
 		prepareKM: preparePrivateMapModule,
 		cases: []upstreamGoTypeCase{
 			{"private named map and two private types", `_=Board(board{Seed(1):Seed(2),2:127<<n})`, `_=ops.Board({[ops.Seed(1)]:ops.Seed(2),2:127<<n});`, "", ""},
+			{"empty private named map", `_=Board(board{})`, `_=ops.Board({});`, "", ""},
+			{"empty map with a private array key", `_=ArrayKeys(map[[2]digit]digit{})`, `_=ops.ArrayKeys({});`, "", ""},
 			{"string shorthand supplies public key", `_=Labels(map[string]digit{"a":Seed(n),"b":127})`, `_=ops.Labels({a:ops.Seed(n),b:127});`, "", ""},
 			{"untyped integer supplies public key", `_=Indices(map[int]digit{1:Seed(n),2:127})`, `_=ops.Indices({1:ops.Seed(n),2:127});`, "", ""},
 			{"pointer value and contextual nil", `_=PointerMap(map[digit]*item{Seed(1):Item(n),2:nil})`, `_=ops.PointerMap({[ops.Seed(1)]:ops.Item(n),2:nil});`, "", ""},
