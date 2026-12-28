@@ -92,14 +92,13 @@ func (c *Checker) checkNativeGenericCall(expr *ast.CallExpr, callableName string
 	}
 	expr.NativeContractArguments = nativeContracts(arguments)
 	if len(expr.TypeArguments) < len(arguments) {
+		dependentIntersection := c.hasDeferredIntersection(callable.TypeParameters)
+		needsTypeArguments := dependentIntersection
 		for _, parameter := range callable.Parameters {
-			if containsNativeInterface(parameter) {
-				expr.ResolvedTypeArguments = make([]ast.TypeRef, len(arguments))
-				for index, argument := range arguments {
-					expr.ResolvedTypeArguments[index] = typeRefFromType(argument, expr.Span)
-				}
-				break
-			}
+			needsTypeArguments = needsTypeArguments || containsNativeInterface(parameter)
+		}
+		if needsTypeArguments && !c.recordNativeCallTypeArguments(expr, arguments, dependentIntersection) {
+			return Type{Kind: Invalid}
 		}
 	}
 	parameters := make([]Type, len(callable.Parameters))
@@ -137,6 +136,22 @@ func (c *Checker) checkNativeGenericCall(expr *ast.CallExpr, callableName string
 		c.applyClassUpcast(&expr.Arguments[index], expected, actualTypes[index])
 	}
 	return result
+}
+
+func (c *Checker) recordNativeCallTypeArguments(call *ast.CallExpr, arguments []Type, dependentIntersection bool) bool {
+	refs := make([]ast.TypeRef, len(arguments))
+	for i, argument := range arguments {
+		if dependentIntersection {
+			if !typeNameableForEmission(argument) {
+				c.report(call.Span, "type inferred through a dependent intersection is private to a Go package; use an accessible type or Go wrapper")
+				return false
+			}
+			c.prepareGoTypeForEmission(&argument, call.Span)
+		}
+		refs[i] = typeRefFromType(argument, call.Span)
+	}
+	call.ResolvedTypeArguments = refs
+	return true
 }
 
 func (c *Checker) prepareGenericMethodExpressionCall(call *ast.CallExpr, callable Type, arguments []Type) {

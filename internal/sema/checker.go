@@ -78,6 +78,7 @@ type Checker struct {
 	parameterRangeShapes       map[*gotypes.TypeParam]Type
 	parameterDeleteKeys        map[*gotypes.TypeParam]Type
 	parameterCollectionTerms   map[*gotypes.TypeParam][]Type
+	deferredIntersectionTerms  map[*gotypes.TypeParam][]deferredIntersectionTerm
 	functionTypeParameters     map[*ast.FunctionDecl]map[string]Type
 	receiverTypeParameters     map[*ast.MethodDecl]map[string]Type
 	methodTypeParameters       map[*ast.MethodDecl]map[string]Type
@@ -144,15 +145,16 @@ func CheckScopedWithGoImporterAndPolicy(program *ast.Program, allowed map[string
 		functions: map[string]functionSymbol{}, globals: map[string]valueSymbol{},
 		classes: map[string]*classSymbol{}, structs: map[string]*structSymbol{}, interfaces: map[string]*interfaceSymbol{}, nativeTypes: map[string]*nativeTypeSymbol{}, enums: map[string]*enumSymbol{}, allowed: allowed, unimportedReferences: program.UnimportedReferences,
 		goPackages: map[string]map[string]*goPackageSymbol{}, goImporter: goImporter, allowUnsafeGo: policy.AllowUnsafe, goSizes: policy.Sizes,
-		goNamedImports:          map[string]map[string]goNamedImport{},
-		goFieldReceivers:        map[*ast.MemberExpr]gotypes.Type{},
-		goReferences:            map[source.Span]ast.GoReference{},
-		goTypeExpressions:       map[source.Span]ast.TypeRef{},
-		goTypeExpressionMethods: map[source.Span]map[string]ast.CallableSignature{},
-		callbackBindings:        map[ast.CallbackBinding]bool{},
-		inferredTasks:           map[ast.TaskCallShape]bool{},
-		goSpreadCalls:           map[ast.GoSpreadCallShape]bool{},
-		nativeTypeMethodSets:    map[source.Span]ast.NativeTypeMethodSet{},
+		goNamedImports:            map[string]map[string]goNamedImport{},
+		goFieldReceivers:          map[*ast.MemberExpr]gotypes.Type{},
+		goReferences:              map[source.Span]ast.GoReference{},
+		goTypeExpressions:         map[source.Span]ast.TypeRef{},
+		goTypeExpressionMethods:   map[source.Span]map[string]ast.CallableSignature{},
+		callbackBindings:          map[ast.CallbackBinding]bool{},
+		inferredTasks:             map[ast.TaskCallShape]bool{},
+		goSpreadCalls:             map[ast.GoSpreadCallShape]bool{},
+		deferredIntersectionTerms: map[*gotypes.TypeParam][]deferredIntersectionTerm{},
+		nativeTypeMethodSets:      map[source.Span]ast.NativeTypeMethodSet{},
 
 		nativeInterfaceDeclarations:  map[string]*ast.InterfaceDecl{},
 		anonymousInterfaceMembers:    map[source.Span][]ast.ObjectTypeField{},

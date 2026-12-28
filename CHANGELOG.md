@@ -11,6 +11,10 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Infer type arguments from generic intersection bounds with one type term
+  per operand. Check the completed intersection at the call site, including
+  calls that forward multiple results and bounds that preserve nullable or
+  verified-text types.
 - Infer private Go return types for optionally chained methods with fixed
   arguments. Nil receivers skip argument evaluation, and promoted and value
   methods retain their receiver binding before arguments run.

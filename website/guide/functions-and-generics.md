@@ -332,6 +332,27 @@ Ordinary Go interfaces can add method requirements:
 integer operators and `value.String()`. `constraint Stream = io.Reader & io.Closer`
 combines method contracts without restricting the underlying type.
 
+When each operand contributes one type term, its overlap may be determined
+at the call site. Kinmokusei can infer the missing type arguments from the
+value passed to the function.
+
+```ts
+constraint Shared<E, F> = ~E[] & ~F[];
+
+function keep<E, F, S extends Shared<E, F>>(values: S): S {
+  return values;
+}
+
+const values = keep([1, 2]); // E and F are int, S is int[]
+```
+
+The compiler checks both bounds after inference. For example,
+`keep<int, int8>(values)` fails because `int[]` cannot satisfy both terms.
+Inside the generic body, indexing `values` requires a bound that already
+establishes a common collection shape. Intersections with unresolved union
+alternatives and forwarding an unresolved bound to another generic declaration
+are still restricted.
+
 Since v0.4.7, native classes, structs/pointers,
 source interface values and distinct types can satisfy these Go method contracts
 on source generic declarations. Only compatible public instance methods count;
