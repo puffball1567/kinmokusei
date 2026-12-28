@@ -11,6 +11,13 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Infer private Go return types for optionally chained methods with fixed
+  arguments. Nil receivers skip argument evaluation, and promoted and value
+  methods retain their receiver binding before arguments run.
+- Infer private Go slice and map types for empty literals passed to fixed
+  parameters of non-generic Go package functions. Keep the original Go
+  function as the direct callee for `go` and `defer`.
+
 ## [0.4.20] - 2026-12-28
 
 - Infer private Go return types for optional zero-argument method calls on
