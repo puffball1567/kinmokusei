@@ -14,6 +14,8 @@ func TestDependentConstraintForwardingMatchesIndependentGo(t *testing.T) {
 constraint Left<E> = ~E[] | ~[2]E;
 constraint Right<F> = ~F[] | ~[2]F;
 constraint Shared<E,F> = Left<E> & Right<F>;
+constraint Reverse<E> = ~[2]E | ~E[];
+constraint Reordered<B,A> = Reverse<B> & Reverse<A>;
 type Values = distinct int[];
 type Pair = distinct [2]int;
 function keep<A,B,T extends Shared<A,B>>(values:T):T { return values; }
@@ -22,17 +24,20 @@ function pair<T>(tag:byte,values:T):(byte,T) { return tag,values; }
 function relay<E,F,S extends Shared<E,F>>(values:S):S {
   return keep(values);
 }
+function relayReordered<E,F,S extends Reordered<F,E>>(values:S):S {
+  return keep<E,F>(values);
+}
 function relayTagged<E,F,S extends Shared<E,F>>(tag:byte,values:S):(byte,S) {
   return tagged(pair(tag,relay<E,F,S>(values)));
 }
 class Keeper<E> {
-  public function retain<F,S extends Shared<E,F>>(values:S):S { return keep(values); }
+  public function retain<F,S extends Reordered<F,E>>(values:S):S { return keep<E,F>(values); }
 }
 export function Run(n:int):int[] {
   const values=Values([n,n+1]);
   const [tag,fromTuple]=relayTagged(127,values);
   const fromMethod=new Keeper<int>().retain(fromTuple);
-  const fixed=relay(Pair([n+2,n+3]));
+  const fixed=relayReordered(Pair([n+2,n+3]));
   fromMethod[0]=n-1;
   return [int(tag),values[0],fromTuple[1],fixed[1]];
 }
@@ -49,6 +54,8 @@ export function Run(n:int):int[] {
 type left[E any] interface{ ~[]E | ~[2]E }
 type right[F any] interface{ ~[]F | ~[2]F }
 type shared[E,F any] interface{ left[E]; right[F] }
+type reverse[E any] interface{ ~[2]E | ~[]E }
+type reordered[B,A any] interface{ reverse[B]; reverse[A] }
 type values []int
 type fixedPair [2]int
 type keeper[E any] struct{}
@@ -56,15 +63,16 @@ func keep[A,B any,T shared[A,B]](values T) T { return values }
 func tagged[A,B any,T shared[A,B]](tag byte,values T) (byte,T) { return tag,values }
 func pair[T any](tag byte,values T) (byte,T) { return tag,values }
 func relay[E,F any,S shared[E,F]](values S) S { return keep[E,F,S](values) }
+func relayReordered[E,F any,S reordered[F,E]](values S) S { return keep[E,F,S](values) }
 func relayTagged[E,F any,S shared[E,F]](tag byte,values S) (byte,S) {
 	return tagged[E,F,S](pair(tag,relay[E,F,S](values)))
 }
-func retain[E,F any,S shared[E,F]](_ *keeper[E],values S) S { return keep[E,F,S](values) }
+func retain[E,F any,S reordered[F,E]](_ *keeper[E],values S) S { return keep[E,F,S](values) }
 func Run(n int) []int {
 	original:=values{n,n+1}
 	tag,fromTuple:=relayTagged[int,int,values](127,original)
 	fromMethod:=retain[int,int,values](&keeper[int]{},fromTuple)
-	fixed:=relay[int,int,fixedPair](fixedPair{n+2,n+3})
+	fixed:=relayReordered[int,int,fixedPair](fixedPair{n+2,n+3})
 	fromMethod[0]=n-1
 	return []int{int(tag),original[0],fromTuple[1],fixed[1]}
 }
@@ -107,8 +115,22 @@ function keep<E,S extends Shared<E,User>>(xs:S):S { return xs; }
 function relay<E,S extends Shared<E,Maybe>>(xs:S):S { return keep<E,S>(xs); }
 `},
 		{"erased text contract", `
+constraint Reordered<E,F> = ~F[] & ~E[];
 function keep<E,S extends Shared<E,string>>(xs:S):S { return xs; }
-function relay<E,S extends Shared<E,bstring>>(xs:S):S { return keep<E,S>(xs); }
+function relay<E,S extends Reordered<E,bstring>>(xs:S):S { return keep<E,S>(xs); }
+`},
+		{"extra Go method requirement", `
+interface Tagged { function tag():int; }
+constraint TaggedShared<E,F> = Tagged & ~E[] & ~F[];
+function keep<E,F,S extends TaggedShared<E,F>>(xs:S):S { return xs; }
+function relay<E,F,S extends Shared<E,F>>(xs:S):S { return keep<E,F,S>(xs); }
+`},
+		{"different union grouping", `
+constraint Choice<E,F> = ~E[] | ~F[];
+constraint Source<A,B,C,D> = Choice<A,B> & Choice<C,D>;
+constraint Target<A,B,C,D> = Choice<A,C> & Choice<B,D>;
+function keep<A,B,C,D,S extends Target<A,B,C,D>>(xs:S):S { return xs; }
+function relay<A,B,C,D,S extends Source<A,B,C,D>>(xs:S):S { return keep<A,B,C,D,S>(xs); }
 `},
 		{"erased callback Result contract", `
 alias Checked=()=>Result<int>;

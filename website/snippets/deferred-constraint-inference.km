@@ -4,6 +4,7 @@ constraint Shared<E, F> = ~E[] & ~F[]
 constraint Collection<E> = ~E[] | ~[2]E
 constraint IntCollection = ~int[] | ~[2]int
 constraint SharedCollection<E> = Collection<E> & IntCollection
+constraint ReversedCollection<E> = IntCollection & Collection<E>
 
 function keep<E, F, S extends Shared<E, F>>(values: S): S {
   return values
@@ -13,8 +14,8 @@ function keepCollection<E, S extends SharedCollection<E>>(values: S): S {
   return values
 }
 
-function relayCollection<E, S extends SharedCollection<E>>(values: S): S {
-  return keepCollection(values)
+function relayCollection<E, S extends ReversedCollection<E>>(values: S): S {
+  return keepCollection<E>(values)
 }
 
 function main(): void {

@@ -343,10 +343,12 @@ The second selects the fixed-array alternative and keeps the type `[2]int`.
 If the matching alternatives leave a type argument unresolved, provide it
 explicitly. The compiler checks every operand after inference.
 
-A generic function can pass its value to another function with the same named
-intersection and matching source type arguments. In the example,
-`relayCollection` passes its input to `keepCollection` and the compiler infers
-the forwarded type arguments.
+A generic function can forward its value under the same named intersection
+and infer the forwarded type arguments. Method-free intersections can also
+have different names if substitution gives them the same operands and their
+source contracts agree. The order of operands and union alternatives can differ.
+Here `relayCollection` supplies `E` to `keepCollection` and the compiler infers
+`S` from the value.
 
 Inside the generic body, indexing requires a bound that already establishes
 a common collection shape. Bounds that have a known match alongside other

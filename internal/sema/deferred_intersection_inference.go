@@ -11,8 +11,9 @@ type deferredIntersectionTerm struct {
 }
 
 type deferredIntersection struct {
-	groups    [][]deferredIntersectionTerm
-	arguments []Type
+	groups     [][]deferredIntersectionTerm
+	arguments  []Type
+	comparable bool
 }
 
 // Only a constraint with an empty type set implements this intersection.
@@ -55,7 +56,9 @@ func (c *Checker) recordDeferredIntersection(parameter *gotypes.TypeParam, symbo
 	if !gotypes.Implements(contract, emptyConstraintTypeSet) {
 		return false
 	}
-	c.deferredIntersectionTerms[parameter] = deferredIntersection{groups: groups, arguments: arguments}
+	c.deferredIntersectionTerms[parameter] = deferredIntersection{
+		groups: groups, arguments: arguments, comparable: symbol.constraintComparable,
+	}
 	return true
 }
 
@@ -126,11 +129,8 @@ func (c *Checker) deferredIntersectionMatchesStorage(term deferredIntersectionTe
 
 func (c *Checker) deferredIntersectionContractMismatch(parameter *gotypes.TypeParam, groups [][]deferredIntersectionTerm, argument Type, bindings nativeTypeBindings) string {
 	if argument.Kind == TypeParameter {
-		if other, ok := argument.GoType.(*gotypes.TypeParam); ok {
-			expected, supplied := c.deferredIntersectionForwardingArguments(parameter, other)
-			if expected != nil && c.sameDeferredIntersectionArguments(expected, supplied, bindings) {
-				return ""
-			}
+		if other, ok := argument.GoType.(*gotypes.TypeParam); ok && c.canForwardDeferredIntersection(parameter, other, bindings) {
+			return ""
 		}
 		return "cannot verify source contracts for an unresolved dependent type parameter"
 	}
