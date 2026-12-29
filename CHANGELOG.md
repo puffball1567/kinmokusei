@@ -11,6 +11,8 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+## [0.4.21] - 2026-12-29
+
 - Retain independent fixed arrays, pointers, and directional channels in
   self-referential `comparable` bounds after removing impossible by-value
   alternatives. Preserve array indexing and exact type terms in generated Go.
@@ -1926,7 +1928,8 @@ changes source/public APIs and requires the migration described below.
 - Release archives built with Go 1.27 and checked against supported Go 1.23,
   Go 1.26, and Go 1.27 toolchains.
 
-[Unreleased]: https://github.com/puffball1567/kinmokusei/compare/v0.4.20...HEAD
+[Unreleased]: https://github.com/puffball1567/kinmokusei/compare/v0.4.21...HEAD
+[0.4.21]: https://github.com/puffball1567/kinmokusei/compare/v0.4.20...v0.4.21
 [0.4.20]: https://github.com/puffball1567/kinmokusei/compare/v0.4.19...v0.4.20
 [0.4.19]: https://github.com/puffball1567/kinmokusei/compare/v0.4.18...v0.4.19
 [0.4.18]: https://github.com/puffball1567/kinmokusei/compare/v0.4.17...v0.4.18

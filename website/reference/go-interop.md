@@ -283,7 +283,7 @@ type from `Key` and the value type from the parameter. An accessible pointer
 or interface type can also give `nil` its type. Later entries use the same
 map types.
 
-**Unreleased.** In a direct call to a non-generic Go package function, an
+**Since v0.4.21.** In a direct call to a non-generic Go package function, an
 empty `[]` or `{}` can get its type from a fixed slice or map parameter,
 even when that type is private. For example, `lib.Batch([])` and
 `lib.UseTable({})` create non-nil empty collections. The same inference
