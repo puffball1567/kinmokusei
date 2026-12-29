@@ -11,6 +11,9 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Support self-referential `comparable` bounds when dropping impossible
+  by-value alternatives leaves a scalar type set. Preserve exact and `~`
+  terms when external Go code imports the generated functions and types.
 - Forward unresolved type parameters between generic declarations with matching
   intersection bounds. Infer the forwarded arguments for ordinary calls,
   multiple-result calls, and generic methods that share a named bound. For

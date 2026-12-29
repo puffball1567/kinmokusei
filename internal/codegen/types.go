@@ -5,13 +5,16 @@ import (
 	"go/token"
 	"sort"
 	"strconv"
+	"strings"
 
 	kinmokuseiAST "github.com/puffball1567/kinmokusei/internal/ast"
 )
 
 func goTypeParameterField(parameter kinmokuseiAST.TypeParameter, inferredComparable bool) *goast.Field {
 	var constraint goast.Expr = goast.NewIdent("any")
-	if parameter.Constraint != nil {
+	if len(parameter.GoConstraintTerms) != 0 {
+		constraint = goScalarConstraint(parameter.GoConstraintTerms)
+	} else if parameter.Constraint != nil {
 		constraint = goConstraintType(*parameter.Constraint)
 	}
 	if inferredComparable || parameter.InferredComparable {
@@ -35,6 +38,29 @@ func goConstraintType(ref kinmokuseiAST.TypeRef) goast.Expr {
 		return goast.NewIdent("comparable")
 	}
 	return goType(ref)
+}
+
+// Use a package-scoped constraint so a sibling type parameter named bool
+// cannot capture the Go scalar type used in its terms.
+func goScalarConstraint(terms []kinmokuseiAST.TypeSetTerm) *goast.Ident {
+	var key strings.Builder
+	key.WriteString("__kinmokuseiScalarConstraint")
+	alternatives := make([]string, 0, len(terms))
+	for _, term := range terms {
+		name := term.Type.Name
+		key.WriteByte('_')
+		if term.Underlying {
+			key.WriteByte('u')
+			name = "~" + name
+		} else {
+			key.WriteByte('e')
+		}
+		key.WriteString(term.Type.Name)
+		alternatives = append(alternatives, name)
+	}
+	return inferredGoReference(key.String(), goast.Typ, func(name string) string {
+		return "type " + name + " = interface { " + strings.Join(alternatives, " | ") + " }\n"
+	})
 }
 
 func comparableTypeParameters(ref kinmokuseiAST.TypeRef) map[string]bool {
