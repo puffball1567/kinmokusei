@@ -45,6 +45,9 @@ func TestRecursiveComparableConstraintBoundary(t *testing.T) {
 		{`constraint Pair<E>=comparable&~[1]E;function use<A extends Pair<B>,B extends Pair<A>>():void{}`, true},
 		{`constraint Alternatives<E>=~int|~[1]E;constraint Choice<E>=comparable&Alternatives<E>;function use<A extends Choice<A>>(x:A):A{return x+x;}`, false},
 		{`constraint Alternatives<E>=~[2]int|~[1]E;constraint Choice<E>=comparable&Alternatives<E>;function use<A extends Choice<A>>(x:A):int{return x[0];}`, false},
+		{`type Score=distinct int;constraint Alternatives<E>=Score|~[1]E;constraint Choice<E>=comparable&Alternatives<E>;function use<A extends Choice<A>>(x:A):A{return x+x;}`, false},
+		{`struct Box<E>{value:E;}constraint Alternatives<E,F>=~[1]E|Box<F>|~int;constraint Choice<E,F>=comparable&Alternatives<E,F>;function use<A extends Choice<A,int[]>>(x:A):A{return x+x;}`, false},
+		{`struct Link<E>{value:*E;}constraint Alternatives<E>=int|~[1]E|Link<E>;constraint Choice<E>=comparable&Alternatives<E>;function use<A extends Choice<A>>():void{}`, true},
 		{`constraint Alternatives<E>=~[2]int|~[1]E|~GoChannel<E>;constraint Choice<E>=comparable&Alternatives<E>;function use<A extends Choice<A>>():void{}`, true},
 		{`constraint Alternatives<E,F>=~[2]F|~[1]E;constraint Choice<E,F>=comparable&Alternatives<E,F>;function use<A extends Choice<A,B>,B extends comparable>():void{}`, true},
 		{`constraint Alternatives<E>=int|~[1]E|~*E;constraint Choice<E>=comparable&Alternatives<E>;function use<A extends Choice<A>>():void{}`, true},
@@ -77,6 +80,8 @@ func TestSourceConstraintStorageCompletion(t *testing.T) {
 		{`constraint Alternatives<E>=bstring|~[1]E;constraint Choice<E>=comparable&Alternatives<E>;function use<A extends Choice<A>>(x:A):A{return x;}function bad(x:string):string{return use(x);}`, "type parameter constraint"},
 		{`constraint Alternatives<E>=[2]int|~[1]E;constraint Choice<E>=comparable&Alternatives<E>;function use<A extends Choice<A>>(x:A):A{return x;}type Score=distinct [2]int;function bad(x:Score):Score{return use(x);}`, "does not satisfy"},
 		{`constraint Alternatives<E>=[2]bstring|~[1]E;constraint Choice<E>=comparable&Alternatives<E>;function use<A extends Choice<A>>(x:A):A{return x;}function bad(x:[2]string):[2]string{return use(x);}`, "type parameter constraint"},
+		{`struct Key{value:int;}struct Other{value:int;}constraint Alternatives<E>=Key|~[1]E;constraint Choice<E>=comparable&Alternatives<E>;function use<A extends Choice<A>>(x:A):A{return x;}function bad(x:Other):Other{return use(x);}`, "does not satisfy"},
+		{`struct Key<E>{value:E;}constraint Alternatives<E>=Key<bstring>|~[1]E;constraint Choice<E>=comparable&Alternatives<E>;function use<A extends Choice<A>>(x:A):A{return x;}function bad(x:Key<string>):Key<string>{return use(x);}`, "type parameter constraint"},
 	} {
 		t.Run(test.source, func(t *testing.T) {
 			diagnostics := strings.Join(checkSource(t, test.source), "\n")

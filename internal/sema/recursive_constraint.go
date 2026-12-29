@@ -77,7 +77,13 @@ func reduceRecursiveComparableBound(parameter *gotypes.TypeParam, bound gotypes.
 		if comparableDependsOnParameter(term.Type(), nil, isSelf, map[gotypes.Type]bool{}) {
 			continue
 		}
-		ref, ok := closedComparableConstraintRef(term.Type(), span)
+		if constraintTypeHasParameters(term.Type()) || !comparableStorageReady(term.Type(), map[gotypes.Type]bool{}) {
+			return nil, nil, nil
+		}
+		if !strictlyComparableConstraintTerm(term) {
+			continue
+		}
+		ref, ok := closedComparableConstraintRef(term.Type(), &shapes[i], span)
 		if !ok {
 			return nil, nil, nil
 		}
@@ -91,25 +97,32 @@ func reduceRecursiveComparableBound(parameter *gotypes.TypeParam, bound gotypes.
 	return gotypes.NewInterfaceType(nil, []gotypes.Type{gotypes.NewUnion(terms)}).Complete(), retained, goTerms
 }
 
-// These types are already strictly comparable and can be emitted at package
-// scope without naming a declaration or retaining any generic argument.
-func closedComparableConstraintRef(value gotypes.Type, span source.Span) (ast.TypeRef, bool) {
+// Emit only types that can be spelled at package scope without referring to
+// a type parameter. The source shape retains qualifiers and exported Go aliases.
+func closedComparableConstraintRef(value gotypes.Type, shape *Type, span source.Span) (ast.TypeRef, bool) {
 	ref := ast.TypeRef{Go: true, Span: span}
+	if shape != nil && shape.Kind == Nullable {
+		shape = shape.Element
+	}
+	var elementShape *Type
+	if shape != nil {
+		elementShape = shape.Element
+	}
 	switch value := gotypes.Unalias(value).(type) {
 	case *gotypes.Basic:
 		ref.Name = value.Name()
 		return ref, value.Info()&(gotypes.IsBoolean|gotypes.IsNumeric|gotypes.IsString) != 0
 	case *gotypes.Array:
-		element, ok := closedComparableConstraintRef(value.Elem(), span)
+		element, ok := closedComparableConstraintRef(value.Elem(), elementShape, span)
 		length := value.Len()
 		ref.Element, ref.FixedLength = &element, &length
 		return ref, ok
 	case *gotypes.Pointer:
-		pointee, ok := closedComparableConstraintRef(value.Elem(), span)
+		pointee, ok := closedComparableConstraintRef(value.Elem(), elementShape, span)
 		ref.Pointee = &pointee
 		return ref, ok
 	case *gotypes.Chan:
-		element, ok := closedComparableConstraintRef(value.Elem(), span)
+		element, ok := closedComparableConstraintRef(value.Elem(), elementShape, span)
 		ref.Name = "GoChannel"
 		switch value.Dir() {
 		case gotypes.SendOnly:
@@ -119,8 +132,43 @@ func closedComparableConstraintRef(value gotypes.Type, span source.Span) (ast.Ty
 		}
 		ref.GenericArguments = []ast.TypeRef{element}
 		return ref, ok
+	case *gotypes.Named:
+		return closedNamedConstraintRef(value, shape, ref)
 	}
 	return ast.TypeRef{}, false
+}
+
+func closedNamedConstraintRef(value *gotypes.Named, shape *Type, ref ast.TypeRef) (ast.TypeRef, bool) {
+	object, arguments := value.Obj(), value.TypeArgs()
+	if value.TypeParams().Len() != arguments.Len() {
+		return ast.TypeRef{}, false
+	}
+	if object.Pkg() != nil {
+		if shape == nil || shape.GoQualifier == "" || shape.GoType == nil || !gotypes.Identical(value, shape.GoType) {
+			return ast.TypeRef{}, false
+		}
+		// A public alias can be the only spelling of a private Go type.
+		if alias, ok := shape.GoType.(*gotypes.Alias); ok && alias.Obj().Pkg() != nil {
+			object, arguments = alias.Obj(), alias.TypeArgs()
+		}
+		if !object.Exported() {
+			return ast.TypeRef{}, false
+		}
+		ref.GoPackagePath, ref.Qualifier = object.Pkg().Path(), shape.GoQualifier
+	}
+	ref.Name = object.Name()
+	for i := 0; i < arguments.Len(); i++ {
+		var argumentShape *Type
+		if shape != nil && i < len(shape.TypeArguments) {
+			argumentShape = &shape.TypeArguments[i]
+		}
+		argument, ok := closedComparableConstraintRef(arguments.At(i), argumentShape, ref.Span)
+		if !ok {
+			return ast.TypeRef{}, false
+		}
+		ref.GenericArguments = append(ref.GenericArguments, argument)
+	}
+	return ref, true
 }
 
 // Walk by-value storage, substituting declaration-local bindings when present.

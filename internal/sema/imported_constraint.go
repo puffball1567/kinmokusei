@@ -163,12 +163,15 @@ func (c *Checker) normalizeImportedConstraint(value gotypes.Type, bindings nativ
 func comparableConstraintTerms(terms []*gotypes.Term, shapes []Type, unresolved func(gotypes.Type) bool) ([]*gotypes.Term, []Type) {
 	var kept []*gotypes.Term
 	var keptShapes []Type
-	comparable := underlyingGoInterface(gotypes.Universe.Lookup("comparable").Type())
 	for i, term := range terms {
-		contract := gotypes.NewInterfaceType(nil, []gotypes.Type{gotypes.NewUnion([]*gotypes.Term{term})}).Complete()
-		if unresolved != nil && unresolved(term.Type()) || gotypes.Implements(contract, comparable) {
+		if unresolved != nil && unresolved(term.Type()) || strictlyComparableConstraintTerm(term) {
 			kept, keptShapes = append(kept, term), append(keptShapes, shapes[i])
 		}
 	}
 	return kept, keptShapes
+}
+
+func strictlyComparableConstraintTerm(term *gotypes.Term) bool {
+	contract := gotypes.NewInterfaceType(nil, []gotypes.Type{gotypes.NewUnion([]*gotypes.Term{term})}).Complete()
+	return gotypes.Implements(contract, underlyingGoInterface(gotypes.Universe.Lookup("comparable").Type()))
 }
