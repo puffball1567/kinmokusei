@@ -390,10 +390,10 @@ function equal<A extends PointerOf<B>, B extends ArrayOf<A>>(left: B, right: B):
 }
 ```
 
-A method-free self-bound can resolve when removing impossible by-value terms
-leaves types independent of the parameter. Supported terms include built-in
-scalars and fixed arrays, pointers, and channels formed from them. This
-example prints `42` and `true`.
+**Since v0.4.21.** A method-free self-bound can resolve when removing impossible
+by-value terms leaves types independent of the parameter. Supported terms
+include built-in scalars and fixed arrays, pointers, and channels formed from
+them. This example prints `42` and `true`.
 
 <<< ../snippets/recursive-scalar-constraints.km{ts}
 

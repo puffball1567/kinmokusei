@@ -108,6 +108,10 @@ cannot. Nullable flow and constructor initialization are checked conservatively,
 and structured tasks require explicit consumption. A JSON API using direct
 `net/http` and `encoding/json` interop already compiles and runs.
 
+v0.4.21 expands generic intersection inference and forwarding. It also supports
+more self-referential constraints and Go calls involving private types.
+[v0.4.21 release summary](website/project/releases.md#v0421-highlights)
+
 v0.4.20 expands Go interop for private types in collection literals, optional
 method calls, generic Tasks and deferred calls. Native `keika run` keeps the
 caller's working directory.

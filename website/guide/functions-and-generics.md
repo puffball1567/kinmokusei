@@ -319,8 +319,8 @@ name its own underlying type. A different named struct fails the exact bound:
 Field selection such as `value.value` on an abstract `T extends Boxes<E>` is
 not available. Add a method contract when generic code needs to inspect the
 value; a concrete `Box<int>` result supports ordinary field access as above.
-A method-free recursive `comparable` bound can retain built-in scalars and
-fixed arrays, pointers, and channels formed from them. In a self-bound
+**Since v0.4.21.** A method-free recursive `comparable` bound can retain built-in
+scalars and fixed arrays, pointers, and channels formed from them. In a self-bound
 `T extends Choice<T>`, the union `~[1]T | ~[2]int` reduces to `~[2]int`
 because `[1]T` would store `T` by value. Unresolved cycles produce a
 compile-time error.

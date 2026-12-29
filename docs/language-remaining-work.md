@@ -290,7 +290,7 @@ methods called through `?.` on accessible nil-capable Go receivers. The
 covers promoted methods, nullable results, present zero values, receiver
 evaluation order, typed-nil interface contents and type sets for collection
 receivers with a shared method.
-Development builds extend this to fixed-argument calls. The
+v0.4.21 extends this to fixed-argument calls. The
 [independent Go comparison](../internal/compiler/go_inferred_invocations_test.go)
 covers argument order, receiver binding before mutation, and a nil Go
 interface alongside an interface containing a typed nil.
