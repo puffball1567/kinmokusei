@@ -213,7 +213,9 @@ type TypeParameter struct {
 	// as `T extends comparable`. Keeping the source type here lets later
 	// constraints grow without changing every generic declaration node.
 	Constraint *TypeRef
-	Span       source.Span
+	// GoConstraintTerms records a proved reduction of the source bound.
+	GoConstraintTerms []TypeSetTerm
+	Span              source.Span
 }
 
 type Visibility int
@@ -1122,6 +1124,7 @@ type CallExpr struct {
 	MultipleArgumentCount  int
 	MultipleArgumentResult *TypeRef
 	GoSpread               *GoSpreadCallShape
+	GoEmptyCollections     map[int]GoEmptyCollectionArgument
 	// CallbackResult is the result signature of a direct call that must save
 	// its dynamic callee. Statement and Task captures use their own scope.
 	CallbackResult       *TypeRef
@@ -1162,6 +1165,15 @@ type CallExpr struct {
 	SuperConstructor       bool
 	SuperBase              string
 	Span                   source.Span
+}
+
+// GoEmptyCollectionArgument uses a Go function's parameter type to allocate
+// an empty collection whose type cannot be written in the generated package.
+type GoEmptyCollectionArgument struct {
+	Parameters int
+	Results    int
+	Variadic   bool
+	Map        bool
 }
 
 // CapturesCallbackCallee reports whether the callback binder and the invocation
@@ -1369,14 +1381,15 @@ func (e *MemberExpr) GetSpan() source.Span { return e.Span }
 // OptionalChainExpr captures Object once and evaluates Value only when it is
 // non-nil. Receiver is a synthetic reference to that captured snapshot.
 type OptionalChainExpr struct {
-	Object           Expression
-	Value            Expression
-	Receiver         *OptionalReceiverExpr
-	ResultType       TypeRef
-	GoMethodReceiver *TypeRef // A Go method expression supplies an inaccessible result type.
-	Checked          bool     // Value uses an explicit (payload, present) representation.
-	ForwardChecked   bool     // A nested chain already supplies the presence flag.
-	Span             source.Span
+	Object             Expression
+	Value              Expression
+	Receiver           *OptionalReceiverExpr
+	ResultType         TypeRef
+	GoMethodReceiver   *TypeRef // A Go method expression supplies an inaccessible result type.
+	GoMethodParameters int
+	Checked            bool // Value uses an explicit (payload, present) representation.
+	ForwardChecked     bool // A nested chain already supplies the presence flag.
+	Span               source.Span
 }
 
 func (*OptionalChainExpr) expression()            {}

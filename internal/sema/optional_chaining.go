@@ -9,7 +9,7 @@ import (
 
 func (c *Checker) checkOptionalChain(expr *ast.OptionalChainExpr, expected *Type) Type {
 	expr.ResultType, expr.Checked, expr.ForwardChecked = ast.TypeRef{}, false, false
-	expr.GoMethodReceiver = nil
+	expr.GoMethodReceiver, expr.GoMethodParameters = nil, 0
 	object := c.singleValue(c.checkExpression(expr.Object), expr.Object.GetSpan())
 	base := baseOfNullable(object)
 	if base.Kind == Invalid {
@@ -85,7 +85,7 @@ func (c *Checker) checkOptionalChain(expr *ast.OptionalChainExpr, expected *Type
 // evaluating the method or requiring the generated package to name its result.
 func (c *Checker) prepareInferredOptionalGoMethod(expr *ast.OptionalChainExpr, receiver, value Type) bool {
 	call, ok := expr.Value.(*ast.CallExpr)
-	if !ok || len(call.Arguments) != 0 {
+	if !ok {
 		return false
 	}
 	member, ok := call.Callee.(*ast.MemberExpr)
@@ -109,11 +109,12 @@ func (c *Checker) prepareInferredOptionalGoMethod(expr *ast.OptionalChainExpr, r
 	}
 	signature := selection.Type().(*gotypes.Signature)
 	result, ok := goTypeOf(value)
-	if !ok || signature.Params().Len() != 0 || signature.Results().Len() != 1 || !gotypes.Identical(result, signature.Results().At(0).Type()) {
+	if !ok || signature.Variadic() || signature.Results().Len() != 1 || !gotypes.Identical(result, signature.Results().At(0).Type()) {
 		return false
 	}
 	c.prepareGoTypeForEmission(&receiver, expr.Span)
 	ref := typeRefFromType(receiver, expr.Span)
 	expr.GoMethodReceiver = &ref
+	expr.GoMethodParameters = signature.Params().Len()
 	return true
 }

@@ -63,9 +63,8 @@ func (c *Checker) checkNativeGenericMultipleCall(call *ast.CallExpr, name string
 	call.MultipleArgumentCount = len(values.Results)
 	ref := typeRefFromType(result, call.Span)
 	call.MultipleArgumentResult = &ref
-	call.ResolvedTypeArguments = make([]ast.TypeRef, len(arguments))
-	for i, argument := range arguments {
-		call.ResolvedTypeArguments[i] = typeRefFromType(argument, call.Span)
+	if !c.recordNativeCallTypeArguments(call, arguments, c.hasDeferredIntersection(callable.TypeParameters)) {
+		return Type{Kind: Invalid}
 	}
 	c.prepareGenericMethodExpressionCall(call, instantiated, arguments)
 	return result

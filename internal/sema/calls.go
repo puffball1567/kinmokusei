@@ -10,6 +10,7 @@ import (
 func (c *Checker) checkCall(expr *ast.CallExpr) Type {
 	expr.StaticCallee = false
 	expr.CallbackResult = nil
+	expr.GoEmptyCollections = nil
 	expr.NonNullConversion = false
 	// Re-resolve direct callee identity on each flow-analysis pass. Contracts
 	// are not callable types and never follow mutable/unknown function values.
@@ -241,6 +242,9 @@ func (c *Checker) checkCall(expr *ast.CallExpr) Type {
 		signature, _ = callable.GoType.Underlying().(*gotypes.Signature)
 	}
 	checkArgument := func(i int, expected Type) Type {
+		if actual, ok := inferEmptyGoCollectionArgument(expr, signature, i, expected); ok {
+			return actual
+		}
 		context := goCallbackContext{index: i, signature: signature}
 		return c.checkCallArgumentExpected(expr, i, expected, &context)
 	}

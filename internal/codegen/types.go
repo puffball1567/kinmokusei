@@ -2,16 +2,20 @@ package codegen
 
 import (
 	goast "go/ast"
+	"go/printer"
 	"go/token"
 	"sort"
 	"strconv"
+	"strings"
 
 	kinmokuseiAST "github.com/puffball1567/kinmokusei/internal/ast"
 )
 
 func goTypeParameterField(parameter kinmokuseiAST.TypeParameter, inferredComparable bool) *goast.Field {
 	var constraint goast.Expr = goast.NewIdent("any")
-	if parameter.Constraint != nil {
+	if len(parameter.GoConstraintTerms) != 0 {
+		constraint = goReducedConstraint(parameter.GoConstraintTerms)
+	} else if parameter.Constraint != nil {
 		constraint = goConstraintType(*parameter.Constraint)
 	}
 	if inferredComparable || parameter.InferredComparable {
@@ -35,6 +39,26 @@ func goConstraintType(ref kinmokuseiAST.TypeRef) goast.Expr {
 		return goast.NewIdent("comparable")
 	}
 	return goType(ref)
+}
+
+// Package scope prevents a sibling type parameter from shadowing a Go type
+// used in the independent terms, for example bool inside a fixed array.
+func goReducedConstraint(terms []kinmokuseiAST.TypeSetTerm) *goast.Ident {
+	var alternatives strings.Builder
+	positions := token.NewFileSet()
+	for i, term := range terms {
+		if i > 0 {
+			alternatives.WriteString(" | ")
+		}
+		if term.Underlying {
+			alternatives.WriteByte('~')
+		}
+		printer.Fprint(&alternatives, positions, goType(term.Type))
+	}
+	typeSet := alternatives.String()
+	return inferredGoReference("__kinmokuseiReducedConstraint", "constraint:"+typeSet, goast.Typ, func(name string) string {
+		return "type " + name + " = interface { " + typeSet + " }\n"
+	})
 }
 
 func comparableTypeParameters(ref kinmokuseiAST.TypeRef) map[string]bool {

@@ -390,9 +390,20 @@ function equal<A extends PointerOf<B>, B extends ArrayOf<A>>(left: B, right: B):
 }
 ```
 
-Cycles that still require unfinished array or struct comparability produce a
-source diagnostic. For `T extends ArrayOf<T>`, an independent `E extends
-comparable` and `T extends ArrayOf<E>` can express the element bound separately.
+**Since v0.4.21.** A method-free self-bound can resolve when removing impossible
+by-value terms leaves types independent of the parameter. Supported terms
+include built-in scalars and fixed arrays, pointers, and channels formed from
+them. This example prints `42` and `true`.
+
+<<< ../snippets/recursive-scalar-constraints.km{ts}
+
+Here `[1]T` would require `T` to contain itself by value. The generated
+bounds preserve `~int` and `~[2]int` respectively, including named Go types
+with those underlying types. An exact `int` or `[2]int` term would accept
+only that type.
+Unresolved recursive comparability produces a compile-time error. To express a
+real array bound whose element has a separate type, declare `E extends
+comparable` before `T extends ArrayOf<E>`.
 
 Generic constraints can describe collection element relationships:
 
@@ -475,9 +486,18 @@ can read the element bound first. The program prints `7`, `42`, `true`, and `fal
 
 <<< ../snippets/dependent-constraint-intersections.km{ts}
 
-`IntSlice<boolean>` has an empty type set and is rejected. Forwarding a
-parameter to `IntSlice<E>` is diagnosed while the compiler cannot establish
-whether the two terms overlap. The compiler discards an impossible match
+`IntSlice<boolean>` has an empty type set and is rejected. A direct bound can
+delay checking an overlap that depends entirely on a call's type arguments,
+including an overlap between union operands. When matching alternatives
+leave a type argument unresolved, supply it explicitly. A bound with a
+known match and additional possible matches after substitution still requires
+a concrete specialization. A function can forward a still-unresolved type
+parameter under the same named bound with matching source type arguments.
+For method-free bounds, it can also forward between distinct declarations if
+their operands, union alternatives and source contracts agree after
+substitution. For example, exchanging the intersection operands leaves the
+bound valid. If the call cannot infer the type arguments that identify those
+matches, supply them explicitly. The compiler discards an impossible match
 between `~T[]` and `~T[][]` because `T` and `T[]` cannot be identical. If both
 operands also include `int`, that common alternative remains in the set.
 The same check rules out a match between `~{A: T, B: T}` and

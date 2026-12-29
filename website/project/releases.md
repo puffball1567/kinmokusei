@@ -36,6 +36,23 @@ with independent runtime comparisons and documented deliberate language
 differences. Statement coverage and package import counts are not measures of
 complete language compatibility. OOP improvements continue during v0.4.x.
 
+## v0.4.21 highlights
+
+- Infer and forward type arguments across
+  [generic intersection bounds](../book/functions-and-generics#constraints),
+  including matching unions and multiple-result calls.
+- Use [self-referential `comparable` bounds](../guide/functions-and-generics)
+  with independent scalar, fixed-array, pointer, or channel alternatives.
+- Call eligible fixed-argument Go methods with
+  [optional chaining](../reference/types#nullability) when they return a private
+  Go type.
+- Pass [empty slice and map literals](../reference/go-interop#type-shapes)
+  to fixed parameters of non-generic Go functions, including parameters with
+  private Go types.
+
+On supported Linux and macOS installations, run
+`keika update --version v0.4.21`. Install the matching VSIX separately.
+
 ## v0.4.20 highlights
 
 - Pass [collection literals](../reference/go-interop#type-shapes)

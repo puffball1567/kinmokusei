@@ -101,7 +101,7 @@ type Any = any
 		{"imported nested field bounds must agree on the shared element", `constraint X<T,A extends c.Pair<T>,B extends c.Pair<T>,E extends c.ReferenceShape<A,B>,F extends c.ReferenceShape<[2]int,[2]bstring>>=c.Slice<E>&c.Slice<F>;`, "no common types"},
 		{"an imported dependent bound can resolve a linked field", `constraint X<T,A extends c.Pair<T>,B extends c.Pair<bstring>,E extends c.ReferenceShape<A,B>,F extends c.ReferenceShape<[2][2]int,T>>=c.Slice<E>&c.Slice<F>;`, "no common types"},
 		{"an imported callback bound can merge distinct linked fields", `constraint Shape<A,B,C>=~{A:A,B:B,C:C};constraint X<T,U,V,A extends c.CallbackShape<T,U>,B extends c.Integer,C extends c.Text,E extends Shape<A,B,C>,F extends Shape<(value:V)=>V,T,U>>=c.Slice<E>&c.Slice<F>;`, "no common types"},
-		{"Go interface remains a possible match for comparable", `constraint X<E>=c.Slice<E>&~c.Any[]; function keep<E extends c.Checked,S extends X<E>>(x:S):S{return x;}`, "type-set overlap still depends on unresolved type arguments"},
+		{"Go interface remains a possible match for comparable", `constraint X<E>=c.Slice<E>&~c.Any[]; function keep<E extends c.Checked,S extends X<E>>(x:S):S{return x;}`, ""},
 		{"filter imported", `constraint A=c.Filtered; function double<T extends A>(x:T):T{return x*2;}`, ""},
 		{"filter source", `constraint A=c.Checked&c.Mixed; function double<T extends A>(x:T):T{return x*2;}`, ""},
 		{"empty comparable", `constraint A=c.Empty;`, "no common types"},
@@ -129,7 +129,7 @@ type Any = any
 		{"imported fixed bound with a concrete generic embedding", `alias Triple=[3]int; constraint A<E extends c.Two>=c.Slice<E>&~Triple[];`, "no common types"},
 		{"imported generic bound with concrete arguments", `constraint A<E extends c.Pair<int>,F extends c.Pair<bstring>>=c.Slice<E>&c.Slice<F>;`, "no common types"},
 		{"imported symbolic bounds with different array lengths", `constraint A<T,U,E extends c.Pair<T>,F extends c.Triple<U>>=c.Slice<E>&c.Slice<F>;`, "no common types"},
-		{"imported union with an unrestricted branch remains unrestricted", `constraint A<E,F>=c.Slice<E>&c.Slice<F>; function keep<E extends c.AnyUnion,F extends c.Text,T extends A<E,F>>(x:T):T{return x;}`, "type-set overlap still depends on unresolved type arguments"},
+		{"imported union with an unrestricted branch remains unrestricted", `constraint A<E,F>=c.Slice<E>&c.Slice<F>; function keep<E extends c.AnyUnion,F extends c.Text,T extends A<E,F>>(x:T):T{return x;}`, ""},
 		{"tilde imported", `constraint A=~c.Integer;`, "must name concrete types"},
 		{"tilde comparable", `constraint A=~comparable;`, "must name concrete types"},
 	} {

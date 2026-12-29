@@ -319,7 +319,12 @@ name its own underlying type. A different named struct fails the exact bound:
 Field selection such as `value.value` on an abstract `T extends Boxes<E>` is
 not available. Add a method contract when generic code needs to inspect the
 value; a concrete `Box<int>` result supports ordinary field access as above.
-Recursive by-value storage and unresolved recursive comparability are rejected.
+**Since v0.4.21.** A method-free recursive `comparable` bound can retain built-in
+scalars and fixed arrays, pointers, and channels formed from them. In a self-bound
+`T extends Choice<T>`, the union `~[1]T | ~[2]int` reduces to `~[2]int`
+because `[1]T` would store `T` by value. Unresolved cycles produce a
+compile-time error.
+[Runnable example](../book/functions-and-generics#constraints)
 
 ### Composing constraints
 
@@ -331,6 +336,28 @@ Ordinary Go interfaces can add method requirements:
 `constraint Printable = ~int & fmt.Stringer`. Generic code can then use both
 integer operators and `value.String()`. `constraint Stream = io.Reader & io.Closer`
 combines method contracts without restricting the underlying type.
+
+When the intersection has no common type until the type arguments are known,
+Kinmokusei can determine the overlap at the call site. Each operand can list
+alternatives, and the value passed to the function helps select matching types.
+
+<<< ../snippets/deferred-constraint-inference.km{ts}
+
+This prints `1` and `4`. The first call infers two `int` element types.
+The second selects the fixed-array alternative and keeps the type `[2]int`.
+If the matching alternatives leave a type argument unresolved, provide it
+explicitly. The compiler checks every operand after inference.
+
+A generic function can forward its value under the same named intersection
+and infer the forwarded type arguments. Method-free intersections can also
+have different names if substitution gives them the same operands and their
+source contracts agree. The order of operands and union alternatives can differ.
+Here `relayCollection` supplies `E` to `keepCollection` and the compiler infers
+`S` from the value.
+
+Inside the generic body, indexing requires a bound that already establishes
+a common collection shape. Bounds that have a known match alongside other
+possible matches after substitution still require a concrete specialization.
 
 Since v0.4.7, native classes, structs/pointers,
 source interface values and distinct types can satisfy these Go method contracts

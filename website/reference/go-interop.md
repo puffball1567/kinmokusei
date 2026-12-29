@@ -252,8 +252,7 @@ For an ordinary slice parameter, `lib.Batch([lib.Seed(3), 1])` can also
 use a private Go element type. The first value must already have the
 parameter's element type. Later values use the same assignment rules as
 elements in a Go slice literal. This works with unnamed slices and Go
-parameters declared with a private named slice type. For an empty slice,
-use a value of the required slice type returned by the Go package.
+parameters declared with a private named slice type.
 
 A slice literal can also supply the type argument to a generic Go call.
 In `lib.Total([lib.Seed(3), 1]...)`, the first element determines the slice
@@ -282,8 +281,15 @@ types that cannot be named from the caller. If the key type is private and
 the value type is `byte`, `lib.UseTable({[lib.Key(1)]: 255})` gets the key
 type from `Key` and the value type from the parameter. An accessible pointer
 or interface type can also give `nil` its type. Later entries use the same
-map types. Use a map value returned by the Go package for an empty map of
-private types.
+map types.
+
+**Since v0.4.21.** In a direct call to a non-generic Go package function, an
+empty `[]` or `{}` can get its type from a fixed slice or map parameter,
+even when that type is private. For example, `lib.Batch([])` and
+`lib.UseTable({})` create non-nil empty collections. The same inference
+works through a named Go import and in `go`, `defer`, and Task calls.
+When the callable itself is a variable or still requires generic
+inference, use an empty collection returned by the Go package.
 
 When a public Go bound uses `comparable` to filter array or struct types,
 declare the element type parameters before the bound that depends on them.

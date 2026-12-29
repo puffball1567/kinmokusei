@@ -373,11 +373,14 @@ func generateUncheckedExpression(expr kinmokuseiAST.Expression, storePath bool) 
 			}
 			args = append(args, genericReceiver)
 		}
+		staticWitness := callee
 		remaining := expr.Arguments
 		for i, arg := range expr.Arguments {
 			var generated goast.Expr
 			var err error
-			if index, ok := arg.(*kinmokuseiAST.IndexExpr); ok && index.CallbackBinding != nil {
+			if shape, ok := expr.GoEmptyCollections[i]; ok {
+				generated = emptyGoCollectionArgument(staticWitness, i, shape)
+			} else if index, ok := arg.(*kinmokuseiAST.IndexExpr); ok && index.CallbackBinding != nil {
 				if index.CallbackBinding.Consumed > 0 {
 					// The next binder takes the saved callee, earlier arguments
 					// and this callback's captures, in source order.

@@ -11,6 +11,30 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+## [0.4.21] - 2026-12-29
+
+- Retain independent fixed arrays, pointers, and directional channels in
+  self-referential `comparable` bounds after removing impossible by-value
+  alternatives. Preserve array indexing and exact type terms in generated Go.
+- Support self-referential `comparable` bounds when dropping impossible
+  by-value alternatives leaves a scalar type set. Preserve exact and `~`
+  terms when external Go code imports the generated functions and types.
+- Forward unresolved type parameters between generic declarations with matching
+  intersection bounds. Infer the forwarded arguments for ordinary calls,
+  multiple-result calls, and generic methods that share a named bound. For
+  method-free bounds, also accept equivalent operands in a different order.
+- Infer missing type arguments from generic intersection bounds whose common
+  types are determined at the call site, including bounds with union
+  alternatives and calls that forward multiple results. Preserve nullable and
+  verified-text contracts. Request explicit arguments when a type stays
+  unresolved.
+- Infer private Go return types for optionally chained methods with fixed
+  arguments. Nil receivers skip argument evaluation, and promoted and value
+  methods retain their receiver binding before arguments run.
+- Infer private Go slice and map types for empty literals passed to fixed
+  parameters of non-generic Go package functions. Keep the original Go
+  function as the direct callee for `go` and `defer`.
+
 ## [0.4.20] - 2026-12-28
 
 - Infer private Go return types for optional zero-argument method calls on
@@ -1904,7 +1928,8 @@ changes source/public APIs and requires the migration described below.
 - Release archives built with Go 1.27 and checked against supported Go 1.23,
   Go 1.26, and Go 1.27 toolchains.
 
-[Unreleased]: https://github.com/puffball1567/kinmokusei/compare/v0.4.20...HEAD
+[Unreleased]: https://github.com/puffball1567/kinmokusei/compare/v0.4.21...HEAD
+[0.4.21]: https://github.com/puffball1567/kinmokusei/compare/v0.4.20...v0.4.21
 [0.4.20]: https://github.com/puffball1567/kinmokusei/compare/v0.4.19...v0.4.20
 [0.4.19]: https://github.com/puffball1567/kinmokusei/compare/v0.4.18...v0.4.19
 [0.4.18]: https://github.com/puffball1567/kinmokusei/compare/v0.4.17...v0.4.18

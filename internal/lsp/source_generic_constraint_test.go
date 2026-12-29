@@ -78,3 +78,35 @@ func TestSourceGenericConstraintReuseNavigation(t *testing.T) {
 		t.Fatalf("hover=%#v", messages[4])
 	}
 }
+
+func TestRecursiveScalarBoundNavigationAndInference(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "scalar.km")
+	uri := fileURI(path)
+	input := `constraint Alternatives<E> = ~[1]E | ~int;
+constraint Scalar<E> = comparable & Alternatives<E>;
+function twice<T extends Scalar<T>>(value:T):T{return value+value;}
+function use(value:int):int{return twice(value);}
+`
+	messages := serveMessages(t, openDocument(uri, input),
+		requestAt("textDocument/definition", 2, uri, positionOf(input, "Scalar<T>", 0), ""),
+		requestAt("textDocument/hover", 3, uri, positionOf(input, "Scalar<T>", 0), ""),
+	)
+	definition, ok := messages[2]["result"].(map[string]any)
+	if !ok {
+		t.Fatalf("definition=%#v", messages[2])
+	}
+	start := definition["range"].(map[string]any)["start"].(map[string]any)
+	want := positionOf(input, "Scalar<E>", 0)
+	if start["line"] != float64(want.Line) || start["character"] != float64(want.Character) {
+		t.Fatalf("definition=%#v want=%#v", start, want)
+	}
+	hover, ok := messages[3]["result"].(map[string]any)
+	if !ok || !strings.Contains(hover["contents"].(map[string]any)["value"].(string), "constraint Scalar<E> = comparable & Alternatives<E>") {
+		t.Fatalf("hover=%#v", messages[3])
+	}
+	label, _, _ := signatureResult(t, signatureHelpAt(t, path, input, positionOf(input, "value);", 0)))
+	if label != "twice(value: int): int" {
+		t.Fatalf("signature=%q", label)
+	}
+}

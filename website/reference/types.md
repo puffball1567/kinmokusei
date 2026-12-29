@@ -745,6 +745,13 @@ type, use `const [score, present] = holder?.Score()` and check `present`. If
 `const payload = holder?.Payload()` and check `payload !== null`.
 Postfix `!` requires a type accessible to the generated Go package.
 
+**Since v0.4.21.** This also works with fixed-argument methods such as
+`holder?.Lookup(key)`. The receiver runs once, and a nil receiver skips
+the argument expressions. Go method selection retains its usual receiver
+binding before the arguments run. A call to a variadic Go method with a
+private result still needs an explicit receiver guard or an accessible
+result type.
+
 The operator protects only the receiver immediately before `?.`. For example,
 if `user.next` is nullable, use `user?.next?.name`, rather than
 `user?.next.name`. Parentheses end the short-circuited chain:

@@ -25,7 +25,7 @@ func (c *Checker) sourceConstraintOperand(term ast.TypeSetTerm, storageBoundRead
 		c.report(term.Span, fmt.Sprintf("underlying constraint term ~%s cannot name a constraint", formatTypeRefForDiagnostic(ref)))
 		return constraintOperand{}, true
 	}
-	instance, shapes, ok := c.instantiateNativeConstraint(ref, symbol, storageBoundReady)
+	instance, shapes, ok := c.instantiateNativeConstraint(ref, symbol, storageBoundReady, nil)
 	if !ok || !symbol.constraintValid {
 		return constraintOperand{}, true
 	}
@@ -77,7 +77,7 @@ func (c *Checker) sourceConstraintOperand(term ast.TypeSetTerm, storageBoundRead
 
 // The source shapes follow the terms in the returned interface's first
 // embedding. An empty slice is a source constraint without type-set terms.
-func (c *Checker) instantiateNativeConstraint(ref ast.TypeRef, symbol *interfaceSymbol, storageBoundReady func(*gotypes.TypeParam) bool) (gotypes.Type, []Type, bool) {
+func (c *Checker) instantiateNativeConstraint(ref ast.TypeRef, symbol *interfaceSymbol, storageBoundReady func(*gotypes.TypeParam) bool, parameter *gotypes.TypeParam) (gotypes.Type, []Type, bool) {
 	if c.nativeConstraintsReady {
 		c.completeNativeConstraint(symbol)
 	}
@@ -157,21 +157,27 @@ func (c *Checker) instantiateNativeConstraint(ref ast.TypeRef, symbol *interface
 	if dependent {
 		contract := instance.Underlying().(*gotypes.Interface)
 		terms, specializedShapes, problem := c.specializeConstraintIntersection(symbol, contract, bindings, unavailable)
-		if problem == unresolvedConstraintIntersection {
-			problem = "type-set overlap still depends on unresolved type arguments"
-		}
-		if problem != "" {
+		if problem == unresolvedConstraintIntersection && parameter != nil &&
+			c.recordDeferredIntersection(parameter, symbol, contract, arguments, bindings, unavailable) {
+			// Keep the original constraint for Go and the individual source
+			// contracts for each application. No collection shape is proved
+			// for the generic body while the intersection is unresolved.
+			shapes = []Type{}
+		} else if problem != "" {
+			if problem == unresolvedConstraintIntersection {
+				problem = "type-set overlap still depends on unresolved type arguments"
+			}
 			c.report(ref.Span, fmt.Sprintf("constraint %s: %s", formatTypeRefForDiagnostic(ref), problem))
 			return nil, nil, false
+		} else {
+			embedded := []gotypes.Type{gotypes.NewUnion(terms)}
+			if symbol.constraintComparable {
+				embedded = append(embedded, gotypes.Universe.Lookup("comparable").Type())
+			}
+			// The syntax tree keeps the original embeddings for Go emission.
+			instance = gotypes.NewInterfaceType(constraintMethods(contract), embedded).Complete()
+			shapes = specializedShapes
 		}
-		embedded := []gotypes.Type{gotypes.NewUnion(terms)}
-		if symbol.constraintComparable {
-			embedded = append(embedded, gotypes.Universe.Lookup("comparable").Type())
-		}
-		// Use only the surviving terms for semantic operations. The original
-		// named embeddings are retained by the syntax tree for Go emission.
-		instance = gotypes.NewInterfaceType(constraintMethods(contract), embedded).Complete()
-		shapes = specializedShapes
 	} else {
 		shapes = make([]Type, len(symbol.constraintTermTypes))
 		for i, term := range symbol.constraintTermTypes {

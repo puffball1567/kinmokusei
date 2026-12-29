@@ -57,7 +57,7 @@ func (h *Holder) Items() []hidden {
 	default: return []hidden{hidden(h.Mode), 1}
 	}
 }
-func (h *Holder) WithArg(n int) hidden { return hidden(n) }
+func (h *Holder) WithArgs(n ...int) hidden { return hidden(len(n)) }
 func (h *Holder) Field() func() hidden { return func() hidden { return 0 } }
 func (s *scorer) Score() hidden {
 	Trace = Trace*10 + 2
@@ -318,7 +318,7 @@ export function Value(mode:int):int{
 	})
 
 	for _, test := range []struct{ name, body, diagnostic string }{
-		{"arguments", "const [value, present]=native.Load(1)?.WithArg(1);", "private Go type"},
+		{"variadic arguments", "const [value, present]=native.Load(1)?.WithArgs(1);", "private Go type"},
 		{"indirect call", "const [value, present]=native.Load(1)?.Field()();", "private Go type"},
 		{"checked assertion", "const value=native.Load(1)?.Score()!;", "postfix ! requires an accessible Go type"},
 		{"nullable assertion", "const value=native.Load(1)?.Payload();const checked=value!;", "postfix ! requires an accessible Go type"},

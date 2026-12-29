@@ -68,6 +68,9 @@ func (c *Checker) setParameterCollectionTerms(parameter *gotypes.TypeParam, term
 // Terms with identical Go storage must agree on the checked source contract.
 // Go satisfaction remains responsible for storage/type-set membership.
 func (c *Checker) constraintArgumentContractMismatch(parameter *gotypes.TypeParam, argument Type, bindings nativeTypeBindings) string {
+	if groups := c.deferredIntersectionTerms[parameter].groups; len(groups) != 0 {
+		return c.deferredIntersectionContractMismatch(parameter, groups, argument, bindings)
+	}
 	expected := c.collectionTerms(parameter)
 	actual := []Type{argument}
 	if other, ok := argument.GoType.(*gotypes.TypeParam); argument.Kind == TypeParameter && ok {
