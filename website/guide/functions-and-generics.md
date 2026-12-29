@@ -319,7 +319,11 @@ name its own underlying type. A different named struct fails the exact bound:
 Field selection such as `value.value` on an abstract `T extends Boxes<E>` is
 not available. Add a method contract when generic code needs to inspect the
 value; a concrete `Box<int>` result supports ordinary field access as above.
-Recursive by-value storage and unresolved recursive comparability are rejected.
+A recursive `comparable` bound can resolve when its method-free type set
+reduces to built-in scalars. For example, in a self-bound `T extends Choice<T>`,
+the union `~[1]T | ~int` reduces to `~int` because `[1]T` would store `T` by
+value. Unresolved cycles produce a compile-time error.
+[Runnable example](../book/functions-and-generics#constraints)
 
 ### Composing constraints
 

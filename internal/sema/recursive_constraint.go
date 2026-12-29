@@ -4,6 +4,7 @@ import (
 	gotypes "go/types"
 
 	"github.com/puffball1567/kinmokusei/internal/ast"
+	"github.com/puffball1567/kinmokusei/internal/source"
 )
 
 // Never ask Go predicates to expand unfinished or cyclic by-value storage.
@@ -52,6 +53,44 @@ func (c *Checker) recursiveComparableConstraint(ref ast.TypeRef, bound gotypes.T
 		}
 	}
 	return false
+}
+
+// Drop terms that could match the parameter only if a Go type contained itself
+// by value. A union of the remaining scalar terms avoids the recursive bound
+// in Go export data. Keep their source shapes for argument checking.
+func reduceRecursiveScalarBound(parameter *gotypes.TypeParam, bound gotypes.Type, shapes []Type, span source.Span) (gotypes.Type, []Type, []ast.TypeSetTerm) {
+	contract := underlyingGoInterface(bound)
+	if contract == nil || contract.NumExplicitMethods() != 0 || contract.NumEmbeddeds() != 2 ||
+		contract.EmbeddedType(1) != gotypes.Universe.Lookup("comparable").Type() {
+		return nil, nil, nil
+	}
+	union, ok := contract.EmbeddedType(0).(*gotypes.Union)
+	if !ok || union.Len() != len(shapes) {
+		return nil, nil, nil
+	}
+	var terms []*gotypes.Term
+	var retained []Type
+	var goTerms []ast.TypeSetTerm
+	isSelf := func(candidate *gotypes.TypeParam) bool { return candidate == parameter }
+	for i := 0; i < union.Len(); i++ {
+		term := union.Term(i)
+		if comparableDependsOnParameter(term.Type(), nil, isSelf, map[gotypes.Type]bool{}) {
+			continue
+		}
+		basic, ok := gotypes.Unalias(term.Type()).(*gotypes.Basic)
+		if !ok || basic.Info()&(gotypes.IsBoolean|gotypes.IsNumeric|gotypes.IsString) == 0 {
+			return nil, nil, nil
+		}
+		terms = append(terms, term)
+		retained = append(retained, shapes[i])
+		goTerms = append(goTerms, ast.TypeSetTerm{
+			Type: ast.TypeRef{Name: basic.Name(), Go: true, Span: span}, Underlying: term.Tilde(), Span: span,
+		})
+	}
+	if len(terms) == 0 || len(terms) == union.Len() {
+		return nil, nil, nil
+	}
+	return gotypes.NewInterfaceType(nil, []gotypes.Type{gotypes.NewUnion(terms)}).Complete(), retained, goTerms
 }
 
 // Walk by-value storage, substituting declaration-local bindings when present.

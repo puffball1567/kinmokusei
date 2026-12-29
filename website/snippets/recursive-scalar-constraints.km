@@ -1,0 +1,12 @@
+import go { Println } from "fmt"
+
+constraint Alternatives<E> = ~[1]E | ~int
+constraint Scalar<E> = comparable & Alternatives<E>
+
+function twice<T extends Scalar<T>>(value: T): T {
+  return value + value
+}
+
+function main(): void {
+  Println(twice(21))
+}

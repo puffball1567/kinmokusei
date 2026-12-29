@@ -11,9 +11,13 @@ type inferredGoDeclaration func(name string) string
 // Keep the declaration recipe on the transient Go identifier until all
 // imports, locals and generated names are available for collision checking.
 func inferredGoFunction(name string, declaration inferredGoDeclaration) *goast.Ident {
+	return inferredGoReference(name, goast.Fun, declaration)
+}
+
+func inferredGoReference(name string, kind goast.ObjKind, declaration inferredGoDeclaration) *goast.Ident {
 	return &goast.Ident{
 		Name: ":" + name,
-		Obj:  &goast.Object{Kind: goast.Fun, Name: name, Data: declaration},
+		Obj:  &goast.Object{Kind: kind, Name: name, Data: declaration},
 	}
 }
 

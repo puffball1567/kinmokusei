@@ -390,9 +390,17 @@ function equal<A extends PointerOf<B>, B extends ArrayOf<A>>(left: B, right: B):
 }
 ```
 
-Cycles that still require unfinished array or struct comparability produce a
-source diagnostic. For `T extends ArrayOf<T>`, an independent `E extends
-comparable` and `T extends ArrayOf<E>` can express the element bound separately.
+A self-bound can also resolve when removing impossible by-value terms leaves
+a method-free set of built-in scalars. This example prints `42`.
+
+<<< ../snippets/recursive-scalar-constraints.km{ts}
+
+Here `[1]T` would require `T` to contain itself by value, so the generated
+bound contains only `~int`. Go callers can use `int` or a named type whose
+underlying type is `int`. An exact `int` term would accept only `int`.
+Unresolved recursive comparability produces a compile-time error. To express a
+real array bound whose element has a separate type, declare `E extends
+comparable` before `T extends ArrayOf<E>`.
 
 Generic constraints can describe collection element relationships:
 
