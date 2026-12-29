@@ -142,7 +142,7 @@ func (c *Checker) completeNativeTypeParameterBounds(parameters []ast.TypeParamet
 			}
 			if c.recursiveComparableConstraint(ref, bound.typeInfo, scope, state) {
 				identity := scope[name].GoType.(*gotypes.TypeParam)
-				reduced, shapes, terms := reduceRecursiveScalarBound(identity, bound.typeInfo, bound.shapes, ref.Span)
+				reduced, shapes, terms := reduceRecursiveComparableBound(identity, bound.typeInfo, bound.shapes, ref.Span)
 				if reduced == nil {
 					continue
 				}

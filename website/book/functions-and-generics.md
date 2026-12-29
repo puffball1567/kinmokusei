@@ -390,14 +390,17 @@ function equal<A extends PointerOf<B>, B extends ArrayOf<A>>(left: B, right: B):
 }
 ```
 
-A self-bound can also resolve when removing impossible by-value terms leaves
-a method-free set of built-in scalars. This example prints `42`.
+A method-free self-bound can resolve when removing impossible by-value terms
+leaves types independent of the parameter. Supported terms include built-in
+scalars and fixed arrays, pointers, and channels formed from them. This
+example prints `42` and `true`.
 
 <<< ../snippets/recursive-scalar-constraints.km{ts}
 
-Here `[1]T` would require `T` to contain itself by value, so the generated
-bound contains only `~int`. Go callers can use `int` or a named type whose
-underlying type is `int`. An exact `int` term would accept only `int`.
+Here `[1]T` would require `T` to contain itself by value. The generated
+bounds preserve `~int` and `~[2]int` respectively, including named Go types
+with those underlying types. An exact `int` or `[2]int` term would accept
+only that type.
 Unresolved recursive comparability produces a compile-time error. To express a
 real array bound whose element has a separate type, declare `E extends
 comparable` before `T extends ArrayOf<E>`.

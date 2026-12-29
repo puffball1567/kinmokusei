@@ -7,6 +7,16 @@ function twice<T extends Scalar<T>>(value: T): T {
   return value + value
 }
 
+constraint PairAlternatives<E> = ~[1]E | ~[2]int
+constraint Pair<E> = comparable & PairAlternatives<E>
+
+function samePair<T extends Pair<T>>(first: T, second: T): boolean {
+  return first === second
+}
+
 function main(): void {
   Println(twice(21))
+  const first: [2]int = [2, 3]
+  const second: [2]int = [2, 3]
+  Println(samePair(first, second))
 }

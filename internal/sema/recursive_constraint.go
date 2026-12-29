@@ -56,9 +56,9 @@ func (c *Checker) recursiveComparableConstraint(ref ast.TypeRef, bound gotypes.T
 }
 
 // Drop terms that could match the parameter only if a Go type contained itself
-// by value. A union of the remaining scalar terms avoids the recursive bound
+// by value. A union of the remaining closed terms avoids the recursive bound
 // in Go export data. Keep their source shapes for argument checking.
-func reduceRecursiveScalarBound(parameter *gotypes.TypeParam, bound gotypes.Type, shapes []Type, span source.Span) (gotypes.Type, []Type, []ast.TypeSetTerm) {
+func reduceRecursiveComparableBound(parameter *gotypes.TypeParam, bound gotypes.Type, shapes []Type, span source.Span) (gotypes.Type, []Type, []ast.TypeSetTerm) {
 	contract := underlyingGoInterface(bound)
 	if contract == nil || contract.NumExplicitMethods() != 0 || contract.NumEmbeddeds() != 2 ||
 		contract.EmbeddedType(1) != gotypes.Universe.Lookup("comparable").Type() {
@@ -77,20 +77,50 @@ func reduceRecursiveScalarBound(parameter *gotypes.TypeParam, bound gotypes.Type
 		if comparableDependsOnParameter(term.Type(), nil, isSelf, map[gotypes.Type]bool{}) {
 			continue
 		}
-		basic, ok := gotypes.Unalias(term.Type()).(*gotypes.Basic)
-		if !ok || basic.Info()&(gotypes.IsBoolean|gotypes.IsNumeric|gotypes.IsString) == 0 {
+		ref, ok := closedComparableConstraintRef(term.Type(), span)
+		if !ok {
 			return nil, nil, nil
 		}
 		terms = append(terms, term)
 		retained = append(retained, shapes[i])
-		goTerms = append(goTerms, ast.TypeSetTerm{
-			Type: ast.TypeRef{Name: basic.Name(), Go: true, Span: span}, Underlying: term.Tilde(), Span: span,
-		})
+		goTerms = append(goTerms, ast.TypeSetTerm{Type: ref, Underlying: term.Tilde(), Span: span})
 	}
 	if len(terms) == 0 || len(terms) == union.Len() {
 		return nil, nil, nil
 	}
 	return gotypes.NewInterfaceType(nil, []gotypes.Type{gotypes.NewUnion(terms)}).Complete(), retained, goTerms
+}
+
+// These types are already strictly comparable and can be emitted at package
+// scope without naming a declaration or retaining any generic argument.
+func closedComparableConstraintRef(value gotypes.Type, span source.Span) (ast.TypeRef, bool) {
+	ref := ast.TypeRef{Go: true, Span: span}
+	switch value := gotypes.Unalias(value).(type) {
+	case *gotypes.Basic:
+		ref.Name = value.Name()
+		return ref, value.Info()&(gotypes.IsBoolean|gotypes.IsNumeric|gotypes.IsString) != 0
+	case *gotypes.Array:
+		element, ok := closedComparableConstraintRef(value.Elem(), span)
+		length := value.Len()
+		ref.Element, ref.FixedLength = &element, &length
+		return ref, ok
+	case *gotypes.Pointer:
+		pointee, ok := closedComparableConstraintRef(value.Elem(), span)
+		ref.Pointee = &pointee
+		return ref, ok
+	case *gotypes.Chan:
+		element, ok := closedComparableConstraintRef(value.Elem(), span)
+		ref.Name = "GoChannel"
+		switch value.Dir() {
+		case gotypes.SendOnly:
+			ref.Name = "GoSendChannel"
+		case gotypes.RecvOnly:
+			ref.Name = "GoReceiveChannel"
+		}
+		ref.GenericArguments = []ast.TypeRef{element}
+		return ref, ok
+	}
+	return ast.TypeRef{}, false
 }
 
 // Walk by-value storage, substituting declaration-local bindings when present.
