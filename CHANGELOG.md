@@ -11,6 +11,11 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Preserve independent named types and concrete generic instances in
+  self-referential `comparable` bounds. Keep the original Go package and
+  exported alias spelling, and filter types that become non-comparable after
+  substitution.
+
 ## [0.4.21] - 2026-12-29
 
 - Retain independent fixed arrays, pointers, and directional channels in

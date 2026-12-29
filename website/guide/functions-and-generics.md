@@ -326,6 +326,9 @@ because `[1]T` would store `T` by value. Unresolved cycles produce a
 compile-time error.
 [Runnable example](../book/functions-and-generics#constraints)
 
+**Unreleased.** The same reduction can keep a named type with concrete type
+arguments, such as `Key<int>`, or an accessible Go type such as `time.Duration`.
+
 ### Composing constraints
 
 `constraint Narrow = A & B` restricts a type parameter to types shared by both
