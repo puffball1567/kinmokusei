@@ -3,21 +3,27 @@ package codegen
 import (
 	goast "go/ast"
 	"sort"
+	"strconv"
 	"strings"
 )
 
-type inferredGoDeclaration func(name string) string
+type inferredGoDeclaration struct {
+	name   string
+	source func(name string) string
+}
 
 // Keep the declaration recipe on the transient Go identifier until all
 // imports, locals and generated names are available for collision checking.
-func inferredGoFunction(name string, declaration inferredGoDeclaration) *goast.Ident {
-	return inferredGoReference(name, goast.Fun, declaration)
+func inferredGoFunction(name string, declaration func(name string) string) *goast.Ident {
+	return inferredGoReference(name, name, goast.Fun, declaration)
 }
 
-func inferredGoReference(name string, kind goast.ObjKind, declaration inferredGoDeclaration) *goast.Ident {
+// Distinct type sets can request the same base name while sharing a declaration
+// only with references to the same set.
+func inferredGoReference(name, key string, kind goast.ObjKind, declaration func(name string) string) *goast.Ident {
 	return &goast.Ident{
 		Name: ":" + name,
-		Obj:  &goast.Object{Kind: kind, Name: name, Data: declaration},
+		Obj:  &goast.Object{Kind: kind, Name: key, Data: inferredGoDeclaration{name: name, source: declaration}},
 	}
 }
 
@@ -41,21 +47,24 @@ func inferredGoDeclarations(file *goast.File) ([]goast.Decl, error) {
 		}
 		return true
 	})
-	names := make([]string, 0, len(calls))
-	for name := range calls {
-		names = append(names, name)
+	keys := make([]string, 0, len(calls))
+	for key := range calls {
+		keys = append(keys, key)
 	}
-	sort.Strings(names)
+	sort.Strings(keys)
+	suffixes := map[string]int{}
 	var source strings.Builder
 	source.WriteString("package p\n")
-	for _, name := range names {
-		unique := name
+	for _, key := range keys {
+		references := calls[key]
+		declaration := references[0].Obj.Data.(inferredGoDeclaration)
+		unique := declaration.name
 		for used[unique] {
-			unique += "_"
+			suffixes[declaration.name]++
+			unique = declaration.name + "_" + strconv.Itoa(suffixes[declaration.name])
 		}
 		used[unique] = true
-		references := calls[name]
-		source.WriteString(references[0].Obj.Data.(inferredGoDeclaration)(unique))
+		source.WriteString(declaration.source(unique))
 		for _, reference := range references {
 			reference.Name, reference.Obj = unique, nil
 		}

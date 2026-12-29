@@ -11,6 +11,9 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Retain independent fixed arrays, pointers, and directional channels in
+  self-referential `comparable` bounds after removing impossible by-value
+  alternatives. Preserve array indexing and exact type terms in generated Go.
 - Support self-referential `comparable` bounds when dropping impossible
   by-value alternatives leaves a scalar type set. Preserve exact and `~`
   terms when external Go code imports the generated functions and types.
