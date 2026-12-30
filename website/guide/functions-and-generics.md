@@ -329,7 +329,9 @@ compile-time error.
 **Unreleased.** The same reduction can keep a named type with concrete type
 arguments, such as `Key<int>`, or an accessible Go type such as `time.Duration`.
 An independent method requirement such as `fmt.Stringer` survives alongside the
-remaining type terms.
+remaining type terms. A method can also use the constrained type itself as an
+argument or return type, as in `same(other: E): boolean` on `Peer<E>` when
+`T extends Choice<T>` includes `Peer<T>`.
 
 ### Composing constraints
 

@@ -417,6 +417,22 @@ adding `fmt.Stringer` to a bound with `~[1]T | ~int` leaves `~int` and
 type with that method to satisfy it. Source interface methods keep their source
 contracts, including `Result`.
 
+Methods can also use the constrained type in their parameters and return types:
+
+```ts
+interface Peer<E> { function same(other: E): boolean; }
+constraint Alternatives<E> = ~[1]E | ~int;
+constraint Choice<E> = comparable & Alternatives<E> & Peer<E>;
+
+function equal<T extends Choice<T>>(left: T, right: T): boolean {
+  return left.same(right);
+}
+```
+
+A named integer type with `same` accepting that same named type satisfies this
+bound. The generated Go constraint retains the same relationship between the
+function's argument type and the method's argument type.
+
 Generic constraints can describe collection element relationships:
 
 ```ts

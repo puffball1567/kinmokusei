@@ -81,3 +81,22 @@ function use(value:Label):bstring{return show(value);}
 		t.Fatalf("signature=%q", label)
 	}
 }
+
+func TestRecursiveConstraintMethodEditor(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "entry.km")
+	input := `interface Peer<E>{function same(other:E):boolean;}
+constraint Number<E>=~[1]E|~int;
+constraint Choice<E>=comparable&Number<E>&Peer<E>;
+function equal<T extends Choice<T>>(left:T,right:T):boolean{return left.same(right);}
+`
+	position := positionOf(input, "same(right)", 0)
+	items := completionLabels(completionItemsAt(t, path, input, position.Line, position.Character))
+	if items["same"] == nil {
+		t.Fatalf("method completion=%#v", items)
+	}
+	label, _, _ := signatureResult(t, signatureHelpAt(t, path, input, positionOf(input, "right);", 0)))
+	if label != "left.same(other: T): boolean" {
+		t.Fatalf("signature=%q", label)
+	}
+}
