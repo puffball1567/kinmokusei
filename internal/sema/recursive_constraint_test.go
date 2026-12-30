@@ -54,6 +54,8 @@ func TestRecursiveComparableConstraintBoundary(t *testing.T) {
 		{`constraint Alternatives<E,F>=~[2]F|~[1]E;constraint Choice<E,F>=comparable&Alternatives<E,F>;function use<A extends Choice<A,B>,B extends comparable>():void{}`, true},
 		{`constraint Alternatives<E>=int|~[1]E|~*E;constraint Choice<E>=comparable&Alternatives<E>;function use<A extends Choice<A>>(a:A,b:A):boolean{return a===b;}`, false},
 		{`constraint Alternatives<E,F>=int|~[1]E|~*F;constraint Choice<E,F>=comparable&Alternatives<E,F>;function use<A extends Choice<A,B>,B>():void{}`, true},
+		{`struct Box<E>{value:E;}constraint Alternatives<E>=~[1]E|~*Box<Box<E>>;constraint Choice<E>=comparable&Alternatives<E>;function use<A extends Choice<A>>(a:A,b:A):boolean{return a===b;}`, false},
+		{`struct Box<E>{value:E;}constraint Alternatives<E,F>=~[1]E|~*Box<F>;constraint Choice<E,F>=comparable&Alternatives<E,F>;function use<A extends Choice<A,B>,B>():void{}`, true},
 		{`constraint Pointer<E>=comparable&~*E;function use<A extends Pointer<A>>():void{}`, false},
 		{`constraint Pair<E>=comparable&~[1]E;function use<E extends comparable,A extends Pair<E>>():void{}`, false},
 		{`constraint Pointer<E>=comparable&~*E;constraint Pair<E>=comparable&~[1]E;function use<A extends Pointer<B>,B extends Pair<A>>(a:B,b:B):boolean{return a===b;}`, false},
@@ -92,6 +94,7 @@ func TestSourceConstraintStorageCompletion(t *testing.T) {
 		{`constraint Alternatives<E>=~[1]E|~*E;constraint Choice<E>=comparable&Alternatives<E>;function use<A extends Choice<A>>(a:A,b:A):boolean{return a===b;}function bad(a:*int,b:*int):boolean{return use(a,b);}`, "does not satisfy"},
 		{`constraint Alternatives<E>=~[1]E|*E;constraint Choice<E>=comparable&Alternatives<E>;function use<A extends Choice<A>>(a:A,b:A):boolean{return a===b;}type Link=distinct *Link;function bad(a:Link,b:Link):boolean{return use(a,b);}`, "does not satisfy"},
 		{`constraint Alternatives<E>=~[1]E|~GoSendChannel<E>;constraint Choice<E>=comparable&Alternatives<E>;function use<A extends Choice<A>>(a:A,b:A):boolean{return a===b;}type Inbox=distinct GoReceiveChannel<Inbox>;function bad(a:Inbox,b:Inbox):boolean{return use(a,b);}`, "does not satisfy"},
+		{`struct Box<E>{value:E;}constraint Alternatives<E>=~[1]E|~*Box<E>;constraint Choice<E>=comparable&Alternatives<E>;function use<A extends Choice<A>>(a:A,b:A):boolean{return a===b;}type Link=distinct *Box<Link>;type Other=distinct *Box<Link>;function bad(a:Other,b:Other):boolean{return use(a,b);}`, "does not satisfy"},
 	} {
 		t.Run(test.source, func(t *testing.T) {
 			diagnostics := strings.Join(checkSource(t, test.source), "\n")
