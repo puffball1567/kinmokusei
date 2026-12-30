@@ -45,8 +45,8 @@ func goConstraintType(ref kinmokuseiAST.TypeRef) goast.Expr {
 	return goType(ref)
 }
 
-// Package scope keeps sibling type parameters from shadowing the types used
-// in the independent terms and method signatures.
+// Package scope keeps sibling type parameters from shadowing referenced types.
+// The helper binds the subject locally when a term or method refers to it.
 func goReducedConstraint(constraint kinmokuseiAST.GoConstraintReduction) *goast.Ident {
 	var alternatives strings.Builder
 	positions := token.NewFileSet()

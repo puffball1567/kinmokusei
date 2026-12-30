@@ -56,8 +56,8 @@ func (c *Checker) recursiveComparableConstraint(ref ast.TypeRef, bound gotypes.T
 }
 
 // Drop terms that could match the parameter only if a Go type contained itself
-// by value. The remaining closed terms avoid recursive comparability in Go
-// export data. Keep source shapes and methods for argument checking.
+// by value. References through pointers and channels may still use the
+// parameter without asking Go to compare its unfinished storage.
 func (c *Checker) reduceRecursiveComparableBound(parameter *gotypes.TypeParam, bound gotypes.Type, shapes []Type, span source.Span) (gotypes.Type, []Type, *ast.GoConstraintReduction) {
 	contract := underlyingGoInterface(bound)
 	if contract == nil || contract.NumEmbeddeds() != 2 ||
@@ -71,40 +71,45 @@ func (c *Checker) reduceRecursiveComparableBound(parameter *gotypes.TypeParam, b
 	var terms []*gotypes.Term
 	var retained []Type
 	var goTerms []ast.TypeSetTerm
+	usesSelfTerm := false
 	isSelf := func(candidate *gotypes.TypeParam) bool { return candidate == parameter }
+	isParameter := func(*gotypes.TypeParam) bool { return true }
 	for i := 0; i < union.Len(); i++ {
 		term := union.Term(i)
 		if comparableDependsOnParameter(term.Type(), nil, isSelf, map[gotypes.Type]bool{}) {
 			continue
 		}
-		if constraintTypeHasParameters(term.Type()) || !comparableStorageReady(term.Type(), map[gotypes.Type]bool{}) {
+		dependent := constraintTypeHasParameters(term.Type())
+		if !comparableStorageReady(term.Type(), map[gotypes.Type]bool{}) ||
+			dependent && comparableDependsOnParameter(term.Type(), nil, isParameter, map[gotypes.Type]bool{}) {
 			return nil, nil, nil
 		}
 		if !strictlyComparableConstraintTerm(term) {
 			continue
 		}
-		ref, ok := closedComparableConstraintRef(term.Type(), &shapes[i], span)
+		ref, ok := reducedComparableConstraintRef(term.Type(), &shapes[i], span, parameter)
 		if !ok {
 			return nil, nil, nil
 		}
 		terms = append(terms, term)
 		retained = append(retained, shapes[i])
 		goTerms = append(goTerms, ast.TypeSetTerm{Type: ref, Underlying: term.Tilde(), Span: span})
+		usesSelfTerm = usesSelfTerm || dependent
 	}
 	if len(terms) == 0 || len(terms) == union.Len() {
 		return nil, nil, nil
 	}
-	methods, goMethods, usesSelf, ok := c.reducedConstraintMethods(contract, parameter)
+	methods, goMethods, usesSelfMethod, ok := c.reducedConstraintMethods(contract, parameter)
 	if !ok {
 		return nil, nil, nil
 	}
 	reduced := gotypes.NewInterfaceType(methods, []gotypes.Type{gotypes.NewUnion(terms)}).Complete()
-	return reduced, retained, &ast.GoConstraintReduction{Terms: goTerms, Methods: goMethods, UsesSelf: usesSelf}
+	return reduced, retained, &ast.GoConstraintReduction{Terms: goTerms, Methods: goMethods, UsesSelf: usesSelfTerm || usesSelfMethod}
 }
 
-// Emit only types that can be spelled at package scope without referring to
-// a type parameter. The source shape retains qualifiers and exported Go aliases.
-func closedComparableConstraintRef(value gotypes.Type, shape *Type, span source.Span) (ast.TypeRef, bool) {
+// Emit nameable terms using the bound's own parameter for structural terms.
+// The source shape retains qualifiers and exported Go aliases.
+func reducedComparableConstraintRef(value gotypes.Type, shape *Type, span source.Span, subject *gotypes.TypeParam) (ast.TypeRef, bool) {
 	ref := ast.TypeRef{Go: true, Span: span}
 	if shape != nil && shape.Kind == Nullable {
 		shape = shape.Element
@@ -114,20 +119,23 @@ func closedComparableConstraintRef(value gotypes.Type, shape *Type, span source.
 		elementShape = shape.Element
 	}
 	switch value := gotypes.Unalias(value).(type) {
+	case *gotypes.TypeParam:
+		ref.Name, ref.TypeParameter = ast.GoConstraintSubject, true
+		return ref, value == subject
 	case *gotypes.Basic:
 		ref.Name = value.Name()
 		return ref, value.Info()&(gotypes.IsBoolean|gotypes.IsNumeric|gotypes.IsString) != 0
 	case *gotypes.Array:
-		element, ok := closedComparableConstraintRef(value.Elem(), elementShape, span)
+		element, ok := reducedComparableConstraintRef(value.Elem(), elementShape, span, subject)
 		length := value.Len()
 		ref.Element, ref.FixedLength = &element, &length
 		return ref, ok
 	case *gotypes.Pointer:
-		pointee, ok := closedComparableConstraintRef(value.Elem(), elementShape, span)
+		pointee, ok := reducedComparableConstraintRef(value.Elem(), elementShape, span, subject)
 		ref.Pointee = &pointee
 		return ref, ok
 	case *gotypes.Chan:
-		element, ok := closedComparableConstraintRef(value.Elem(), elementShape, span)
+		element, ok := reducedComparableConstraintRef(value.Elem(), elementShape, span, subject)
 		ref.Name = "GoChannel"
 		switch value.Dir() {
 		case gotypes.SendOnly:
@@ -167,7 +175,7 @@ func closedNamedConstraintRef(value *gotypes.Named, shape *Type, ref ast.TypeRef
 		if shape != nil && i < len(shape.TypeArguments) {
 			argumentShape = &shape.TypeArguments[i]
 		}
-		argument, ok := closedComparableConstraintRef(arguments.At(i), argumentShape, ref.Span)
+		argument, ok := reducedComparableConstraintRef(arguments.At(i), argumentShape, ref.Span, nil)
 		if !ok {
 			return ast.TypeRef{}, false
 		}
