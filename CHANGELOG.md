@@ -11,6 +11,9 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Preserve methods that accept or return the constrained type in reduced
+  self-referential `comparable` bounds. Go callers can use these bounds on
+  exported generic functions and types.
 - Keep independent method requirements when reducing self-referential
   `comparable` bounds. Preserve Go method signatures and source contracts such
   as `Result` while dropping impossible by-value alternatives.

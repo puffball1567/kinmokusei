@@ -16,12 +16,20 @@ func TestRecursiveConstraintMethodsMatchIndependentGo(t *testing.T) {
 import go fmt from "fmt";
 import go clock from "time";
 interface Reader<E> { function read(start:E, ...extra:int[]):Result<int>; }
+constraint Scalar = ~int;
+export struct Key<E extends Scalar> { public value:E; }
+interface Peer<E extends Scalar> {
+  function same(other:E):boolean;
+  function next():E;
+  function matches(other:Key<E>):boolean;
+}
 constraint Number<E> = ~[1]E | ~int;
 export constraint Printable<E> = comparable & Number<E> & fmt.Stringer;
 export constraint Readable<E> = Reader<clock.Duration> & Number<E> & comparable;
+export constraint Peered<E extends Scalar> = Peer<E> & comparable & Number<E>;
 `,
 		"entry.km": `
-import { Printable, Readable } from "./bounds";
+import { Key, Peered, Printable, Readable } from "./bounds";
 export function Render<T extends Printable<T>>(value:T):bstring {
   return (value+value).String();
 }
@@ -32,6 +40,17 @@ export function Read<T extends Readable<T>>(value:T):Result<int> {
 export struct Box<T extends Readable<T>> {
   public value:T;
   public function read():Result<int> { return Read(this.value); }
+}
+export function EqualNext<T extends Peered<T>>(left:T, right:T):boolean {
+  const equals=left.next().same;
+  return equals(right);
+}
+export function Matches<T extends Peered<T>>(value:T, key:Key<T>):boolean {
+  return value.matches(key);
+}
+export struct PeerBox<S extends Peered<S>> {
+  public value:S;
+  public function equalNext(other:S):boolean { return EqualNext(this.value, other); }
 }
 `,
 	}
@@ -61,6 +80,12 @@ func Render[T Printable](value T) string { return (value+value).String() }
 func Read[T Readable](value T) (int,error) { call := value.Read; return call(0,1,2) }
 type Box[T Readable] struct { Value T }
 func (box Box[T]) Read() (int,error) { return Read(box.Value) }
+type Key[E ~int] struct { Value E }
+type Peered[S ~int] interface { ~int; Same(S) bool; Next() S; Matches(Key[S]) bool }
+func EqualNext[T Peered[T]](left, right T) bool { equals := left.Next().Same; return equals(right) }
+func Matches[T Peered[T]](value T, key Key[T]) bool { return value.Matches(key) }
+type PeerBox[S Peered[S]] struct { Value S }
+func (box PeerBox[S]) EqualNext(other S) bool { return EqualNext(box.Value, other) }
 `
 	comparison := `package recursivemethods_test
 import (
@@ -73,12 +98,19 @@ import (
 )
 type Score int
 func (value Score) String() string { return strconv.Itoa(int(value)) }
+func (value Score) Same(other Score) bool { return value == other }
+func (value Score) Next() Score { return value + 1 }
 func (value Score) Read(start time.Duration, extra ...int) (int, error) {
   if value < 0 { return 0, errors.New("negative score") }
   total := int(value) + int(start)
   for _, n := range extra { total += n }
   return total, nil
 }
+type GeneratedScore Score
+func (value GeneratedScore) Same(other GeneratedScore) bool { return value == other }
+func (value GeneratedScore) Next() GeneratedScore { return value + 1 }
+func (value GeneratedScore) Matches(other g.Key[GeneratedScore]) bool { return value == other.Value }
+func (value Score) Matches(other r.Key[Score]) bool { return value == other.Value }
 
 func errorText(err error) string {
   if err == nil { return "" }
@@ -99,6 +131,17 @@ func TestExternalGoCaller(t *testing.T) {
     want, wantErr = r.Box[Score]{Value: value}.Read()
     if got != want || errorText(gotErr) != errorText(wantErr) {
       t.Fatalf("Box(%d).Read() = (%d, %v), want (%d, %v)", value, got, gotErr, want, wantErr)
+    }
+    for _, other := range []Score{value, value + 1} {
+      if got, want := g.EqualNext(GeneratedScore(value), GeneratedScore(other)), r.EqualNext(value, other); got != want {
+        t.Fatalf("EqualNext(%d, %d) = %v, want %v", value, other, got, want)
+      }
+      if got, want := (g.PeerBox[GeneratedScore]{Value: GeneratedScore(value)}).EqualNext(GeneratedScore(other)), (r.PeerBox[Score]{Value: value}).EqualNext(other); got != want {
+        t.Fatalf("PeerBox(%d).EqualNext(%d) = %v, want %v", value, other, got, want)
+      }
+      if got, want := g.Matches(GeneratedScore(value), g.Key[GeneratedScore]{Value: GeneratedScore(other)}), r.Matches(value, r.Key[Score]{Value: other}); got != want {
+        t.Fatalf("Matches(%d, %d) = %v, want %v", value, other, got, want)
+      }
     }
   }
 }

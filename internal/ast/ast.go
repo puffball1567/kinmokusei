@@ -222,7 +222,11 @@ type GoConstraintReduction struct {
 	Terms []TypeSetTerm
 	// Methods are complete Go method declarations in the generated package's scope.
 	Methods []string
+	// UsesSelf binds GoConstraintSubject to the constrained parameter.
+	UsesSelf bool
 }
+
+const GoConstraintSubject = "__kinmokuseiBoundSubject"
 
 type Visibility int
 

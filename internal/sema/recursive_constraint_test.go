@@ -48,7 +48,8 @@ func TestRecursiveComparableConstraintBoundary(t *testing.T) {
 		{`type Score=distinct int;constraint Alternatives<E>=Score|~[1]E;constraint Choice<E>=comparable&Alternatives<E>;function use<A extends Choice<A>>(x:A):A{return x+x;}`, false},
 		{`struct Box<E>{value:E;}constraint Alternatives<E,F>=~[1]E|Box<F>|~int;constraint Choice<E,F>=comparable&Alternatives<E,F>;function use<A extends Choice<A,int[]>>(x:A):A{return x+x;}`, false},
 		{`struct Link<E>{value:*E;}constraint Alternatives<E>=int|~[1]E|Link<E>;constraint Choice<E>=comparable&Alternatives<E>;function use<A extends Choice<A>>():void{}`, true},
-		{`interface Peer<E>{function same(other:E):boolean;}constraint Alternatives<E>=~int|~[1]E;constraint Choice<E>=comparable&Alternatives<E>&Peer<E>;function use<A extends Choice<A>>():void{}`, true},
+		{`interface Peer<E>{function same(other:E):boolean;}constraint Alternatives<E>=~int|~[1]E;constraint Choice<E>=comparable&Alternatives<E>&Peer<E>;function use<A extends Choice<A>>(a:A,b:A):boolean{return a.same(b);}`, false},
+		{`interface Peer<E>{function same(other:E):boolean;}constraint Alternatives<E>=~int|~[1]E;constraint Choice<E,F>=comparable&Alternatives<E>&Peer<F>;function use<A extends Choice<A,B>,B>(a:A,b:B):boolean{return a.same(b);}`, true},
 		{`constraint Alternatives<E>=~[2]int|~[1]E|~GoChannel<E>;constraint Choice<E>=comparable&Alternatives<E>;function use<A extends Choice<A>>():void{}`, true},
 		{`constraint Alternatives<E,F>=~[2]F|~[1]E;constraint Choice<E,F>=comparable&Alternatives<E,F>;function use<A extends Choice<A,B>,B extends comparable>():void{}`, true},
 		{`constraint Alternatives<E>=int|~[1]E|~*E;constraint Choice<E>=comparable&Alternatives<E>;function use<A extends Choice<A>>():void{}`, true},
@@ -85,6 +86,8 @@ func TestSourceConstraintStorageCompletion(t *testing.T) {
 		{`struct Key<E>{value:E;}constraint Alternatives<E>=Key<bstring>|~[1]E;constraint Choice<E>=comparable&Alternatives<E>;function use<A extends Choice<A>>(x:A):A{return x;}function bad(x:Key<string>):Key<string>{return use(x);}`, "type parameter constraint"},
 		{`interface Reader{function read():int;}constraint Alternatives<E>=~int|~[1]E;constraint Choice<E>=comparable&Alternatives<E>&Reader;function use<A extends Choice<A>>(x:A):int{return x.read();}function bad(x:int):int{return use(x);}`, "does not satisfy"},
 		{`interface Reader{function read():string;}constraint Alternatives<E>=~int|~[1]E;constraint Choice<E>=comparable&Alternatives<E>&Reader;function use<A extends Choice<A>>(x:A):string{return x.read();}type Score=distinct int;public function read(this:Score):bstring{return b"score";}function bad(x:Score):string{return use(x);}`, "does not satisfy"},
+		{`interface Peer<E>{function same(other:E):boolean;}constraint Alternatives<E>=~int|~[1]E;constraint Choice<E>=comparable&Alternatives<E>&Peer<E>;function use<A extends Choice<A>>(x:A,y:A):boolean{return x.same(y);}type Score=distinct int;public function same(this:Score,other:Score):boolean{return this===other;}function run(x:Score,y:Score):boolean{return use(x,y);}`, ""},
+		{`interface Peer<E>{function same(other:E):boolean;}constraint Alternatives<E>=~int|~[1]E;constraint Choice<E>=comparable&Alternatives<E>&Peer<E>;function use<A extends Choice<A>>(x:A,y:A):boolean{return x.same(y);}type Score=distinct int;public function same(this:Score,other:int):boolean{return other===0;}function bad(x:Score,y:Score):boolean{return use(x,y);}`, "does not satisfy"},
 	} {
 		t.Run(test.source, func(t *testing.T) {
 			diagnostics := strings.Join(checkSource(t, test.source), "\n")

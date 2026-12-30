@@ -12,9 +12,13 @@ import (
 )
 
 func goTypeParameterField(parameter kinmokuseiAST.TypeParameter, inferredComparable bool) *goast.Field {
+	name := goast.NewIdent(goName(parameter.Name))
 	var constraint goast.Expr = goast.NewIdent("any")
 	if parameter.GoConstraint != nil {
 		constraint = goReducedConstraint(*parameter.GoConstraint)
+		if parameter.GoConstraint.UsesSelf {
+			constraint = &goast.IndexExpr{X: constraint, Index: goast.NewIdent(name.Name)}
+		}
 	} else if parameter.Constraint != nil {
 		constraint = goConstraintType(*parameter.Constraint)
 	}
@@ -29,7 +33,7 @@ func goTypeParameterField(parameter kinmokuseiAST.TypeParameter, inferredCompara
 		}
 	}
 	return &goast.Field{
-		Names: []*goast.Ident{goast.NewIdent(goName(parameter.Name))},
+		Names: []*goast.Ident{name},
 		Type:  constraint,
 	}
 }
@@ -55,13 +59,22 @@ func goReducedConstraint(constraint kinmokuseiAST.GoConstraintReduction) *goast.
 		}
 		printer.Fprint(&alternatives, positions, goType(term.Type))
 	}
+	typeSet := alternatives.String()
 	for _, method := range constraint.Methods {
 		alternatives.WriteString("; ")
 		alternatives.WriteString(method)
 	}
-	typeSet := alternatives.String()
-	return inferredGoReference("__kinmokuseiReducedConstraint", "constraint:"+typeSet, goast.Typ, func(name string) string {
-		return "type " + name + " = interface { " + typeSet + " }\n"
+	interfaceBody := alternatives.String()
+	key := "constraint:" + interfaceBody
+	parameters := " = "
+	if constraint.UsesSelf {
+		// A method can refer to a generic type whose argument needs the
+		// reduced type set, for example Key[Subject] with Key[E ~int].
+		parameters = "[" + kinmokuseiAST.GoConstraintSubject + " interface { " + typeSet + " }] "
+		key = "constraint:self:" + interfaceBody
+	}
+	return inferredGoReference("__kinmokuseiReducedConstraint", key, goast.Typ, func(name string) string {
+		return "type " + name + parameters + "interface { " + interfaceBody + " }\n"
 	})
 }
 

@@ -2,25 +2,37 @@ package sema
 
 import (
 	"bytes"
+	gotoken "go/token"
 	gotypes "go/types"
 
 	"github.com/puffball1567/kinmokusei/internal/ast"
 	"github.com/puffball1567/kinmokusei/internal/goname"
 )
 
-// A reduced bound is declared at package scope. Its methods must keep the
-// original Go method identity and have signatures independent of the bound's
-// type parameters. The checker retains the separate source method contracts.
-func (c *Checker) closedConstraintMethods(contract *gotypes.Interface) ([]*gotypes.Func, []string, bool) {
+// The generated interface can use its own type parameter in method signatures.
+// Keep the original parameter identity and source contracts during checking.
+func (c *Checker) reducedConstraintMethods(contract *gotypes.Interface, parameter *gotypes.TypeParam) ([]*gotypes.Func, []string, bool, bool) {
 	var methods []*gotypes.Func
 	var declarations []string
 	var imports []*ast.ImportDecl
+	usesSelf := false
+	// Use a distinct spelling in the serialized Go signature. The generated
+	// interface declares it as a type parameter with the retained type set.
+	subject := gotypes.NewNamed(gotypes.NewTypeName(gotoken.NoPos, nil, ast.GoConstraintSubject, nil), gotypes.Typ[gotypes.Int], nil)
+	bindings := map[gotypes.Type]gotypes.Type{parameter: subject}
 	for i := 0; i < contract.NumExplicitMethods(); i++ {
 		method := contract.ExplicitMethod(i)
+		if !method.Exported() {
+			return nil, nil, false, false
+		}
 		signature := method.Type().(*gotypes.Signature)
-		if !method.Exported() || constraintTypeHasParameters(signature) || !typeNameableForEmission(Type{GoType: signature}) ||
+		if constraintTypeHasParameters(signature) {
+			signature = substituteConstraintType(signature, bindings).(*gotypes.Signature)
+			usesSelf = true
+		}
+		if constraintTypeHasParameters(signature) || !typeNameableForEmission(Type{GoType: signature}) ||
 			!c.allowUnsafeGo && goTypeContainsUnsafePointer(signature, nil) {
-			return nil, nil, false
+			return nil, nil, false, false
 		}
 		var declaration bytes.Buffer
 		declaration.WriteString(method.Name())
@@ -37,7 +49,7 @@ func (c *Checker) closedConstraintMethods(contract *gotypes.Interface) ([]*gotyp
 			return goname.Identifier(resolvedGoPackageAlias(imported))
 		})
 		if !nameable {
-			return nil, nil, false
+			return nil, nil, false, false
 		}
 		methods = append(methods, method)
 		declarations = append(declarations, declaration.String())
@@ -45,5 +57,5 @@ func (c *Checker) closedConstraintMethods(contract *gotypes.Interface) ([]*gotyp
 	for _, imported := range imports {
 		c.markGoImportUsed(imported)
 	}
-	return methods, declarations, true
+	return methods, declarations, usesSelf, true
 }
