@@ -374,6 +374,7 @@ var differentialGoCompatibilityScenarios = map[string][]string{
 	"recursive-indirect-constraints.test": {implementedGoCompatibilityContracts[47]},
 	"recursive-constraint-methods.test":   {implementedGoCompatibilityContracts[47]},
 	"recursive-named-constraints.test":    {implementedGoCompatibilityContracts[47]},
+	"recursive-array-struct.test":         {implementedGoCompatibilityContracts[47]},
 	"recursive-scalar-bounds.test":        {implementedGoCompatibilityContracts[47]},
 	"source-interface-constraints.test":   {implementedGoCompatibilityContracts[23], implementedGoCompatibilityContracts[47], implementedGoCompatibilityContracts[64], implementedGoCompatibilityContracts[72]},
 	"source-constraint-composition.test":  {implementedGoCompatibilityContracts[23], implementedGoCompatibilityContracts[47], implementedGoCompatibilityContracts[64], implementedGoCompatibilityContracts[72], implementedGoCompatibilityContracts[93]},

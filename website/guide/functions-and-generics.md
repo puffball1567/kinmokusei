@@ -335,6 +335,8 @@ argument or return type, as in `same(other: E): boolean` on `Peer<E>` when
 The same reduction keeps recursive pointer and channel terms such as `~*T`,
 `~[2]*T`, and `~GoReceiveChannel<T>`. The referent or element can be a named
 generic type, as in `~*Box<T>` or `~GoChannel<Frame<T>>`.
+Fixed arrays can also contain elements with finite recursive layouts, such as
+`~[2]Node<T>` when `Node<E>` has a field of type `*E`.
 
 ### Composing constraints
 

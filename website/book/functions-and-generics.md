@@ -442,6 +442,10 @@ The referent or element can use the constrained type as a generic argument.
 For example, when `Box<E>` is a generic struct, `~*Box<E>` can survive the
 same reduction and accept `type Link = distinct *Box<Link>`.
 
+A fixed array can store a generic struct with a pointer field, as in
+`~[2]Node<T>` where `Node<E>` has a field of type `*E`. The generated bound can
+be instantiated from Go with `type Ring [2]Node[Ring]`.
+
 Generic constraints can describe collection element relationships:
 
 ```ts
