@@ -36,6 +36,17 @@ with independent runtime comparisons and documented deliberate language
 differences. Statement coverage and package import counts are not measures of
 complete language compatibility. OOP improvements continue during v0.4.x.
 
+## v0.4.22 highlights
+
+- Use [recursive `comparable` bounds](../book/functions-and-generics#constraints)
+  with named alternatives and methods that accept or return the constrained type.
+- Preserve pointer and channel alternatives such as `~*Box<T>` and fixed-array
+  alternatives with finite recursive element layouts. Go packages can consume
+  exported functions and generic types with these bounds.
+
+On supported Linux and macOS installations, run
+`keika update --version v0.4.22`. Install the matching VSIX separately.
+
 ## v0.4.21 highlights
 
 - Infer and forward type arguments across

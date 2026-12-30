@@ -405,7 +405,7 @@ Unresolved recursive comparability produces a compile-time error. To express a
 real array bound whose element has a separate type, declare `E extends
 comparable` before `T extends ArrayOf<E>`.
 
-**Unreleased.** An exact named term such as `Key<int>` or `time.Duration` can
+**Since v0.4.22.** An exact named term such as `Key<int>` or `time.Duration` can
 also survive this reduction. The term keeps its type identity through Go
 exports, so a different named type with the same fields or underlying type
 does not satisfy it. A term that becomes non-comparable after substitution is

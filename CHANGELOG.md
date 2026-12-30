@@ -11,6 +11,8 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+## [0.4.22] - 2026-12-31
+
 - Keep fixed-array terms such as `~[2]Node<T>` in reduced recursive
   `comparable` bounds when the element layout refers back to `T` through
   indirection. Go callers can instantiate and index these arrays.
@@ -1947,7 +1949,8 @@ changes source/public APIs and requires the migration described below.
 - Release archives built with Go 1.27 and checked against supported Go 1.23,
   Go 1.26, and Go 1.27 toolchains.
 
-[Unreleased]: https://github.com/puffball1567/kinmokusei/compare/v0.4.21...HEAD
+[Unreleased]: https://github.com/puffball1567/kinmokusei/compare/v0.4.22...HEAD
+[0.4.22]: https://github.com/puffball1567/kinmokusei/compare/v0.4.21...v0.4.22
 [0.4.21]: https://github.com/puffball1567/kinmokusei/compare/v0.4.20...v0.4.21
 [0.4.20]: https://github.com/puffball1567/kinmokusei/compare/v0.4.19...v0.4.20
 [0.4.19]: https://github.com/puffball1567/kinmokusei/compare/v0.4.18...v0.4.19
