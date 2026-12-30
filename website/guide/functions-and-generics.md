@@ -328,6 +328,8 @@ compile-time error.
 
 **Unreleased.** The same reduction can keep a named type with concrete type
 arguments, such as `Key<int>`, or an accessible Go type such as `time.Duration`.
+An independent method requirement such as `fmt.Stringer` survives alongside the
+remaining type terms.
 
 ### Composing constraints
 

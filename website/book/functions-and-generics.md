@@ -411,6 +411,12 @@ exports, so a different named type with the same fields or underlying type
 does not satisfy it. A term that becomes non-comparable after substitution is
 excluded by `comparable`.
 
+This reduction can also retain an independent method requirement. For example,
+adding `fmt.Stringer` to a bound with `~[1]T | ~int` leaves `~int` and
+`String() string` in the generated bound. An `int` value still needs a named
+type with that method to satisfy it. Source interface methods keep their source
+contracts, including `Result`.
+
 Generic constraints can describe collection element relationships:
 
 ```ts

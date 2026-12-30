@@ -213,9 +213,15 @@ type TypeParameter struct {
 	// as `T extends comparable`. Keeping the source type here lets later
 	// constraints grow without changing every generic declaration node.
 	Constraint *TypeRef
-	// GoConstraintTerms records a proved reduction of the source bound.
-	GoConstraintTerms []TypeSetTerm
-	Span              source.Span
+	// GoConstraint records a proved reduction of the source bound.
+	GoConstraint *GoConstraintReduction
+	Span         source.Span
+}
+
+type GoConstraintReduction struct {
+	Terms []TypeSetTerm
+	// Methods are complete Go method declarations in the generated package's scope.
+	Methods []string
 }
 
 type Visibility int

@@ -11,6 +11,9 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Keep independent method requirements when reducing self-referential
+  `comparable` bounds. Preserve Go method signatures and source contracts such
+  as `Result` while dropping impossible by-value alternatives.
 - Preserve independent named types and concrete generic instances in
   self-referential `comparable` bounds. Keep the original Go package and
   exported alias spelling, and filter types that become non-comparable after

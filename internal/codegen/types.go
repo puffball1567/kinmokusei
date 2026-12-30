@@ -13,8 +13,8 @@ import (
 
 func goTypeParameterField(parameter kinmokuseiAST.TypeParameter, inferredComparable bool) *goast.Field {
 	var constraint goast.Expr = goast.NewIdent("any")
-	if len(parameter.GoConstraintTerms) != 0 {
-		constraint = goReducedConstraint(parameter.GoConstraintTerms)
+	if parameter.GoConstraint != nil {
+		constraint = goReducedConstraint(*parameter.GoConstraint)
 	} else if parameter.Constraint != nil {
 		constraint = goConstraintType(*parameter.Constraint)
 	}
@@ -41,12 +41,12 @@ func goConstraintType(ref kinmokuseiAST.TypeRef) goast.Expr {
 	return goType(ref)
 }
 
-// Package scope prevents a sibling type parameter from shadowing a Go type
-// used in the independent terms, for example bool inside a fixed array.
-func goReducedConstraint(terms []kinmokuseiAST.TypeSetTerm) *goast.Ident {
+// Package scope keeps sibling type parameters from shadowing the types used
+// in the independent terms and method signatures.
+func goReducedConstraint(constraint kinmokuseiAST.GoConstraintReduction) *goast.Ident {
 	var alternatives strings.Builder
 	positions := token.NewFileSet()
-	for i, term := range terms {
+	for i, term := range constraint.Terms {
 		if i > 0 {
 			alternatives.WriteString(" | ")
 		}
@@ -54,6 +54,10 @@ func goReducedConstraint(terms []kinmokuseiAST.TypeSetTerm) *goast.Ident {
 			alternatives.WriteByte('~')
 		}
 		printer.Fprint(&alternatives, positions, goType(term.Type))
+	}
+	for _, method := range constraint.Methods {
+		alternatives.WriteString("; ")
+		alternatives.WriteString(method)
 	}
 	typeSet := alternatives.String()
 	return inferredGoReference("__kinmokuseiReducedConstraint", "constraint:"+typeSet, goast.Typ, func(name string) string {
