@@ -11,6 +11,9 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Keep fixed-array terms such as `~[2]Node<T>` in reduced recursive
+  `comparable` bounds when the element layout refers back to `T` through
+  indirection. Go callers can instantiate and index these arrays.
 - Retain named generic types that take the constrained type as an argument
   inside pointer and channel terms, such as `~*Box<T>`.
 - Retain self-referential pointer and channel terms in reduced `comparable`
