@@ -332,6 +332,8 @@ An independent method requirement such as `fmt.Stringer` survives alongside the
 remaining type terms. A method can also use the constrained type itself as an
 argument or return type, as in `same(other: E): boolean` on `Peer<E>` when
 `T extends Choice<T>` includes `Peer<T>`.
+The same reduction keeps recursive pointer and channel terms such as `~*T`,
+`~[2]*T`, and `~GoReceiveChannel<T>`.
 
 ### Composing constraints
 

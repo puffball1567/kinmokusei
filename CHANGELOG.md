@@ -11,6 +11,9 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Retain self-referential pointer and channel terms in reduced `comparable`
+  bounds, including fixed arrays of pointers and directional channels. Go
+  callers can instantiate exported functions and types with these bounds.
 - Preserve methods that accept or return the constrained type in reduced
   self-referential `comparable` bounds. Go callers can use these bounds on
   exported generic functions and types.

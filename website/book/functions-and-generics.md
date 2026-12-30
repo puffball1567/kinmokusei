@@ -433,6 +433,12 @@ A named integer type with `same` accepting that same named type satisfies this
 bound. The generated Go constraint retains the same relationship between the
 function's argument type and the method's argument type.
 
+An alternative can also refer to the constrained type through a pointer or
+channel. For example, `~[1]E | ~*E` with `comparable` leaves `~*T` in a
+self-bound. A type declared as `type Link = distinct *Link` satisfies the
+reduced bound. Fixed arrays of such pointers and directional channels can also
+remain in the type set.
+
 Generic constraints can describe collection element relationships:
 
 ```ts

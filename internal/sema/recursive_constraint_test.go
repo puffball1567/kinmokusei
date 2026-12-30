@@ -50,9 +50,10 @@ func TestRecursiveComparableConstraintBoundary(t *testing.T) {
 		{`struct Link<E>{value:*E;}constraint Alternatives<E>=int|~[1]E|Link<E>;constraint Choice<E>=comparable&Alternatives<E>;function use<A extends Choice<A>>():void{}`, true},
 		{`interface Peer<E>{function same(other:E):boolean;}constraint Alternatives<E>=~int|~[1]E;constraint Choice<E>=comparable&Alternatives<E>&Peer<E>;function use<A extends Choice<A>>(a:A,b:A):boolean{return a.same(b);}`, false},
 		{`interface Peer<E>{function same(other:E):boolean;}constraint Alternatives<E>=~int|~[1]E;constraint Choice<E,F>=comparable&Alternatives<E>&Peer<F>;function use<A extends Choice<A,B>,B>(a:A,b:B):boolean{return a.same(b);}`, true},
-		{`constraint Alternatives<E>=~[2]int|~[1]E|~GoChannel<E>;constraint Choice<E>=comparable&Alternatives<E>;function use<A extends Choice<A>>():void{}`, true},
+		{`constraint Alternatives<E>=~[2]int|~[1]E|~GoChannel<E>;constraint Choice<E>=comparable&Alternatives<E>;function use<A extends Choice<A>>(a:A,b:A):boolean{return a===b;}`, false},
 		{`constraint Alternatives<E,F>=~[2]F|~[1]E;constraint Choice<E,F>=comparable&Alternatives<E,F>;function use<A extends Choice<A,B>,B extends comparable>():void{}`, true},
-		{`constraint Alternatives<E>=int|~[1]E|~*E;constraint Choice<E>=comparable&Alternatives<E>;function use<A extends Choice<A>>():void{}`, true},
+		{`constraint Alternatives<E>=int|~[1]E|~*E;constraint Choice<E>=comparable&Alternatives<E>;function use<A extends Choice<A>>(a:A,b:A):boolean{return a===b;}`, false},
+		{`constraint Alternatives<E,F>=int|~[1]E|~*F;constraint Choice<E,F>=comparable&Alternatives<E,F>;function use<A extends Choice<A,B>,B>():void{}`, true},
 		{`constraint Pointer<E>=comparable&~*E;function use<A extends Pointer<A>>():void{}`, false},
 		{`constraint Pair<E>=comparable&~[1]E;function use<E extends comparable,A extends Pair<E>>():void{}`, false},
 		{`constraint Pointer<E>=comparable&~*E;constraint Pair<E>=comparable&~[1]E;function use<A extends Pointer<B>,B extends Pair<A>>(a:B,b:B):boolean{return a===b;}`, false},
@@ -88,6 +89,9 @@ func TestSourceConstraintStorageCompletion(t *testing.T) {
 		{`interface Reader{function read():string;}constraint Alternatives<E>=~int|~[1]E;constraint Choice<E>=comparable&Alternatives<E>&Reader;function use<A extends Choice<A>>(x:A):string{return x.read();}type Score=distinct int;public function read(this:Score):bstring{return b"score";}function bad(x:Score):string{return use(x);}`, "does not satisfy"},
 		{`interface Peer<E>{function same(other:E):boolean;}constraint Alternatives<E>=~int|~[1]E;constraint Choice<E>=comparable&Alternatives<E>&Peer<E>;function use<A extends Choice<A>>(x:A,y:A):boolean{return x.same(y);}type Score=distinct int;public function same(this:Score,other:Score):boolean{return this===other;}function run(x:Score,y:Score):boolean{return use(x,y);}`, ""},
 		{`interface Peer<E>{function same(other:E):boolean;}constraint Alternatives<E>=~int|~[1]E;constraint Choice<E>=comparable&Alternatives<E>&Peer<E>;function use<A extends Choice<A>>(x:A,y:A):boolean{return x.same(y);}type Score=distinct int;public function same(this:Score,other:int):boolean{return other===0;}function bad(x:Score,y:Score):boolean{return use(x,y);}`, "does not satisfy"},
+		{`constraint Alternatives<E>=~[1]E|~*E;constraint Choice<E>=comparable&Alternatives<E>;function use<A extends Choice<A>>(a:A,b:A):boolean{return a===b;}function bad(a:*int,b:*int):boolean{return use(a,b);}`, "does not satisfy"},
+		{`constraint Alternatives<E>=~[1]E|*E;constraint Choice<E>=comparable&Alternatives<E>;function use<A extends Choice<A>>(a:A,b:A):boolean{return a===b;}type Link=distinct *Link;function bad(a:Link,b:Link):boolean{return use(a,b);}`, "does not satisfy"},
+		{`constraint Alternatives<E>=~[1]E|~GoSendChannel<E>;constraint Choice<E>=comparable&Alternatives<E>;function use<A extends Choice<A>>(a:A,b:A):boolean{return a===b;}type Inbox=distinct GoReceiveChannel<Inbox>;function bad(a:Inbox,b:Inbox):boolean{return use(a,b);}`, "does not satisfy"},
 	} {
 		t.Run(test.source, func(t *testing.T) {
 			diagnostics := strings.Join(checkSource(t, test.source), "\n")

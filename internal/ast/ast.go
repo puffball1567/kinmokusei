@@ -222,7 +222,7 @@ type GoConstraintReduction struct {
 	Terms []TypeSetTerm
 	// Methods are complete Go method declarations in the generated package's scope.
 	Methods []string
-	// UsesSelf binds GoConstraintSubject to the constrained parameter.
+	// UsesSelf binds GoConstraintSubject in the terms or methods.
 	UsesSelf bool
 }
 
