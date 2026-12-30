@@ -36,7 +36,7 @@ func receiverTypeParameters(source, owner []ast.TypeParameter, arguments []Type)
 		if i < len(owner) && owner[i].Constraint != nil {
 			constraint := substituteNativeTypeRefParameters(*owner[i].Constraint, bindings)
 			parameters[i].Constraint = &constraint
-			parameters[i].GoConstraintTerms = owner[i].GoConstraintTerms
+			parameters[i].GoConstraint = owner[i].GoConstraint
 		}
 		if i < len(arguments) {
 			if parameter, ok := arguments[i].GoType.(*gotypes.TypeParam); ok {

@@ -56,11 +56,11 @@ func (c *Checker) recursiveComparableConstraint(ref ast.TypeRef, bound gotypes.T
 }
 
 // Drop terms that could match the parameter only if a Go type contained itself
-// by value. A union of the remaining closed terms avoids the recursive bound
-// in Go export data. Keep their source shapes for argument checking.
-func reduceRecursiveComparableBound(parameter *gotypes.TypeParam, bound gotypes.Type, shapes []Type, span source.Span) (gotypes.Type, []Type, []ast.TypeSetTerm) {
+// by value. The remaining closed terms and method signatures avoid the
+// recursive bound in Go export data. Keep source shapes for argument checking.
+func (c *Checker) reduceRecursiveComparableBound(parameter *gotypes.TypeParam, bound gotypes.Type, shapes []Type, span source.Span) (gotypes.Type, []Type, *ast.GoConstraintReduction) {
 	contract := underlyingGoInterface(bound)
-	if contract == nil || contract.NumExplicitMethods() != 0 || contract.NumEmbeddeds() != 2 ||
+	if contract == nil || contract.NumEmbeddeds() != 2 ||
 		contract.EmbeddedType(1) != gotypes.Universe.Lookup("comparable").Type() {
 		return nil, nil, nil
 	}
@@ -94,7 +94,12 @@ func reduceRecursiveComparableBound(parameter *gotypes.TypeParam, bound gotypes.
 	if len(terms) == 0 || len(terms) == union.Len() {
 		return nil, nil, nil
 	}
-	return gotypes.NewInterfaceType(nil, []gotypes.Type{gotypes.NewUnion(terms)}).Complete(), retained, goTerms
+	methods, goMethods, ok := c.closedConstraintMethods(contract)
+	if !ok {
+		return nil, nil, nil
+	}
+	reduced := gotypes.NewInterfaceType(methods, []gotypes.Type{gotypes.NewUnion(terms)}).Complete()
+	return reduced, retained, &ast.GoConstraintReduction{Terms: goTerms, Methods: goMethods}
 }
 
 // Emit only types that can be spelled at package scope without referring to

@@ -82,7 +82,7 @@ func (c *Checker) completeNativeTypeParameterBounds(parameters []ast.TypeParamet
 			state[name] = 2
 			return
 		}
-		parameters[positions[name]].GoConstraintTerms = nil
+		parameters[positions[name]].GoConstraint = nil
 		deferred := c.nativeTypeParameterConstraintIsDeferred(*parameter.Constraint)
 		if deferred && shouldDefer(*parameter.Constraint) {
 			deferBound(name)
@@ -142,12 +142,12 @@ func (c *Checker) completeNativeTypeParameterBounds(parameters []ast.TypeParamet
 			}
 			if c.recursiveComparableConstraint(ref, bound.typeInfo, scope, state) {
 				identity := scope[name].GoType.(*gotypes.TypeParam)
-				reduced, shapes, terms := reduceRecursiveComparableBound(identity, bound.typeInfo, bound.shapes, ref.Span)
+				reduced, shapes, goConstraint := c.reduceRecursiveComparableBound(identity, bound.typeInfo, bound.shapes, ref.Span)
 				if reduced == nil {
 					continue
 				}
 				bound.typeInfo, bound.shapes = reduced, shapes
-				parameters[positions[name]].GoConstraintTerms = terms
+				parameters[positions[name]].GoConstraint = goConstraint
 			}
 			instances = append(instances, bound.instances...)
 			install(name, bound.typeInfo, bound.shapes, true)
