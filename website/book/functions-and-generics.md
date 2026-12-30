@@ -438,6 +438,9 @@ channel. For example, `~[1]E | ~*E` with `comparable` leaves `~*T` in a
 self-bound. A type declared as `type Link = distinct *Link` satisfies the
 reduced bound. Fixed arrays of such pointers and directional channels can also
 remain in the type set.
+The referent or element can use the constrained type as a generic argument.
+For example, when `Box<E>` is a generic struct, `~*Box<E>` can survive the
+same reduction and accept `type Link = distinct *Box<Link>`.
 
 Generic constraints can describe collection element relationships:
 

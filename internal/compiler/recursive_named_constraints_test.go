@@ -32,17 +32,27 @@ constraint Alternatives<E> = ~[1]E | Tag<int> | Duration | ~[2]Tag<byte> | ~*clo
 export constraint Key<E> = comparable & Alternatives<E>;
 constraint FilterAlternatives<E,F> = ~[1]E | Tag<F> | ~int;
 export constraint Filter<E,F> = comparable & FilterAlternatives<E,F>;
+export struct Frame<E extends comparable> { public value:E; }
+constraint LinkedAlternatives<E extends comparable> = ~[1]E | ~*Tag<E> | ~GoChannel<Frame<E>>;
+export constraint Linked<E extends comparable> = comparable & LinkedAlternatives<E>;
 `
 	if err := os.WriteFile(filepath.Join(root, "keys.km"), []byte(definitions), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	entry := filepath.Join(root, "entry.km")
 	input := `
-import { Key, Filter } from "./keys";
+import { Key, Filter, Linked, Tag } from "./keys";
 import go timer from "time";
 export function Equal<T extends Key<T>>(left:T,right:T):boolean { return left===right; }
 export function SameDuration(left:timer.Duration,right:timer.Duration):boolean { return Equal(left,right); }
 export function Double<T extends Filter<T,int[]>>(value:T):T { return value+value; }
+export function LinkedEqual<T extends Linked<T>>(left:T,right:T):boolean { return left===right; }
+export type Link = distinct *Tag<Link>;
+export function EqualLink(left:Link,right:Link):boolean { return LinkedEqual(left,right); }
+export struct LinkedBox<T extends Linked<T>> {
+  public value:T;
+  public function equal(other:T):boolean { return LinkedEqual(this.value,other); }
+}
 `
 	if err := os.WriteFile(entry, []byte(input), 0o644); err != nil {
 		t.Fatal(err)
@@ -65,6 +75,13 @@ type Key interface { Tag[int] | time.Duration | ~[2]Tag[byte] | ~*time.Time | mo
 func Equal[T Key](left,right T) bool { return left==right }
 func SameDuration(left,right time.Duration) bool { return Equal(left,right) }
 func Double[T ~int](value T) T { return value+value }
+type Frame[E comparable] struct { Value E }
+type Linked[E comparable] interface { ~*Tag[E] | ~chan Frame[E] }
+func LinkedEqual[T Linked[T]](left,right T) bool { return left==right }
+type Link *Tag[Link]
+func EqualLink(left,right Link) bool { return LinkedEqual(left,right) }
+type LinkedBox[T Linked[T]] struct { Value T }
+func (box LinkedBox[T]) Equal(other T) bool { return LinkedEqual(box.Value,other) }
 `
 	comparison := `package recursivenamed_test
 import (
@@ -78,6 +95,8 @@ type Tags [2]g.Tag[byte]
 type ReferenceTags [2]r.Tag[byte]
 type TimePointer *time.Time
 type Score int
+type GeneratedStream chan g.Frame[GeneratedStream]
+type ReferenceStream chan r.Frame[ReferenceStream]
 
 func TestExternalGoCaller(t *testing.T) {
   for _, pair := range [][2]int{{1,1}, {1,2}} {
@@ -104,6 +123,29 @@ func TestExternalGoCaller(t *testing.T) {
   for _, pair := range [][2]TimePointer{{&instant,&instant}, {&instant,&other}, {nil,nil}} {
     if got, want := g.Equal(pair[0], pair[1]), r.Equal(pair[0], pair[1]); got != want {
       t.Fatalf("Equal(TimePointer, TimePointer) = %v, want %v", got,want)
+    }
+  }
+}
+
+func TestRecursiveGoCaller(t *testing.T) {
+  var generatedLeft, generatedRight g.Tag[g.Link]
+  var referenceLeft, referenceRight r.Tag[r.Link]
+  gotCases := [][2]g.Link{{nil,nil}, {&generatedLeft,nil}, {&generatedLeft,&generatedRight}, {&generatedLeft,&generatedLeft}}
+  wantCases := [][2]r.Link{{nil,nil}, {&referenceLeft,nil}, {&referenceLeft,&referenceRight}, {&referenceLeft,&referenceLeft}}
+  for i, pair := range gotCases {
+    expected := wantCases[i]
+    if got, want := g.EqualLink(pair[0],pair[1]), r.EqualLink(expected[0],expected[1]); got != want {
+      t.Fatalf("case %d: EqualLink = %v, want %v",i,got,want)
+    }
+    if got, want := (g.LinkedBox[g.Link]{Value:pair[0]}).Equal(pair[1]), (r.LinkedBox[r.Link]{Value:expected[0]}).Equal(expected[1]); got != want {
+      t.Fatalf("case %d: LinkedBox.Equal = %v, want %v",i,got,want)
+    }
+  }
+  stream, reference := make(GeneratedStream), make(ReferenceStream)
+  channels, referenceChannels := []GeneratedStream{nil, stream, make(GeneratedStream)}, []ReferenceStream{nil, reference, make(ReferenceStream)}
+  for i, channel := range channels {
+    if got, want := g.LinkedEqual(stream,channel), r.LinkedEqual(reference,referenceChannels[i]); got != want {
+      t.Fatalf("case %d: LinkedEqual(stream, channel) = %v, want %v",i,got,want)
     }
   }
 }

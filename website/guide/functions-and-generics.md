@@ -333,7 +333,8 @@ remaining type terms. A method can also use the constrained type itself as an
 argument or return type, as in `same(other: E): boolean` on `Peer<E>` when
 `T extends Choice<T>` includes `Peer<T>`.
 The same reduction keeps recursive pointer and channel terms such as `~*T`,
-`~[2]*T`, and `~GoReceiveChannel<T>`.
+`~[2]*T`, and `~GoReceiveChannel<T>`. The referent or element can be a named
+generic type, as in `~*Box<T>` or `~GoChannel<Frame<T>>`.
 
 ### Composing constraints
 

@@ -11,6 +11,8 @@ changes source/public APIs and requires the migration described below.
 
 ## [Unreleased]
 
+- Retain named generic types that take the constrained type as an argument
+  inside pointer and channel terms, such as `~*Box<T>`.
 - Retain self-referential pointer and channel terms in reduced `comparable`
   bounds, including fixed arrays of pointers and directional channels. Go
   callers can instantiate exported functions and types with these bounds.
