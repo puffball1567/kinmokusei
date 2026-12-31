@@ -326,7 +326,7 @@ because `[1]T` would store `T` by value. Unresolved cycles produce a
 compile-time error.
 [Runnable example](../book/functions-and-generics#constraints)
 
-**Unreleased.** The same reduction can keep a named type with concrete type
+**Since v0.4.22.** The same reduction can keep a named type with concrete type
 arguments, such as `Key<int>`, or an accessible Go type such as `time.Duration`.
 An independent method requirement such as `fmt.Stringer` survives alongside the
 remaining type terms. A method can also use the constrained type itself as an
